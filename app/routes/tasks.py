@@ -136,7 +136,7 @@ def delete(task_id):
     db.session.delete(task)
     db.session.commit()
     flash("Tarefa apagada.", "success")
-    return redirect(url_for("tasks.index", mes=month))
+    return redirect(local_target(request.form.get("next"), url_for("tasks.index", mes=month)))
 
 
 @bp.route("/exportar")

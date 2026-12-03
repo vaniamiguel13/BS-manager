@@ -11,10 +11,11 @@
   <div>
     <h1>{{ _('Calendário da equipa') }}</h1>
   </div>
-  <div class="actions">
-    <button class="btn btn-primary" onclick="document.getElementById('event-dialog').showModal()">{{ _('+ Novo evento') }}</button>
-  </div>
+  <form class="actions" method="get" action="{{ url_for('calendar.new_event') }}">
+    <button class="btn btn-primary" id="new-event">{{ _('+ Novo evento') }}</button>
+  </form>
 </div>
+<noscript><p class="flash flash-info">{{ _('O calendário precisa de JavaScript para mostrar os eventos. Pode criar eventos sem ele.') }}</p></noscript>
 <p id="calendar-error" class="flash flash-error" hidden>{{ _('Não foi possível carregar o calendário. Atualize a página.') }}</p>
 <section class="card calendar-shell" aria-label="{{ _('Calendário da equipa') }}">
   <div class="calendar-context">
@@ -66,6 +67,10 @@ document.addEventListener('DOMContentLoaded', function () {
   allDay.addEventListener('change', toggle);
   toggle();
   {% if event_error %}document.getElementById('event-dialog').showModal();{% endif %}
+  document.getElementById('new-event').addEventListener('click', function (event) {
+    event.preventDefault();
+    document.getElementById('event-dialog').showModal();
+  });
 
   const deleteUrl = "{{ url_for('calendar.delete_event', event_id=0) }}".replace(/0\/apagar$/, '');
   const editUrl = {{ url_for('calendar.create_event', event_id=0)|tojson }};
@@ -78,6 +83,9 @@ document.addEventListener('DOMContentLoaded', function () {
     initialView: window.innerWidth < 700 ? 'listMonth' : 'dayGridMonth',
     headerToolbar: { left: 'title', center: '', right: 'prev,next today dayGridMonth,timeGridWeek,listMonth' },
     dayMaxEvents: 3,
+    fixedWeekCount: false,
+    eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
+    slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
     nowIndicator: true,
     eventClassNames: function (info) { return info.event.extendedProps.kind === 'feriado' ? ['calendar-holiday'] : []; },
     events: "{{ url_for('calendar.events') }}",

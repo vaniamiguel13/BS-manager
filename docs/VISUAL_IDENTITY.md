@@ -154,3 +154,30 @@ content clearance. Screenshots at 390 and 1440 px were inspected in both themes.
 This is browser-engine evidence. Touch feel, translucency on hardware, safe areas,
 input zoom and installed standalone launch on a physical phone are not verified,
 and nothing here is deployed.
+
+## Consistency pass — 2026-12-03
+
+- Every HTTP error page uses the workspace layout: the code as an eyebrow, a
+  heading per status, one sentence and a single way back.
+- Secondary pages (void, manual attendance, event editing, both histories) share
+  the page intro: title plus a muted context line. Forms open with one help
+  sentence, mark optional fields “opcional” and use one helper-text style. The
+  daylight-saving choices sit in a collapsed “Mudança de hora” section, which opens
+  when a repeated hour needs a decision.
+- Calendar: event text is dark or white, whichever contrasts more with each
+  person's colour; holiday titles have no emoji; times are 24-hour; months show
+  only their own weeks; pending absences are striped; other-month day numbers stay
+  readable in both themes; dark-mode holidays are tinted instead of grey.
+- Histories show names and local times instead of IDs and raw UTC values, and
+  highlight the fields that changed. Leave history dates read dd/mm/yyyy.
+- Leave page copy now uses the same formal register as the rest of the app.
+- The Home dock label is exposed to screen readers, the brand, leave history and
+  empty-state links meet the 44 px touch target, and month navigation wraps at
+  tablet widths.
+
+Verified on 2026-12-03 with local synthetic data: a crawl of every page as
+administrator, employee, new user and guest at 320, 390, 768 and 1280 px, both
+themes and PT/EN found no horizontal overflow, untranslated text, unexpected
+status codes or axe-core WCAG 2.2 AA violations in Chromium. A WebKit crawl at 390
+and 1280 px matched. `scripts/check-browser.py` and `--responsive` pass. Physical
+phones, PostgreSQL and the demo were not exercised.

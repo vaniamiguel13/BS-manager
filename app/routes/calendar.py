@@ -18,6 +18,19 @@ def index():
     return render_template("calendar/index.html")
 
 
+def _event_ink(color):
+    """Pick dark or white event text, whichever contrasts more with the event colour."""
+    if not isinstance(color, str) or len(color) != 7 or color[0] != "#":
+        return None
+    try:
+        channels = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    except ValueError:
+        return None
+    linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+    luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+    return "#10231d" if (luminance + 0.05) / 0.064 > 1.05 / (luminance + 0.05) else "#ffffff"
+
+
 @bp.route("/eventos")
 @login_required
 def events():
@@ -38,7 +51,7 @@ def events():
                     "display": "background", "color": "#fca5a5", "kind": "feriado",
                 })
                 result.append({
-                    "title": f"🎉 {_(name)}", "start": d.isoformat(), "allDay": True,
+                    "title": _(name), "start": d.isoformat(), "allDay": True,
                     "color": "#dc2626", "kind": "feriado",
                 })
 
@@ -59,6 +72,7 @@ def events():
             "end": (leave.end_date + timedelta(days=1)).isoformat(),
             "allDay": True,
             "color": leave.user.color,
+            "textColor": _event_ink(leave.user.color),
             "classNames": ["pending"] if pending else [],
             "kind": "ausencia",
         })
@@ -73,6 +87,7 @@ def events():
             "title": ev.title,
             "allDay": ev.all_day,
             "color": "#0f766e",
+            "textColor": "#ffffff",
             "kind": "evento",
             "description": ev.description,
             "author": ev.created_by.name,
@@ -91,13 +106,15 @@ def events():
 
 
 @bp.route("/evento", methods=["POST"])
+@bp.route("/evento/novo", methods=["GET", "POST"], endpoint="new_event")
 @bp.route("/evento/<int:event_id>/editar", methods=["GET", "POST"])
 @login_required
 def create_event(event_id=None):
     event = db.get_or_404(Event, event_id) if event_id else None
     if event and event.created_by_id != current_user.id and not current_user.is_admin:
         abort(403)
-    template = "calendar/edit.html" if event else "calendar/index.html"
+    # The calendar page opens a dialog; /evento/novo is the same form without JavaScript.
+    template = "calendar/edit.html" if event or request.endpoint == "calendar.new_event" else "calendar/index.html"
     if request.method == "GET":
         return render_template(template, event=event)
     title = request.form.get("title", "").strip()

@@ -155,6 +155,7 @@ html[data-theme="dark"] .fc .fc-list-day-cushion { background: #293a31; }
 html[data-theme="dark"] .fc .fc-daygrid-day.fc-day-other .fc-daygrid-day-number { color: #84988d; }
 
 html[data-theme="dark"] .fc .fc-button-primary:not(:disabled).fc-button-active { color: #173f38; }
+html[data-theme="dark"] .fc .fc-bg-event.calendar-holiday { background: #6b3a57 !important; opacity: .28; }
 html[data-theme="dark"] .fc .fc-h-event.calendar-holiday { background: #432f3d !important; border-color: #644251 !important; color: #f4c6df; }
 html[data-theme="dark"] .fc .fc-day-today .fc-daygrid-day-number { background: #bfe5ce; color: #173f38; }
 
@@ -181,7 +182,6 @@ html[data-theme="dark"] .request-days { color: #bddbc9; }
 
 @media (hover: hover) and (pointer: fine) { html[data-theme="dark"] .fc .fc-list-event:hover td { background: #293a31; } }
 
-html[data-theme="dark"] .fc .fc-day-other .fc-daygrid-day-top { opacity: 1; }
 
 /* Tokens for components that derive their colours instead of overriding rules. */
 html[data-theme="dark"] {

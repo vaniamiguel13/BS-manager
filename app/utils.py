@@ -73,7 +73,23 @@ def format_hours(value):
     return f"{sign}{h}h{m:02d}"
 
 
+def format_recorded(value):
+    """Show an audit snapshot's ISO date or instant in local time; other values unchanged."""
+    if not isinstance(value, str) or len(value) < 10:
+        return value
+    try:
+        if len(value) == 10:
+            return date.fromisoformat(value).strftime("%d/%m/%Y")
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if instant.tzinfo is not None:  # Aware instants are UTC; legacy naive values are shown as recorded.
+        instant = instant.astimezone(ZoneInfo(current_app.config["APP_TIMEZONE"]))
+    return instant.strftime("%d/%m/%Y %H:%M:%S")
+
+
 def register_template_helpers(app):
+    app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
     app.jinja_env.filters["d"] = lambda v: v.strftime("%d/%m/%Y") if v else ""
     app.jinja_env.filters["dt"] = lambda v: v.strftime("%d/%m/%Y %H:%M") if v else ""

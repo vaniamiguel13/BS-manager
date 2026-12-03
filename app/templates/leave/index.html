@@ -32,7 +32,7 @@
 
 {% if current_user.is_admin %}
 <section class="card leave-review" aria-labelledby="review-title">
-  <div class="card-header"><div><h2 id="review-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div>{{ icon('users') }}</div>
+  <div class="card-header"><div><h2 id="review-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div><span class="section-icon">{{ icon('users') }}</span></div>
   {% if pending %}
   <div class="review-list">
     {% for r in pending %}
@@ -59,23 +59,23 @@
   <form method="post" action="{{ url_for('leave.create') }}" class="card leave-request" id="leave-request" data-preview-url="{{ url_for('leave.preview') }}">
     {{ csrf() }}
     <div class="card-header"><div><h2>{{ _('Novo pedido') }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
-    <p class="form-help">{{ _('Para {name}.', name=current_user.name) }}{% if user.id != current_user.id %} {{ _('Estás a consultar o saldo de {name}, mas este pedido é para ti.', name=user.name) }}{% endif %}</p>
+    <p class="form-help">{{ _('Para {name}.', name=current_user.name) }}{% if user.id != current_user.id %} {{ _('Está a consultar o saldo de {name}, mas este pedido é para si.', name=user.name) }}{% endif %}</p>
     <label>{{ _('Tipo') }} <select name="kind">{% for k, label in kinds.items() %}<option value="{{ k }}" {{ 'selected' if request.form.get('kind') == k }}>{{ _(label) }}</option>{% endfor %}</select></label>
     <div class="grid grid-2 leave-dates">
       <label>{{ _('De') }} <input type="date" name="start_date" required aria-describedby="leave-dates-help" value="{{ request.form.get('start_date', '') }}"></label>
       <label>{{ _('Até') }} <span class="optional">{{ _('opcional') }}</span><input type="date" name="end_date" aria-describedby="leave-dates-help" value="{{ request.form.get('end_date', '') }}"></label>
     </div>
-    <p id="leave-dates-help" class="form-help">{{ _('Para um só dia, preenche apenas a data de início.') }}</p>
+    <p id="leave-dates-help" class="form-help">{{ _('Para um só dia, preencha apenas a data de início.') }}</p>
     <div class="leave-estimate" id="leave-estimate" role="status" aria-live="polite" aria-atomic="true">
       <span class="estimate-label">{{ _('Resumo do pedido') }}</span>
-      <strong id="estimate-days">{{ _('Escolhe as datas') }}</strong>
-      <p id="estimate-detail">{{ _('Vamos contar os teus dias de trabalho e mostrar o efeito no saldo.') }}</p>
+      <strong id="estimate-days">{{ _('Escolha as datas') }}</strong>
+      <p id="estimate-detail">{{ _('Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.') }}</p>
     </div>
     <label>{{ _('Motivo / observações') }} <span class="optional">{{ _('opcional') }}</span><textarea name="reason" rows="3" maxlength="500" aria-describedby="leave-privacy">{{ request.form.get('reason', '') }}</textarea></label>
-    <p class="form-help" id="leave-privacy">{{ _('Só tu e os administradores veem estes detalhes. A equipa vê apenas a tua indisponibilidade.') }}</p>
+    <p class="form-help" id="leave-privacy">{{ _('Estes detalhes só são visíveis para si e para os administradores. A equipa vê apenas a sua indisponibilidade.') }}</p>
     <button class="btn btn-primary btn-block">{{ _('Submeter pedido') }}</button>
     <p class="form-help request-disclaimer">{{ _('A estimativa não reserva dias. O saldo e as datas são verificados de novo ao submeter.') }}</p>
-    <noscript><p class="form-help">{{ _('O resumo automático precisa de JavaScript. Podes submeter o pedido; as datas e o saldo serão verificados.') }}</p></noscript>
+    <noscript><p class="form-help">{{ _('O resumo automático precisa de JavaScript. Pode submeter o pedido; as datas e o saldo serão verificados.') }}</p></noscript>
   </form>
 
   <section class="card leave-history" aria-labelledby="history-title">
@@ -99,7 +99,7 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty-state"><span class="balance-symbol">{{ icon('leave') }}</span><h3>{{ _('Sem pedidos neste ano') }}</h3><p>{{ _('Os pedidos e as decisões aparecem aqui. Para planear uma ausência, começa pelas datas.') }}</p><a href="#leave-request">{{ _('Criar um pedido') }} {{ icon('arrow') }}</a></div>
+    <div class="empty-state"><span class="balance-symbol">{{ icon('leave') }}</span><h3>{{ _('Sem pedidos neste ano') }}</h3><p>{{ _('Os pedidos e as decisões aparecem aqui. Para planear uma ausência, comece pelas datas.') }}</p><a href="#leave-request">{{ _('Criar um pedido') }} {{ icon('arrow') }}</a></div>
     {% endif %}
   </section>
 </div>

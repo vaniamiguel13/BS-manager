@@ -29,7 +29,7 @@
         <button class="btn btn-danger btn-big">{{ _('Registar saída') }}</button>
       </form>
     {% else %}
-      <p class="status">○ {{ _('Fora de serviço') }}</p>
+      <p class="status idle"><span class="idle-dot" aria-hidden="true"></span>{{ _('Fora de serviço') }}</p>
       <form method="post" action="{{ url_for('attendance.clock_in') }}">
         {{ csrf() }}
         <label class="visually-hidden" for="clock-note">{{ _('Nota da picagem') }}</label><input id="clock-note" name="note" placeholder="{{ _('Nota (opcional, ex.: teletrabalho)') }}" maxlength="255">

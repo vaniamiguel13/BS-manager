@@ -1,13 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
+{% block title %}{{ _('Anular picagem') }} · Management{% endblock %}
 {% block content %}
-<h1>{{ _('Anular picagem') }}</h1>
-<p>{{ session.user.name }} · {{ session.start|attendance_local|dt }}. {{ _('A anulação preserva o registo e o histórico e exclui a duração dos totais.') }}</p>
+<div class="page-intro"><div><h1>{{ _('Anular picagem') }}</h1><p class="muted">{{ session.user.name }} · {{ session.start|attendance_local|dt }}</p></div></div>
 <form method="post" class="card form-narrow">
   {{ csrf() }}
   <input type="hidden" name="version" value="{{ request.form.get('version', session.version) }}">
+  <p class="form-help">{{ _('A anulação preserva o registo e o histórico e exclui a duração dos totais.') }}</p>
   <label>{{ _('Motivo') }} <textarea name="reason" required maxlength="500">{{ request.form.get('reason', '') }}</textarea></label>
-  <button class="btn btn-danger">{{ _('Anular picagem') }}</button>
-  <a href="{{ url_for('attendance.index', user=session.user_id) }}">{{ _('Cancelar') }}</a>
+  <div class="actions">
+    <button class="btn btn-danger">{{ _('Anular picagem') }}</button>
+    <a class="btn btn-light" href="{{ url_for('attendance.index', user=session.user_id, mes=(session.start|attendance_local).strftime('%Y-%m')) }}">{{ _('Cancelar') }}</a>
+  </div>
 </form>
 {% endblock %}

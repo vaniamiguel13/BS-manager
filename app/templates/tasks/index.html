@@ -64,7 +64,7 @@
           <a href="{{ url_for('tasks.edit', task_id=e.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
           <a href="{{ url_for('tasks.edit', de=e.id) }}">{{ _('Duplicar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
           <form method="post" action="{{ url_for('tasks.delete', task_id=e.id) }}" class="inline" onsubmit="return confirm({{ _('Apagar esta tarefa?')|tojson|forceescape }})">
-            {{ csrf() }}<button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></button>
+            {{ csrf() }}<input type="hidden" name="next" value="{{ language_return_url() }}"><button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></button>
           </form>
           {% endif %}
         </td>

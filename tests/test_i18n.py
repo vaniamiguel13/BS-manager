@@ -115,7 +115,7 @@ def test_english_pages_messages_calendar_and_privacy(localized_app):
     assert response.status_code == 400
     assert 'name="next" value="/ferias/"' in response.text
     response = client.get('/calendario/eventos?start=2026-12-01&end=2027-01-01')
-    assert any(event['title'] == '🎉 Christmas' for event in response.json)
+    assert any(event['title'] == 'Christmas' for event in response.json)
     # Locale does not grant administrator access to an employee.
     other = localized_app.test_client()
     switch(other, 'en')

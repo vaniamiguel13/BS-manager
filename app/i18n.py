@@ -13,16 +13,16 @@ for path in sorted((Path(__file__).parent / 'translations').glob('*.en.json')):
 bp = Blueprint('language', __name__)
 
 CLIENT_MESSAGES = [
-    'Sessão expirada', 'Guarda as tuas observações e volta a iniciar sessão.',
-    'Revê as datas', 'Não foi possível calcular este período. Atualiza a página e tenta novamente.',
+    'Sessão expirada', 'Guarde as suas observações e volte a iniciar sessão.',
+    'Reveja as datas', 'Não foi possível calcular este período. Atualize a página e tente novamente.',
     'Este tipo de ausência não desconta dias do saldo de férias.',
     '{year}: {days} dia de férias · {remaining} dia disponível após o pedido.',
     '{year}: {days} dia de férias · {remaining} dias disponíveis após o pedido.',
     '{year}: {days} dias de férias · {remaining} dia disponível após o pedido.',
     '{year}: {days} dias de férias · {remaining} dias disponíveis após o pedido.',
     '{days} dia de trabalho', '{days} dias de trabalho', 'Resumo indisponível',
-    'Podes continuar a preencher. As datas e o saldo serão verificados ao submeter.',
-    'Escolhe as datas', 'Vamos contar os teus dias de trabalho e mostrar o efeito no saldo.',
+    'Pode continuar a preencher. As datas e o saldo serão verificados ao submeter.',
+    'Escolha as datas', 'Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.',
     'A calcular…', 'A verificar os dias de trabalho, feriados e saldo disponível.',
 ]
 

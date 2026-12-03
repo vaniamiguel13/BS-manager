@@ -12,6 +12,14 @@ from .i18n import gettext as _
 UTC = timezone.utc
 
 
+class NonexistentLocalTime(ValueError):
+    """A wall time skipped by a daylight-saving change."""
+
+
+class AmbiguousLocalTime(ValueError):
+    """A wall time repeated by a daylight-saving change, given without fold."""
+
+
 def _timezone_name(timezone_name: str | None = None) -> str:
     if timezone_name is not None:
         return timezone_name
@@ -67,10 +75,10 @@ def local_to_utc(
 
     unique_instants = {instant for _, instant in candidates}
     if not unique_instants:
-        raise ValueError(_("{value} does not exist in {zone}", value=value.isoformat(), zone=_timezone_name(timezone_name)))
+        raise NonexistentLocalTime(_("{value} does not exist in {zone}", value=value.isoformat(), zone=_timezone_name(timezone_name)))
     if len(unique_instants) > 1:
         if fold is None:
-            raise ValueError(
+            raise AmbiguousLocalTime(
                 _("{value} is ambiguous in {zone}; specify fold=0 or fold=1", value=value.isoformat(), zone=_timezone_name(timezone_name))
             )
         return next(instant for candidate_fold, instant in candidates if candidate_fold == fold)

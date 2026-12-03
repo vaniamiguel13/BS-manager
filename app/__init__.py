@@ -156,16 +156,29 @@ def _bootstrap_admin(app):
 
 def _register_error_handlers(app):
     from flask import render_template
+    from werkzeug.exceptions import HTTPException
 
     messages = {
         403: "Não tem permissão para aceder a esta página.",
         404: "A página que procura não existe.",
         400: "Pedido inválido. Atualize a página e tente novamente.",
+        405: "Este endereço não aceita este tipo de pedido.",
+        409: "O registo foi alterado entretanto. Recarregue a página e tente novamente.",
+        413: "O pedido é demasiado grande. Reduza o texto e tente novamente.",
+        429: "Demasiados pedidos. Aguarde um momento e tente novamente.",
+        500: "Ocorreu um erro inesperado. Tente novamente dentro de momentos.",
     }
-    for code, message in messages.items():
-        app.register_error_handler(
-            code, lambda e, c=code, m=message: (render_template("error.html", code=c, message=m), c)
-        )
+
+    def render_error(error):
+        # Every HTTP error, including unexpected failures, uses the workspace layout.
+        code = error.code if isinstance(error, HTTPException) and error.code else 500
+        if code >= 500:
+            db.session.rollback()
+        message = messages.get(code, messages[500] if code >= 500 else messages[400])
+        headers = [(key, value) for key, value in error.get_headers() if key == "Allow"] if isinstance(error, HTTPException) else []
+        return render_template("error.html", code=code, message=message), code, headers
+
+    app.register_error_handler(HTTPException, render_error)
 
 
 def _register_cli(app):

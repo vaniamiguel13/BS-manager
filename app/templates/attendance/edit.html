@@ -1,36 +1,45 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
-{% block title %}{{ _('Picagem') }} · Management{% endblock %}
+{% set heading = _('Editar picagem') if session else _('Nova picagem') %}
+{% block title %}{{ heading }} · Management{% endblock %}
 {% block content %}
-<h1>{{ _('Editar') if session else _('Nova') }} {{ _('picagem') }}</h1>
+<div class="page-intro"><div><h1>{{ heading }}</h1>{% if session %}<p class="muted">{{ session.user.name }} · {{ session.start|attendance_local|dt }}</p>{% endif %}</div></div>
 <form method="post" class="card form-narrow">
   {{ csrf() }}
   {% if session %}<input type="hidden" name="version" value="{{ request.form.get('version', session.version) }}">{% endif %}
   {% set selected = preselected if preselected is not none else (session.user_id if session else none) %}
+  <p class="form-help">{{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}. {{ _('As correções ficam registadas no histórico com o motivo.') }}</p>
   <label>{{ _('Colaborador') }}
     <select name="user_id" required>
       {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == selected }}>{{ u.name }}</option>{% endfor %}
     </select>
   </label>
-  <label>{{ _('Entrada') }} <input type="datetime-local" step="1" name="start" required value="{{ request.form.get('start', session.start|attendance_input if session else '') }}"></label>
-  <label>{{ _('Saída') }} <input type="datetime-local" step="1" name="end" value="{{ request.form.get('end', session.end|attendance_input if session and session.end else '') }}">
-    <small class="muted">{{ _('Deixe vazio se ainda estiver a trabalhar.') }}</small></label>
-  {% for field, label in [('start', _('Entrada')), ('end', _('Saída'))] %}
-  {% set selected_fold = request.form.get(field ~ '_fold', '') %}
-  <label>{{ _('{label} numa hora repetida (mudança de hora)', label=label) }}
-    <select name="{{ field }}_fold">
-      <option value="" {{ 'selected' if selected_fold == '' }}>{{ _('Confirmar hora ambígua') }}</option>
-      <option value="0" {{ 'selected' if selected_fold == '0' }}>{{ _('Primeira ocorrência') }}</option>
-      <option value="1" {{ 'selected' if selected_fold == '1' }}>{{ _('Segunda ocorrência') }}</option>
-    </select>
-  </label>
-  {% endfor %}
-  <p class="muted">{{ _('Se mantiver a hora apresentada, conserva-se a ocorrência original.') }}</p>
+  <div class="grid grid-2">
+    <label>{{ _('Entrada') }} <input type="datetime-local" step="1" name="start" required value="{{ request.form.get('start', session.start|attendance_input if session else '') }}"></label>
+    <label>{{ _('Saída') }} <span class="optional">{{ _('opcional') }}</span> <input type="datetime-local" step="1" name="end" aria-describedby="end-help" value="{{ request.form.get('end', session.end|attendance_input if session and session.end else '') }}">
+      <small class="field-help" id="end-help">{{ _('Deixe vazio se ainda estiver a trabalhar.') }}</small></label>
+  </div>
+  <details class="form-details"{{ ' open' if clock_change }}>
+    <summary>{{ _('Mudança de hora') }}</summary>
+    <p class="form-help">{{ _('Só é necessário quando a hora indicada ocorre duas vezes, no fim do horário de verão. Se mantiver a hora apresentada, conserva-se a ocorrência original.') }}</p>
+    <div class="grid grid-2">
+    {% for field, label in [('start', _('Entrada')), ('end', _('Saída'))] %}
+    {% set selected_fold = request.form.get(field ~ '_fold', '') %}
+    <label>{{ label }}
+      <select name="{{ field }}_fold">
+        <option value="" {{ 'selected' if selected_fold == '' }}>{{ _('Confirmar hora ambígua') }}</option>
+        <option value="0" {{ 'selected' if selected_fold == '0' }}>{{ _('Primeira ocorrência') }}</option>
+        <option value="1" {{ 'selected' if selected_fold == '1' }}>{{ _('Segunda ocorrência') }}</option>
+      </select>
+    </label>
+    {% endfor %}
+    </div>
+  </details>
   <label>{{ _('Motivo da correção') }} <textarea name="reason" required maxlength="500">{{ request.form.get('reason', '') }}</textarea></label>
-  <label>{{ _('Nota') }} <input name="note" maxlength="255" value="{{ request.form.get('note', session.note if session else '') }}"></label>
+  <label>{{ _('Nota') }} <span class="optional">{{ _('opcional') }}</span> <input name="note" maxlength="255" value="{{ request.form.get('note', session.note if session else '') }}"></label>
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') }}</button>
-    <a class="btn btn-light" href="{{ url_for('attendance.index', user=selected) }}">{{ _('Cancelar') }}</a>
+    <a class="btn btn-light" href="{{ url_for('attendance.index', user=selected, mes=(session.start|attendance_local).strftime('%Y-%m') if session else none) }}">{{ _('Cancelar') }}</a>
   </div>
 </form>
 {% endblock %}

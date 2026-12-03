@@ -27,13 +27,13 @@
       });
       if (current !== revision) return;
       if (response.redirected) {
-        show(translate('Sessão expirada'), translate('Guarda as tuas observações e volta a iniciar sessão.'), true);
+        show(translate('Sessão expirada'), translate('Guarde as suas observações e volte a iniciar sessão.'), true);
         return;
       }
       const result = await response.json();
       if (current !== revision) return;
       if (!response.ok) {
-        show(translate('Revê as datas'), result.error || translate('Não foi possível calcular este período. Atualiza a página e tenta novamente.'), true);
+        show(translate('Reveja as datas'), result.error || translate('Não foi possível calcular este período. Atualize a página e tente novamente.'), true);
         return;
       }
       const summary = result.vacation
@@ -47,7 +47,7 @@
       show(translate(result.working_days === 1 ? '{days} dia de trabalho' : '{days} dias de trabalho', {days: result.working_days}), summary);
     } catch (error) {
       if (error.name !== 'AbortError' && current === revision) {
-        show(translate('Resumo indisponível'), translate('Podes continuar a preencher. As datas e o saldo serão verificados ao submeter.'));
+        show(translate('Resumo indisponível'), translate('Pode continuar a preencher. As datas e o saldo serão verificados ao submeter.'));
       }
     } finally {
       if (current === revision) box.removeAttribute('aria-busy');
@@ -60,7 +60,7 @@
     controller?.abort();
     box.removeAttribute('aria-busy');
     if (!form.elements.namedItem('start_date').value) {
-      show(translate('Escolhe as datas'), translate('Vamos contar os teus dias de trabalho e mostrar o efeito no saldo.'));
+      show(translate('Escolha as datas'), translate('Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.'));
       return;
     }
     show(translate('A calcular…'), translate('A verificar os dias de trabalho, feriados e saldo disponível.'));

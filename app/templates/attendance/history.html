@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Histórico da picagem') }} · Management{% endblock %}
 {% block content %}
-<div class="page-intro"><div><h1>{{ _('Histórico da picagem') }}</h1><p class="muted">{{ session.user.name }}</p></div>
+<div class="page-intro audit-intro"><div><h1>{{ _('Histórico da picagem') }}</h1><p class="muted">{{ session.user.name }}</p></div>
   <a class="btn btn-light" href="{{ url_for('attendance.index', user=session.user_id) }}">{{ icon('back') }} {{ _('Voltar às picagens') }}</a></div>
 {% if session.voided_at %}<p class="notice">{{ _('Picagem anulada; excluída dos totais.') }}</p>{% endif %}
 <ol class="plain audit-list">
@@ -13,8 +13,12 @@
   <p>{{ _('Motivo:') }} {{ event.reason }}</p>
   {% if event.action == 'imported' %}<p class="muted">{{ _('Antes: horas locais originais (fuso indicado no motivo). Depois: UTC.') }}</p>{% endif %}
   <table class="audit-table"><thead><tr><th>{{ _('Campo') }}</th><th>{{ _('Antes') }}</th><th>{{ _('Depois') }}</th></tr></thead><tbody>
-  {% for field,label in [('user_id',_('Colaborador (ID)')),('start',_('Entrada')),('end',_('Saída')),('note',_('Nota')),('voided_at',_('Anulação (UTC)'))] %}
-  <tr><td>{{ label }}</td><td>{{ event.before.get(field) if event.before else '—' }}</td><td>{{ event.after.get(field) or '—' }}</td></tr>
+  {% for field,label in [('user_id',_('Colaborador')),('start',_('Entrada')),('end',_('Saída')),('note',_('Nota')),('voided_at',_('Anulação'))] %}
+  {% set before, after = (event.before.get(field) if event.before else none), event.after.get(field) %}
+  <tr{% if event.before and before != after %} class="is-changed"{% endif %}>
+    <td>{{ label }}</td>
+    {% for value in [before, after] %}<td{% if value and field != 'user_id' and field != 'note' %} title="{{ value }}"{% endif %}>{% if value is none or value == '' %}—{% elif field == 'user_id' %}{{ names.get(value, '#' ~ value) }}{% elif field == 'note' %}{{ value }}{% else %}{{ value|recorded }}{% endif %}</td>{% endfor %}
+  </tr>
   {% endfor %}
   </tbody></table>
 </li>

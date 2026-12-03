@@ -133,9 +133,9 @@
   "Agenda": "Agenda",
   "criado por": "created by",
   "Sessão expirada": "Session expired",
-  "Guarda as tuas observações e volta a iniciar sessão.": "Save your notes and sign in again.",
-  "Revê as datas": "Check the dates",
-  "Não foi possível calcular este período. Atualiza a página e tenta novamente.": "Unable to calculate this period. Refresh the page and try again.",
+  "Guarde as suas observações e volte a iniciar sessão.": "Save your notes and sign in again.",
+  "Reveja as datas": "Check the dates",
+  "Não foi possível calcular este período. Atualize a página e tente novamente.": "Unable to calculate this period. Refresh the page and try again.",
   "Este tipo de ausência não desconta dias do saldo de férias.": "This type of leave does not use your annual leave allowance.",
   "{year}: {days} dia de férias · {remaining} dia disponível após o pedido.": "{year}: {days} day of leave · {remaining} day available after this request.",
   "{year}: {days} dia de férias · {remaining} dias disponíveis após o pedido.": "{year}: {days} day of leave · {remaining} days available after this request.",
@@ -144,7 +144,7 @@
   "{days} dia de trabalho": "{days} working day",
   "{days} dias de trabalho": "{days} working days",
   "Resumo indisponível": "Summary unavailable",
-  "Podes continuar a preencher. As datas e o saldo serão verificados ao submeter.": "You can continue filling in the form. Dates and allowance will be checked when you submit.",
+  "Pode continuar a preencher. As datas e o saldo serão verificados ao submeter.": "You can continue filling in the form. Dates and allowance will be checked when you submit.",
   "A calcular…": "Calculating…",
   "A verificar os dias de trabalho, feriados e saldo disponível.": "Checking working days, holidays and available allowance.",
   "Indique uma data e hora válidas.": "Enter a valid date and time.",
@@ -156,5 +156,7 @@
   "Conta de {name}": "{name}'s account",
   "Modo escuro": "Dark mode",
   "Escolha um período até dois anos, entre 1900 e 9998.": "Choose a period of up to two years, between 1900 and 9998.",
-  "Escolha uma data entre 1900 e 9998.": "Choose a date between 1900 and 9998."
+  "Escolha uma data entre 1900 e 9998.": "Choose a date between 1900 and 9998.",
+  "{label}: {time} não existe por causa da mudança de hora. Escolha outra hora.": "{label}: {time} does not exist because of the clock change. Choose another time.",
+  "{label}: {time} ocorre duas vezes por causa da mudança de hora. Escolha a primeira ou a segunda ocorrência.": "{label}: {time} occurs twice because of the clock change. Choose the first or second occurrence."
 }

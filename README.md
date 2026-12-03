@@ -28,8 +28,8 @@ migrations, or seed accounts.
 ## Workspace layout and theme
 
 The product is labelled **Management**, alongside the original project logo.
-Desktop navigation uses a full-width top bar; smaller screens have a collapsible
-menu. The light/dark button beside PT/EN remembers a browser-local preference and
+Desktop navigation uses a full-width top bar; phones use a bottom navigation dock,
+with Users and the account links in the account menu. The light/dark button beside PT/EN remembers a browser-local preference and
 uses the system theme before a choice is saved. It is also available before login.
 
 ## Interface language

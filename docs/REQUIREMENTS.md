@@ -149,3 +149,19 @@ Added without schema changes, migrations or new dependencies:
 Tested locally on 2026-11-12: 192 tests pass on SQLite with 7 PostgreSQL-only
 tests skipped, and both browser checks pass in Chromium and WebKit. PostgreSQL
 acceptance, hosted CI, the demo and physical phones were not exercised.
+
+## Consistency fixes — 2026-12-03
+
+Behaviour changes, without schema changes, migrations or new dependencies:
+
+- All HTTP errors (400, 403, 404, 405, 409, 413, 429 and 5xx) render a translated
+  page; 405 keeps its `Allow` header and 5xx rolls back the database session.
+- Manual attendance: a skipped or repeated local time now gives a message naming
+  the field and time in PT/EN instead of a generic validation error.
+- Deleting a work log returns to the list it was deleted from (local paths only).
+- Team events can be created without JavaScript at `/calendario/evento/novo`; the
+  calendar page explains that the calendar view itself needs JavaScript.
+
+Tested locally on 2026-12-03: 205 tests pass on SQLite with 7 PostgreSQL-only
+tests skipped, and both browser checks pass in Chromium and WebKit. Nothing was
+deployed.

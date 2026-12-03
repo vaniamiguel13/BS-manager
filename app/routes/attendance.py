@@ -11,7 +11,8 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from .. import db
 from ..models import AttendanceAudit, User, WorkSession
-from ..attendance_time import local_to_utc, period_bounds, split_sessions, to_local, utc_now
+from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
+                               split_sessions, to_local, utc_now)
 from ..services import attendance as operations
 from ..utils import admin_required, parse_month
 
@@ -110,6 +111,10 @@ def export():
         'Content-Disposition': f'attachment; filename=picagens-{first:%Y-%m}.csv', 'Cache-Control': 'no-store'})
 
 
+class ClockChangeChoice(ValueError):
+    """A repeated local hour needs the administrator to pick an occurrence."""
+
+
 def _input_instant(field, record):
     value = request.form.get(field, '')
     if field == 'end' and not value:
@@ -126,7 +131,15 @@ def _input_instant(field, record):
     original = getattr(record, field) if record else None
     if original and not fold and wall_time == to_local(original).replace(tzinfo=None, microsecond=0):
         return original  # An unchanged wall time keeps its original DST occurrence and precision.
-    instant = local_to_utc(value, fold=int(fold) if fold else None)
+    label, shown = (_('Entrada') if field == 'start' else _('Saída')), wall_time.strftime('%d/%m/%Y %H:%M')
+    try:
+        instant = local_to_utc(value, fold=int(fold) if fold else None)
+    except NonexistentLocalTime as error:
+        raise ValueError(_('{label}: {time} não existe por causa da mudança de hora. Escolha outra hora.',
+                           label=label, time=shown)) from error
+    except AmbiguousLocalTime as error:
+        raise ClockChangeChoice(_('{label}: {time} ocorre duas vezes por causa da mudança de hora. '
+                                  'Escolha a primeira ou a segunda ocorrência.', label=label, time=shown)) from error
     if not 1900 <= to_local(instant).year <= 9998:
         raise ValueError(_('Escolha uma data entre 1900 e 9998.'))
     if original and instant == original.replace(microsecond=0):
@@ -142,7 +155,7 @@ def edit(session_id=None):
     record = db.get_or_404(WorkSession, session_id) if session_id else None
     if record and record.voided_at:
         abort(409)
-    status = 200
+    status, clock_change = 200, False
     if request.method == 'POST':
         try:
             start, end = _input_instant('start', record), _input_instant('end', record)
@@ -158,9 +171,11 @@ def edit(session_id=None):
             db.session.rollback()
             flash(str(error), 'error')
             status = 400
+            clock_change = isinstance(error, ClockChangeChoice)
         except (IntegrityError, OperationalError, StaleDataError) as error:
             status = _failed(error)
     return render_template('attendance/edit.html', session=record, users=User.query.order_by(User.name).all(),
+                           clock_change=clock_change or bool(request.form.get('start_fold') or request.form.get('end_fold')),
                            preselected=(request.form.get('user_id', type=int) if request.method == 'POST' else request.args.get('user', type=int))), status
 
 
@@ -187,7 +202,9 @@ def delete(session_id):
 def history(session_id):
     record = db.get_or_404(WorkSession, session_id)
     events = AttendanceAudit.query.filter_by(session_id=record.id).order_by(AttendanceAudit.id).all()
-    response = Response(render_template('attendance/history.html', session=record, events=events))
+    ids = {snapshot.get('user_id') for event in events for snapshot in (event.before or {}, event.after or {})}
+    names = {user.id: user.name for user in User.query.filter(User.id.in_(ids - {None}))} if ids - {None} else {}
+    response = Response(render_template('attendance/history.html', session=record, events=events, names=names))
     response.headers['Cache-Control'] = 'no-store'
     return response
 

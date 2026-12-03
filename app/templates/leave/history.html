@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import status_badge %}
 {% from "_icons.html" import icon %}
-{% macro audit_value(key, value) %}{% if key == 'kind' %}{{ _(kinds.get(value, value)) if value else '—' }}{% elif key == 'status' and value %}{{ status_badge(value) }}{% else %}{{ value or '—' }}{% endif %}{% endmacro %}
+{% macro audit_value(key, value) %}{% if key == 'kind' %}{{ _(kinds.get(value, value)) if value else '—' }}{% elif key == 'status' and value %}{{ status_badge(value) }}{% elif key in ('start_date', 'end_date') and value %}{{ value|recorded }}{% else %}{{ value or '—' }}{% endif %}{% endmacro %}
 {% block title %}{{ _('Histórico do pedido') }} · Management{% endblock %}
 {% block content %}
-<div class="page-intro"><div><h1>{{ _('Histórico do pedido') }}</h1><p class="muted">{{ record.user.name }}</p></div>
+<div class="page-intro audit-intro"><div><h1>{{ _('Histórico do pedido') }}</h1><p class="muted">{{ record.user.name }}</p></div>
   <a class="btn btn-light" href="{{ url_for('leave.index', ano=record.start_date.year, user=record.user_id) }}">{{ icon('back') }} {{ _('Voltar aos pedidos') }}</a></div>
 <ol class="plain audit-list">
 {% for event in events %}<li class="card audit-event"><h2>{{ {'request':_('Pedido'), 'aprovar':_('Aprovação'), 'rejeitar':_('Rejeição'), 'cancelar':_('Cancelamento')}.get(event.action, event.action) }}</h2>
