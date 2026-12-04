@@ -151,14 +151,20 @@ def main():
                 db.session.commit();db.session.remove();db.engine.dispose()
 
             PHASE = "generating temporary age identities"
-            identities = docker("run", "--rm", "--volume", str(keys) + ":/keys", "--entrypoint", "/bin/sh", image,
+            # The image runs as root. On Linux, bind mounts keep host ownership, so root-created
+            # keys could not be tightened or read by this check; write them as the owner Docker sees.
+            keys_uid = docker("run", "--rm", "--volume", str(keys) + ":/keys", "--entrypoint", "stat", image,
+                              "-c", "%u:%g", "/keys").stdout.strip()
+            if not keys_uid.replace(":", "", 1).isdigit():
+                raise CheckFailure("Could not read the key directory owner")
+            identities = docker("run", "--rm", "--user", keys_uid, "--volume", str(keys) + ":/keys", "--entrypoint", "/bin/sh", image,
                                  "-c", "umask 077; age-keygen -o /keys/identity >/dev/null 2>&1; age-keygen -y /keys/identity > /keys/recipients")
             del identities
             recipients = keys / "recipients"
             recipients.chmod(0o600)
             if not recipients.read_text().strip().startswith("age1"):
                 raise CheckFailure("Could not prepare synthetic age recipient")
-            wrong_keygen = docker("run", "--rm", "--volume", str(keys) + ":/keys", "--entrypoint", "/bin/sh", image,
+            wrong_keygen = docker("run", "--rm", "--user", keys_uid, "--volume", str(keys) + ":/keys", "--entrypoint", "/bin/sh", image,
                                   "-c", "umask 077; age-keygen -o /keys/wrong-identity >/dev/null 2>&1")
             del wrong_keygen
             (keys / "wrong-identity").chmod(0o600)
