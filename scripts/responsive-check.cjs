@@ -10,7 +10,7 @@ const base=process.env.BS_BROWSER_BASE;
 assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(base),'Disposable loopback fixture required');
 const artifacts=process.env.BS_BROWSER_ARTIFACTS || fs.mkdtempSync(path.join(os.tmpdir(),'management-responsive-'));
 fs.mkdirSync(artifacts,{recursive:true,mode:0o700});
-const widths=[320,390,700,760,761,768,1024,1240,1241,1280,1440,1920];
+const widths=[320,390,700,760,761,768,1024,1240,1241,1280,1360,1361,1440,1920];
 async function login(page,role) {
   await page.goto(base+'/login');
   await page.locator('[name=email]').fill(role+'@example.invalid');
