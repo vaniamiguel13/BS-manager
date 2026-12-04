@@ -41,8 +41,10 @@ def docker(*args, **kwargs):
 
 
 def wait_postgres(name):
+    # The image's first-start init server listens only on the Unix socket and is then restarted,
+    # so a socket check can pass too early. TCP answers only once the final server is up.
     for _ in range(90):
-        result = docker("exec", name, "pg_isready", "-U", "postgres", "-d", "bs_manager", check=False)
+        result = docker("exec", name, "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "bs_manager", check=False)
         if result.returncode == 0:
             return
         time.sleep(1)
