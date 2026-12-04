@@ -600,7 +600,7 @@ button, .btn, .nav-item, summary, .language-switch, label.check { -webkit-user-s
   .workspace-header nav {
     position: fixed; z-index: 40; left: 50%; bottom: calc(12px + var(--safe-bottom));
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
-    width: min(calc(100vw - 24px - var(--safe-left) - var(--safe-right)), 430px); padding: 6px;
+    width: min(calc(100% - 24px - var(--safe-left) - var(--safe-right)), 430px); padding: 6px;
     border: 1px solid var(--glass-edge); border-radius: 999px; background: var(--glass);
     -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
     box-shadow: 0 14px 38px #173f3833, 0 2px 6px #173f381a, inset 0 1px 0 #ffffffe6, inset 0 -1px 0 #173f3814;
@@ -628,10 +628,15 @@ button, .btn, .nav-item, summary, .language-switch, label.check { -webkit-user-s
   .account-menu summary { min-width: 38px; }
 }
 @media (max-width: 360px) {
+  /* Also fits when classic scrollbars take 15px of a 320px viewport (desktop zoom, Linux/Windows). */
+  :root { --page-gutter: 12px; }
   .workspace-header { gap: 0 4px; }
   .brand { gap: 6px; }
+  .brand img { width: 36px; }
   .brand-product { padding-left: 6px; font-size: 14px; }
-  .workspace-header nav { width: calc(100vw - 16px - var(--safe-left) - var(--safe-right)); padding: 5px; gap: 0; }
+  .header-tools .language-switch button { min-width: 28px; padding-inline: 4px; }
+  .header-tools .theme-switch { width: 30px; }
+  .workspace-header nav { width: calc(100% - 16px - var(--safe-left) - var(--safe-right)); padding: 5px; gap: 0; }
   .nav-item { padding-inline: 0; font-size: 10px; letter-spacing: -.3px; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

@@ -32,7 +32,8 @@ async function geometry(page,width,role,label) {
     const main=document.querySelector('main');
     return {
       overflow:document.documentElement.scrollWidth>innerWidth+2,
-      availableWidth:document.documentElement.clientWidth,
+      // The root box excludes a reserved scrollbar gutter (classic scrollbars); Chromium's clientWidth does not.
+      availableWidth:document.documentElement.getBoundingClientRect().width,
       brand:rect('.brand'), language:rect('.header-tools .language-switch'), theme:rect('.header-tools .theme-switch'),
       main:rect('main'), contentLeft:main.getBoundingClientRect().left+parseFloat(getComputedStyle(main).paddingLeft),
       heading:rect('h1'), toolbar:rect('.report-toolbar'),
