@@ -1,5 +1,7 @@
 /* Read-only layout checks against the disposable local browser fixture. */
 const {chromium,webkit}=require('playwright');
+// Linux WebKit reports the viewport key it does not support (an Android Chrome keyboard hint) as a console error.
+const ignoredConsole=/^Viewport argument key "interactive-widget" not recognized and ignored\.$/;
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -88,7 +90,8 @@ async function stableNavigation(browser,name) {
       await page.setViewportSize({width,height:900});
       let previous;
       for(const endpoint of ['/','/picagens/','/tarefas/','/ferias/','/calendario/','/admin/utilizadores']) {
-        await page.goto(base+endpoint);await page.waitForTimeout(100);
+        // Sample for at least 100 ms, and until two frames exist: headless WebKit can paint late on a busy runner.
+        await page.goto(base+endpoint);await page.waitForTimeout(100);await page.waitForFunction(()=>headerFrames.length>1);
         assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)),name+' page overflows at '+width+': '+endpoint);
         const samples=await page.evaluate(()=>headerFrames);
         assert(samples.length>1,name+' missing navigation frames');
@@ -116,7 +119,7 @@ async function run(engine,name) {
       const context=await browser.newContext({viewport:{width:1440,height:1000},colorScheme:'light',reducedMotion:'reduce'});
       const page=await context.newPage();page.setDefaultTimeout(12000);
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
-      page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+      page.on('console',message=>{if(message.type()==='error'&&!ignoredConsole.test(message.text()))errors.push(message.text());});
       page.on('request',request=>assert(request.url().startsWith(base),'Unexpected external request'));
       await login(page,role);
       assert.equal(await page.locator('.brand-product').innerText(),'Management');
@@ -125,7 +128,10 @@ async function run(engine,name) {
         await page.setViewportSize({width,height:width<761?844:1000});
         for(const language of ['pt','en']) {
           await page.goto(base+'/picagens/?mes=2026-11');
+          // The switch is a form post that reloads the page, even for the current language; wait for that reload.
+          const reloaded=page.waitForEvent('load');
           await page.getByRole('button',{name:language==='pt'?'Português':'English',exact:true}).click();
+          await reloaded;
           assert.equal(await page.locator('html').getAttribute('lang'),language==='pt'?'pt-PT':'en');
           const label=`${name}-${role}-${width}-${language}`;
           await geometry(page,width,role,label+'-light');

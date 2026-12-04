@@ -1,5 +1,7 @@
 /* Synthetic local acceptance only; never points at a configured public URL. */
 const {chromium, webkit} = require('playwright');
+// Linux WebKit reports the viewport key it does not support (an Android Chrome keyboard hint) as a console error.
+const ignoredConsole=/^Viewport argument key "interactive-widget" not recognized and ignored\.$/;
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +35,7 @@ async function run(engine, name, width, height) {
     const context=await browser.newContext({viewport:{width,height}, timezoneId:'Europe/Lisbon', colorScheme:number%2?'dark':'light', reducedMotion:'reduce'});
     const page=await context.newPage();page.setDefaultTimeout(15000);page.setDefaultNavigationTimeout(15000);const failures=[];
     page.on('pageerror',e=>failures.push(e.message));
-    page.on('console',message=>{if(message.type()==='error') failures.push(message.text());});
+    page.on('console',message=>{if(message.type()==='error' && !ignoredConsole.test(message.text())) failures.push(message.text());});
     page.on('dialog',async dialog=>dialog.accept());
     page.on('request',r=>{assert(r.url().startsWith(base), 'Unexpected third-party browser request: '+r.url());});
     await page.goto(base+'/login');
@@ -43,6 +45,7 @@ async function run(engine, name, width, height) {
     await page.getByRole('heading',{name:'Team workspace',exact:true}).waitFor();
     await screenshot(page,name+'-'+width+'-login-en');
     await page.getByRole('button',{name:'Português',exact:true}).click();
+    await page.locator('html[lang="pt-PT"]').waitFor({state:'attached'});
     await login(page,'worker');
     await screenshot(page,name+'-'+width+'-dashboard');
     const privateAbsence=page.locator('.absence-item').filter({hasText:'Synthetic availability'});
@@ -67,9 +70,20 @@ async function run(engine, name, width, height) {
     await page.locator('[name=description]').fill('Edited in a real browser');
     await page.getByRole('button',{name:'Guardar',exact:true}).click();
     await page.getByText('Edited in a real browser',{exact:true}).waitFor();
-    const download=page.waitForEvent('download');
-    await page.getByRole('link',{name:'Exportar CSV',exact:true}).click();
-    assert((await download).suggestedFilename().startsWith('tarefas-'));
+    const exportLink=page.getByRole('link',{name:'Exportar CSV',exact:true});
+    if (name==='webkit' && process.platform==='linux') {
+      // Playwright's Linux WebKit shows text/csv inline despite Content-Disposition: attachment,
+      // so check the export this browser session receives instead of waiting for a download.
+      const exported=await page.request.get(new URL(await exportLink.getAttribute('href'),base).href);
+      assert.equal(exported.status(),200);
+      assert.match(exported.headers()['content-type'],/^text\/csv\b/);
+      assert.match(exported.headers()['content-disposition'],/^attachment; filename=tarefas-\d{4}-\d{2}\.csv$/);
+      assert((await exported.text()).includes(taskTitle), 'CSV export must contain the edited task');
+    } else {
+      const download=page.waitForEvent('download');
+      await exportLink.click();
+      assert((await download).suggestedFilename().startsWith('tarefas-'));
+    }
     await page.locator('tr').filter({hasText:taskTitle}).getByRole('button',{name:/^Apagar/}).click();
     await page.getByText('Tarefa apagada.',{exact:true}).waitFor();
 
@@ -173,6 +187,7 @@ async function run(engine, name, width, height) {
     assert.deepEqual(failures,[],name+' JavaScript errors');
     // Locale changes use the real CSRF-protected form, retain filters and preserve login.
     await page.getByRole('button',{name:'English',exact:true}).click();
+    await page.locator('html[lang="en"]').waitFor({state:'attached'});
     assert.equal(new URL(page.url()).searchParams.get('mes'),'2026-10');
     await page.getByRole('heading',{name:'Work logs',exact:true}).waitFor();
     for (const [endpoint,heading] of [['/','Hello, Synthetic'],['/picagens/','Attendance'],['/tarefas/nova','Log work'],['/ferias/','Leave and absences'],['/calendario/','Team calendar'],['/perfil','My profile'],['/admin/utilizadores','Users'],['/admin/utilizadores/novo','New user']]) {
@@ -201,6 +216,7 @@ async function run(engine, name, width, height) {
       const fallback=await noScript.newPage();
       await fallback.goto(base+'/login');
       await fallback.getByRole('button',{name:'English',exact:true}).click();
+      await fallback.locator('html[lang="en"]').waitFor({state:'attached'});
       await login(fallback,'colleague','en');
       await fallback.goto(base+'/ferias/?ano=2026');
       await fallback.locator('#leave-request [name=start_date]').fill('2026-12-30');
