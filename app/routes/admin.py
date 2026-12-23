@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db
-from ..models import LeaveAllowance, LeaveRequest, LoginThrottle, User
+from ..models import LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
 from ..utils import admin_required, today
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -19,7 +19,8 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 @login_required
 @admin_required
 def users():
-    return render_template('admin/users.html', users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year)
+    working = {record.user_id: record for record in WorkSession.query.filter_by(end=None, voided_at=None)}
+    return render_template('admin/users.html', working=working, users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year)
 
 
 @bp.route('/utilizadores/novo', methods=['GET', 'POST'])
@@ -54,6 +55,9 @@ def edit_user(user_id=None):
                     raise ValueError
             except ValueError:
                 errors.append('Indique um ano e saldo anual válidos.')
+        removed_years = set(request.form.getlist('remove_allowance', type=int))
+        if override and override[0] in removed_years:
+            errors.append('Escolha entre alterar e remover o direito do mesmo ano.')
         if not name or len(name) > 120 or len(email) > 255 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
             errors.append('Indique um nome e email válidos.')
         if (user is None or password) and not 12 <= len(password) <= 1024:
@@ -86,7 +90,7 @@ def edit_user(user_id=None):
                         LeaveRequest.kind == 'ferias', LeaveRequest.status.in_(('pendente','aprovado'))).all()
                     years = {year for record in requests_ for year in range(record.start_date.year, record.end_date.year+1)}
                     for year in years:
-                        if (override and override[0] == year) or db.session.get(LeaveAllowance, (user.id, year)):
+                        if (override and override[0] == year) or (year not in removed_years and db.session.get(LeaveAllowance, (user.id, year))):
                             continue
                         if vacation_days < user.vacation_used(year):
                             raise ValueError(_('O direito anual não cobre os dias reservados em {year}.', year=year))
@@ -110,13 +114,22 @@ def edit_user(user_id=None):
                         allowance = LeaveAllowance(user_id=user.id, year=override[0])
                         db.session.add(allowance)
                     allowance.days = override[1]
+                for year in removed_years:
+                    allowance = db.session.get(LeaveAllowance, (user.id, year))
+                    if allowance:
+                        db.session.delete(allowance)
+                still_open = None if active else user.open_session()
                 db.session.commit()
                 if user.id == current_user.id:
                     login_user(user, fresh=True)
                 flash('Utilizador guardado. Alterações de acesso/palavra-passe revogam sessões anteriores.', 'success')
+                if still_open:
+                    flash(_('{name} ainda tem uma picagem em aberto. Edite-a em Picagens para indicar a hora de saída.', name=user.name), 'info')
                 return redirect(url_for('admin.users'))
             except (ValueError, IntegrityError, OperationalError) as error:
                 db.session.rollback()
+                if user_id is None:
+                    user = None  # The new account was not created; show the creation form again.
                 flash(str(error) if isinstance(error, ValueError) else 'Conflito ao guardar. Recarregue a página.', 'error')
                 status = 400 if isinstance(error, ValueError) else 409
     return render_template('admin/user_edit.html', user=user,

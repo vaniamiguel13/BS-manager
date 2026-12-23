@@ -7,11 +7,22 @@
   <div><h1>{{ _('Férias e ausências') }}</h1></div>
   <a class="btn btn-primary" href="#leave-request">{{ icon('plus') }} {{ _('Novo pedido') }}</a>
 </div>
+{% set viewed = user.id if user.id != current_user.id else none %}
+<div class="leave-scope">
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.index', ano=year - 1, user=viewed) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
+  <strong class="year-label">{{ year }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.index', ano=year + 1, user=viewed) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
+  {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.index', user=viewed) }}">{{ _('Ano atual') }}</a>{% endif %}
+</div>
+{% if current_user.is_admin %}
 <form method="get" class="filters leave-filters">
-  <label>{{ _('Ano') }} <input type="number" name="ano" inputmode="numeric" min="1900" max="9998" value="{{ year }}"></label>
-  {% if current_user.is_admin %}<label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>{% endif %}
+  <input type="hidden" name="ano" value="{{ year }}">
+  <label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
 </form>
+{% endif %}
+</div>
 
 {% set entitlement = user.entitlement(year) %}
 {% set available = entitlement - used_total %}
@@ -22,7 +33,7 @@
     <div><p class="card-context">{{ user.name }} · {{ year }}</p><h2 id="balance-title">{{ _('Saldo de férias') }}</h2><p class="muted small">{{ _('Os pedidos pendentes já reservam dias do saldo.') }}</p></div>
     <div class="balance-available"><strong>{{ available }}</strong><span>{{ _('dia disponível') if available == 1 else _('dias disponíveis') }}</span></div>
   </div>
-  {% if entitlement > 0 %}<div class="balance-bar" aria-hidden="true"><span class="is-approved" style="flex-grow: {{ used_approved }}"></span><span class="is-pending" style="flex-grow: {{ reserved }}"></span><span style="flex-grow: {{ [available, 0]|max }}"></span></div>{% endif %}
+  {% if entitlement > 0 %}<div class="balance-bar" aria-hidden="true">{% for part, days in [('is-approved', used_approved), ('is-pending', reserved), ('is-free', available)] if days > 0 %}<span class="{{ part }}" style="flex-grow: {{ days }}"></span>{% endfor %}</div>{% endif %}
   <dl class="balance-breakdown">
     <div><dt>{{ _('Direito anual') }}</dt><dd>{{ entitlement }} <span>{{ _('dia') if entitlement == 1 else _('dias') }}</span></dd></div>
     <div><dt><i class="balance-key is-approved"></i>{{ _('Aprovados') }}</dt><dd>{{ used_approved }} <span>{{ _('dia') if used_approved == 1 else _('dias') }}</span></dd></div>
@@ -89,7 +100,7 @@
         <div class="request-meta"><span>{{ request_days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span><div class="request-actions">
           <a href="{{ url_for('leave.history', leave_id=r.id) }}">{{ _('Histórico') }}<span class="visually-hidden"> {{ _('de {kind} de {date}', kind=_(r.kind_label), date=r.start_date|d) }}</span></a>
           {% if r.status in ('pendente', 'aprovado') and (r.start_date > today or r.status == 'pendente' or current_user.is_admin) %}
-          <form method="post" action="{{ url_for('leave.cancel', leave_id=r.id) }}" onsubmit="return confirm({{ _('Cancelar este pedido?')|tojson|forceescape }})">
+          <form method="post" action="{{ url_for('leave.cancel', leave_id=r.id) }}" data-confirm="{{ _('Cancelar este pedido?') }}">
             {{ csrf() }}<input type="hidden" name="version" value="{{ r.version }}"><button class="link danger">{{ _('Cancelar') }}<span class="visually-hidden"> {{ _('pedido de {date}', date=r.start_date|d) }}</span></button>
           </form>
           {% endif %}
@@ -104,4 +115,4 @@
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='leave-preview.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('leave-preview.js') }}" defer></script>{% endblock %}

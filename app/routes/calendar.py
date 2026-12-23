@@ -57,6 +57,7 @@ def events():
 
     leaves = LeaveRequest.query.filter(
         LeaveRequest.status.in_((LeaveRequest.APPROVED, LeaveRequest.PENDING)),
+        LeaveRequest.user.has(active=True),
         LeaveRequest.start_date < end,
         LeaveRequest.end_date >= start,
     ).all()
@@ -113,10 +114,10 @@ def create_event(event_id=None):
     event = db.get_or_404(Event, event_id) if event_id else None
     if event and event.created_by_id != current_user.id and not current_user.is_admin:
         abort(403)
-    # The calendar page opens a dialog; /evento/novo is the same form without JavaScript.
-    template = "calendar/edit.html" if event or request.endpoint == "calendar.new_event" else "calendar/index.html"
+    # The calendar page submits its dialog here; rejected input comes back as this full page,
+    # because a message behind an open dialog would go unnoticed.
     if request.method == "GET":
-        return render_template(template, event=event)
+        return render_template("calendar/edit.html", event=event)
     title = request.form.get("title", "").strip()
     all_day = bool(request.form.get("all_day"))
     if all_day:
@@ -130,11 +131,11 @@ def create_event(event_id=None):
 
     if len(title) > 200 or len(request.form.get("description", "")) > 10000:
         flash("Título ou descrição demasiado longos.", "error")
-        return render_template(template, event=event, event_error=True), 400
+        return render_template("calendar/edit.html", event=event), 400
     if not title or not start or (not all_day and request.form.get("end") and end is None) or (all_day and request.form.get("end_date") and end_d is None):
         flash("Indique o título e o início do evento.", "error")
     elif end and (end < start or (not all_day and end == start)):
-        flash("O fim não pode ser anterior ao início.", "error")
+        flash("O fim tem de ser posterior ao início." if not all_day else "O fim não pode ser anterior ao início.", "error")
     elif not 1900 <= start.year <= 9998 or (end and ((end-start).days > 730 or not 1900 <= end.year <= 9998)):
         flash("Escolha um período até dois anos, entre 1900 e 9998.", "error")
     else:
@@ -147,7 +148,7 @@ def create_event(event_id=None):
         db.session.commit()
         flash("Evento guardado." if event_id else "Evento criado.", "success")
         return redirect(url_for("calendar.index"))
-    return render_template(template, event=event, event_error=True), 400
+    return render_template("calendar/edit.html", event=event), 400
 
 
 @bp.route("/evento/<int:event_id>/apagar", methods=["POST"])

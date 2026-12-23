@@ -1,8 +1,7 @@
 import re
-from urllib.parse import unquote
 
 from flask import Blueprint, redirect, render_template, request, url_for
-from ..i18n import flash
+from ..i18n import flash, local_target
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -34,13 +33,7 @@ def login():
             return render_template("auth/login.html"), 429
         if user:
             login_user(user, remember=bool(request.form.get("remember")))
-            next_url = request.args.get("next", "")
-            # Reject ambiguous network paths before parsing can fail or normalize them.
-            decoded_next = unquote(next_url)
-            if (not decoded_next.startswith('/') or decoded_next.startswith('//')
-                    or '\\' in decoded_next or any(ord(c) < 32 for c in decoded_next)):
-                next_url = url_for("dashboard.index")
-            return redirect(next_url)
+            return redirect(local_target(request.args.get("next"), url_for("dashboard.index")))
         flash("Email ou palavra-passe inválidos.", "error")
     return render_template("auth/login.html")
 

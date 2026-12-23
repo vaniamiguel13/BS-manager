@@ -3,7 +3,7 @@
 {% block title %}{{ _('Histórico da picagem') }} · Management{% endblock %}
 {% block content %}
 <div class="page-intro audit-intro"><div><h1>{{ _('Histórico da picagem') }}</h1><p class="muted">{{ session.user.name }}</p></div>
-  <a class="btn btn-light" href="{{ url_for('attendance.index', user=session.user_id) }}">{{ icon('back') }} {{ _('Voltar às picagens') }}</a></div>
+  <a class="btn btn-light" href="{{ url_for('attendance.index', user=session.user_id, mes=(session.start|attendance_local).strftime('%Y-%m')) }}">{{ icon('back') }} {{ _('Voltar às picagens') }}</a></div>
 {% if session.voided_at %}<p class="notice">{{ _('Picagem anulada; excluída dos totais.') }}</p>{% endif %}
 <ol class="plain audit-list">
 {% for event in events %}

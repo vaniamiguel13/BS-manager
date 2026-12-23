@@ -4,6 +4,9 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 from flask import Blueprint, abort, current_app, flash as flask_flash, has_request_context, redirect, request, url_for
+from werkzeug.exceptions import HTTPException, MethodNotAllowed
+
+from .assets import is_file
 
 
 CATALOG = {}
@@ -54,6 +57,13 @@ def local_target(target, default='/'):
     if (not decoded.startswith('/') or decoded.startswith('//') or '\\' in decoded
             or any(ord(c) < 32 for c in decoded) or urlsplit(decoded).netloc):
         return default
+    try:
+        # A form's POST-only address cannot be opened as a page.
+        current_app.create_url_adapter(request).match(urlsplit(target).path, method='GET')
+    except MethodNotAllowed:
+        return default
+    except HTTPException:
+        pass
     return target
 
 
@@ -73,6 +83,7 @@ def init_app(app):
     app.register_blueprint(bp)
     app.jinja_env.globals['_'] = gettext
     app.jinja_env.globals['language_return_url'] = language_return_url
+    app.jinja_env.globals['local_target'] = local_target
 
     @app.context_processor
     def language_context():
@@ -82,6 +93,7 @@ def init_app(app):
 
     @app.after_request
     def language_headers(response):
-        response.headers['Content-Language'] = 'pt-PT' if get_language() == 'pt' else 'en'
-        response.vary.add('Cookie')
+        if not is_file(response):
+            response.headers['Content-Language'] = 'pt-PT' if get_language() == 'pt' else 'en'
+            response.vary.add('Cookie')
         return response

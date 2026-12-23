@@ -88,7 +88,13 @@ def format_recorded(value):
     return instant.strftime("%d/%m/%Y %H:%M:%S")
 
 
+def time_step(value):
+    """Show seconds only when the recorded time has them; new times need just HH:MM."""
+    return "1" if len(value or "") > 16 and not value.endswith(":00") else "60"
+
+
 def register_template_helpers(app):
+    app.jinja_env.filters["time_step"] = time_step
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
     app.jinja_env.filters["d"] = lambda v: v.strftime("%d/%m/%Y") if v else ""

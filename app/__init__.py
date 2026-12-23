@@ -6,7 +6,7 @@ from datetime import timedelta
 from zoneinfo import ZoneInfo
 
 import click
-from flask import Flask
+from flask import Flask, flash, g, redirect, request, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate, upgrade
 from flask_sqlalchemy import SQLAlchemy
@@ -52,10 +52,14 @@ def create_app(config_overrides=None):
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY"),
         SQLALCHEMY_DATABASE_URI=database_url,
+        # Replace connections dropped by a database restart instead of failing the next request.
+        SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1",
         MAX_CONTENT_LENGTH=128 * 1024,
+        # Tokens last as long as the session: a dashboard left open all day must still clock out.
+        WTF_CSRF_TIME_LIMIT=None,
         REMEMBER_COOKIE_HTTPONLY=True,
         REMEMBER_COOKIE_SAMESITE="Lax",
         REMEMBER_COOKIE_DURATION=timedelta(days=7),
@@ -83,13 +87,17 @@ def create_app(config_overrides=None):
     db.init_app(app)
     migrate.init_app(app, db, directory=str(Path(app.root_path).parent / "migrations"))
     csrf.init_app(app)
-    from . import i18n
+    from . import assets, i18n
+    app.session_interface = assets.SessionInterface()
+    app.jinja_env.globals["asset"] = assets.asset
+    app.jinja_env.globals["csp_nonce"] = _csp_nonce
     i18n.init_app(app)
     login_manager.init_app(app)
     login_manager.login_view = "auth.login"
     login_manager.login_message = "Inicie sessão para continuar."
     login_manager.localize_callback = i18n.gettext
     login_manager.login_message_category = "info"
+    login_manager.unauthorized_handler(_request_login)
 
     from . import models  # noqa: F401
     from .routes import admin, attendance, auth, calendar, dashboard, leave, tasks
@@ -110,10 +118,11 @@ def create_app(config_overrides=None):
         response.headers['X-Frame-Options'] = 'DENY'
         response.headers['Referrer-Policy'] = 'same-origin'
         response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
-        response.headers['Cache-Control'] = 'no-store'
-        # Inline template scripts/styles remain in the prototype UI; external
-        # calendar assets are served locally. No third-party connections required.
-        response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+        response.headers['Cache-Control'] = assets.cache_policy() if assets.is_file(response) else 'no-store'
+        # Only this response's own inline script may run. Inline styles remain: bar sizes and
+        # calendar colours are style attributes. No third-party connections required.
+        nonce = f" 'nonce-{g.csp_nonce}'" if 'csp_nonce' in g else ''
+        response.headers['Content-Security-Policy'] = f"default-src 'self'; script-src 'self'{nonce}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
         if app.config['SESSION_COOKIE_SECURE']:
             response.headers['Strict-Transport-Security'] = 'max-age=31536000'
         return response
@@ -130,6 +139,23 @@ def create_app(config_overrides=None):
         return {"status": "ok" if ready else "not-ready"}, 200 if ready else 503, {"Cache-Control": "no-store"}
 
     return app
+
+
+def _csp_nonce():
+    if 'csp_nonce' not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
+
+
+def _request_login():
+    """Send the visitor to sign in and back to a page they can open, never to a form's POST address."""
+    from .i18n import gettext, language_return_url
+
+    if request.method in ("GET", "HEAD"):
+        flash(gettext(login_manager.login_message), login_manager.login_message_category)
+    else:
+        flash(gettext("A sua sessão terminou e o último pedido não foi guardado. Inicie sessão e repita-o."), "error")
+    return redirect(url_for(login_manager.login_view, next=language_return_url()))
 
 
 def _bootstrap_admin(app):
@@ -156,7 +182,12 @@ def _bootstrap_admin(app):
 
 def _register_error_handlers(app):
     from flask import render_template
-    from werkzeug.exceptions import HTTPException
+    from flask_login import AnonymousUserMixin, current_user
+    from flask_wtf.csrf import CSRFError
+    from sqlalchemy.exc import DataError, OperationalError
+    from werkzeug.exceptions import BadRequest, HTTPException
+
+    from .i18n import gettext, language_return_url
 
     messages = {
         403: "Não tem permissão para aceder a esta página.",
@@ -167,18 +198,46 @@ def _register_error_handlers(app):
         413: "O pedido é demasiado grande. Reduza o texto e tente novamente.",
         429: "Demasiados pedidos. Aguarde um momento e tente novamente.",
         500: "Ocorreu um erro inesperado. Tente novamente dentro de momentos.",
+        503: "O serviço está temporariamente indisponível. Tente novamente dentro de momentos.",
     }
 
-    def render_error(error):
+    def render_error(error, message=None, back=None):
         # Every HTTP error, including unexpected failures, uses the workspace layout.
         code = error.code if isinstance(error, HTTPException) and error.code else 500
+        if isinstance(getattr(error, "original_exception", None), OperationalError):
+            code = 503
         if code >= 500:
             db.session.rollback()
-        message = messages.get(code, messages[500] if code >= 500 else messages[400])
+        message = message or messages.get(code, messages[500] if code >= 500 else messages[400])
         headers = [(key, value) for key, value in error.get_headers() if key == "Allow"] if isinstance(error, HTTPException) else []
-        return render_template("error.html", code=code, message=message), code, headers
+        try:
+            page = render_template("error.html", code=code, message=message, back=back)
+        except SQLAlchemyError:
+            # The database is unavailable, so the account cannot be loaded either: use the guest layout.
+            g._login_user = AnonymousUserMixin()
+            page = render_template("error.html", code=code, message=message, back=back)
+        return page, code, headers
+
+    def reject_value(error):
+        # A value the database cannot represent, such as an oversized number or a NUL character.
+        db.session.rollback()
+        # Name the failure without its SQL parameters, which can hold personal data.
+        app.logger.warning("Rejected unusable input at %s: %s", request.endpoint, type(getattr(error, "orig", error)).__name__)
+        return render_error(BadRequest())
+
+    def expired_form(error):
+        if request.endpoint == "auth.login":
+            flash(gettext("A página de início de sessão expirou. Tente novamente."), "error")
+            return render_template("auth/login.html"), 400
+        if not current_user.is_authenticated and request.blueprint != "language":
+            return _request_login()
+        return render_error(error, "Esta página ficou desatualizada e o pedido não foi guardado. Abra-a de novo e repita-o.",
+                            back=language_return_url())
 
     app.register_error_handler(HTTPException, render_error)
+    app.register_error_handler(CSRFError, expired_form)
+    app.register_error_handler(DataError, reject_value)
+    app.register_error_handler(OverflowError, reject_value)
 
 
 def _register_cli(app):

@@ -2,6 +2,7 @@ import csv
 import io
 import math
 from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
 
 from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
 from ..i18n import flash, gettext as _, local_target
@@ -67,6 +68,18 @@ def index():
     )
 
 
+def _after_save(task):
+    """Return to the list the entry was opened from, unless it now belongs to another month."""
+    month = task.date.strftime("%Y-%m")
+    listing = url_for("tasks.index", mes=month, user=task.user_id if current_user.is_admin else None)
+    target = local_target(request.form.get("next"), listing)
+    parts = urlsplit(target)
+    if parts.path == url_for("tasks.index"):
+        shown = parse_qs(parts.query).get("mes", [today().strftime("%Y-%m")])[0]
+        return target if shown == month else listing
+    return target
+
+
 @bp.route("/nova", methods=["GET", "POST"])
 @bp.route("/<int:task_id>/editar", methods=["GET", "POST"])
 @login_required
@@ -115,15 +128,16 @@ def edit(task_id=None):
             task.hours = hours
             db.session.commit()
             flash("Tarefa guardada.", "success")
-            listing = url_for("tasks.index", mes=task_date.strftime("%Y-%m"), user=task.user_id)
-            return redirect(local_target(request.form.get("next"), listing))
+            return redirect(_after_save(task))
         projects = _available_projects()
         return render_template("tasks/edit.html", task=task, projects=projects, default_date=today(), submitted=submitted,
+                               default_user_id=current_user.id,
                                users=User.query.order_by(User.name).all() if current_user.is_admin else []), 400
 
     projects = _available_projects()
     source_id = request.args.get("de", type=int) if task is None else None
     return render_template("tasks/edit.html", task=task, projects=projects, default_date=today(), submitted=submitted,
+                           default_user_id=request.args.get("user", type=int) or current_user.id,
                            source=_get_own_or_admin(source_id) if source_id else None,
                            users=User.query.order_by(User.name).all() if current_user.is_admin else [])
 

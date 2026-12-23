@@ -11,7 +11,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Management">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script>
+  <script nonce="{{ csp_nonce() }}">
   (() => {
     let theme;
     try { theme = localStorage.getItem('management-theme'); } catch (_) {}
@@ -24,8 +24,9 @@
     document.documentElement.dataset.chromeDark = chrome.dark;
   })();
   </script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='dark-mode.css') }}">
+  {% for font in ['manrope', 'bricolage-grotesque'] %}<link rel="preload" as="font" type="font/woff2" href="{{ url_for('static', filename='brand/' ~ font ~ '.woff2') }}" crossorigin>
+  {% endfor %}<link rel="stylesheet" href="{{ asset('style.css') }}">
+  <link rel="stylesheet" href="{{ asset('dark-mode.css') }}">
   {% block head %}{% endblock %}
 </head>
 <body class="{{ 'workspace' if current_user.is_authenticated else 'guest' }}">
@@ -45,7 +46,7 @@
 {% set sections = [('dashboard','home','Início','dashboard.index'),('attendance','clock','Picagens','attendance.index'),('tasks','tasks','Tarefas','tasks.index'),('leave','leave','Férias','leave.index'),('calendar','calendar','Calendário','calendar.index')] %}
 <header class="workspace-header">
   <a class="brand" href="{{ url_for('dashboard.index') }}" aria-label="{{ _('Management — início') }}">
-    <img src="{{ url_for('static', filename='brand/logo.svg') }}" alt="BreastScreening-AI" width="92" height="40">
+    <img src="{{ asset('brand/logo.svg') }}" alt="BreastScreening-AI" width="92" height="40">
     <span class="brand-product">Management</span>
   </a>
   <nav id="workspace-nav" aria-label="{{ _('Navegação principal') }}">
@@ -81,21 +82,8 @@
 </main>
 
 </div>
-{% if current_user.is_authenticated %}
-<script>
-const accountMenu = document.querySelector('.account-menu');
-document.addEventListener('click', event => {
-  if (!accountMenu.contains(event.target)) accountMenu.open = false;
-});
-document.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && accountMenu.open) {
-    accountMenu.open = false;
-    accountMenu.querySelector('summary').focus();
-  }
-});
-</script>
-{% endif %}
-<script src="{{ url_for('static', filename='theme.js') }}" defer></script>
+<script src="{{ asset('theme.js') }}" defer></script>
+<script src="{{ asset('app.js') }}" defer></script>
 {% if request.blueprint == 'leave' %}<script type="application/json" id="ui-translations">{{ client_messages|tojson }}</script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>

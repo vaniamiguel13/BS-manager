@@ -75,7 +75,7 @@ async function stableNavigation(browser,name) {
   try {
     await login(page,'admin');
     // Delay the exact resources that previously moved the visible header after paint.
-    await page.route('**/theme.js',async route=>{await new Promise(resolve=>setTimeout(resolve,300));await route.continue();});
+    await page.route('**/theme.js*',async route=>{await new Promise(resolve=>setTimeout(resolve,300));await route.continue();});
     await page.route('**/*.woff2',async route=>{await new Promise(resolve=>setTimeout(resolve,500));await route.continue();});
     await page.addInitScript(()=>{
       window.headerFrames=[];let frames=0;

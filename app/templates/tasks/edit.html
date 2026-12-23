@@ -5,9 +5,11 @@
 <h1>{{ _('Editar tarefa') if task else _('Registar tarefa') }}</h1>
 {% set values = submitted if submitted is not none else none %}
 {% set base = task or source %}
-{% set selected_user = values.get('user_id', base.user_id if base else '') if values is not none else (base.user_id if base else '') %}
+{% set selected_user = values.get('user_id', base.user_id if base else default_user_id) if values is not none else (base.user_id if base else default_user_id) %}
+{% set back = request.values.get('next', '') %}
 <form method="post" class="card form-narrow">
   {{ csrf() }}
+  {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
   {% if current_user.is_admin %}
   <label>{{ _('Colaborador') }}
     <select name="user_id" required>
@@ -28,7 +30,7 @@
   <label>{{ _('Descrição') }} <textarea name="description" rows="5" maxlength="10000" placeholder="{{ _('Detalhes, notas, próximos passos…') }}">{{ values.get('description', base.description if base else '') if values is not none else (base.description if base else '') }}</textarea></label>
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') }}</button>
-    <a class="btn btn-light" href="{{ url_for('tasks.index') }}">{{ _('Cancelar') }}</a>
+    <a class="btn btn-light" href="{{ local_target(back, url_for('tasks.index')) }}">{{ _('Cancelar') }}</a>
   </div>
 </form>
 {% endblock %}

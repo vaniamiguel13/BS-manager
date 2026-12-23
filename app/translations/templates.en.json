@@ -269,5 +269,12 @@
   "As correções ficam registadas no histórico com o motivo.": "Corrections are kept in the history with their reason.",
   "Mudança de hora": "Clock change",
   "Só é necessário quando a hora indicada ocorre duas vezes, no fim do horário de verão. Se mantiver a hora apresentada, conserva-se a ocorrência original.": "Only needed when the time occurs twice, at the end of daylight saving time. If you keep the time shown, the original occurrence is kept.",
-  "O calendário precisa de JavaScript para mostrar os eventos. Pode criar eventos sem ele.": "The calendar needs JavaScript to show events. You can create events without it."
+  "O calendário precisa de JavaScript para mostrar os eventos. Pode criar eventos sem ele.": "The calendar needs JavaScript to show events. You can create events without it.",
+  "Abrir a página de novo": "Open the page again",
+  "Ano anterior": "Previous year",
+  "Ano seguinte": "Next year",
+  "Ano atual": "Current year",
+  "Esta picagem está aberta há mais de 12 horas. Se se esqueceu de sair, registe a saída agora e peça a um administrador para corrigir a hora.": "You have been clocked in for more than 12 hours. If you forgot to clock out, do it now and ask an administrator to correct the time.",
+  "Eventos nos próximos 7 dias": "Events in the next 7 days",
+  "Remover": "Remove"
 }

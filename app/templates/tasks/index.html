@@ -6,7 +6,7 @@
 <div class="page-header">
   <h1>{{ _('Tarefas') }}</h1>
   <div class="actions">
-    <a class="btn btn-primary" href="{{ url_for('tasks.edit') }}">{{ _('+ Registar tarefa') }}</a>
+    <a class="btn btn-primary" href="{{ url_for('tasks.edit', user=filters.user or none, next=language_return_url()) }}">{{ _('+ Registar tarefa') }}</a>
     <a class="btn btn-light" href="{{ url_for('tasks.export', mes=first.strftime('%Y-%m'), user=filters.user, projeto=filters.projeto) }}">{{ _('Exportar CSV') }}</a>
   </div>
 </div>
@@ -61,9 +61,9 @@
         <td class="cell-duration">{{ e.hours|hours }}</td>
         <td class="row-actions">
           {% if e.user_id == current_user.id or current_user.is_admin %}
-          <a href="{{ url_for('tasks.edit', task_id=e.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
-          <a href="{{ url_for('tasks.edit', de=e.id) }}">{{ _('Duplicar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
-          <form method="post" action="{{ url_for('tasks.delete', task_id=e.id) }}" class="inline" onsubmit="return confirm({{ _('Apagar esta tarefa?')|tojson|forceescape }})">
+          <a href="{{ url_for('tasks.edit', task_id=e.id, next=language_return_url()) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
+          <a href="{{ url_for('tasks.edit', de=e.id, next=language_return_url()) }}">{{ _('Duplicar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
+          <form method="post" action="{{ url_for('tasks.delete', task_id=e.id) }}" class="inline" data-confirm="{{ _('Apagar esta tarefa?') }}">
             {{ csrf() }}<input type="hidden" name="next" value="{{ language_return_url() }}"><button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></button>
           </form>
           {% endif %}

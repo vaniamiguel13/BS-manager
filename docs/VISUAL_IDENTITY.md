@@ -181,3 +181,11 @@ themes and PT/EN found no horizontal overflow, untranslated text, unexpected
 status codes or axe-core WCAG 2.2 AA violations in Chromium. A WebKit crawl at 390
 and 1280 px matched. `scripts/check-browser.py` and `--responsive` pass. Physical
 phones, PostgreSQL and the demo were not exercised.
+
+## Ergonomics pass — 2026-12-23
+
+On phones the clock panel comes before the figures, so clocking in or out needs no
+scrolling and stays clear of the dock. The leave year uses the same previous/next
+control as the monthly reports; the employee filter sits beside it for administrators.
+Attendance notes take their own line on phones, agenda days use a single line, and
+the decision note, Approve and Reject share one height.

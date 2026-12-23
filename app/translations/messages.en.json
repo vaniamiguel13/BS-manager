@@ -131,7 +131,6 @@
   "Mês": "Month",
   "Semana": "Week",
   "Agenda": "Agenda",
-  "criado por": "created by",
   "Sessão expirada": "Session expired",
   "Guarde as suas observações e volte a iniciar sessão.": "Save your notes and sign in again.",
   "Reveja as datas": "Check the dates",
@@ -158,5 +157,14 @@
   "Escolha um período até dois anos, entre 1900 e 9998.": "Choose a period of up to two years, between 1900 and 9998.",
   "Escolha uma data entre 1900 e 9998.": "Choose a date between 1900 and 9998.",
   "{label}: {time} não existe por causa da mudança de hora. Escolha outra hora.": "{label}: {time} does not exist because of the clock change. Choose another time.",
-  "{label}: {time} ocorre duas vezes por causa da mudança de hora. Escolha a primeira ou a segunda ocorrência.": "{label}: {time} occurs twice because of the clock change. Choose the first or second occurrence."
+  "{label}: {time} ocorre duas vezes por causa da mudança de hora. Escolha a primeira ou a segunda ocorrência.": "{label}: {time} occurs twice because of the clock change. Choose the first or second occurrence.",
+  "A sua sessão terminou e o último pedido não foi guardado. Inicie sessão e repita-o.": "Your session ended and your last request was not saved. Sign in and try again.",
+  "A página de início de sessão expirou. Tente novamente.": "The sign-in page expired. Please try again.",
+  "Esta página ficou desatualizada e o pedido não foi guardado. Abra-a de novo e repita-o.": "This page is out of date and your request was not saved. Open it again and retry.",
+  "O serviço está temporariamente indisponível. Tente novamente dentro de momentos.": "The service is temporarily unavailable. Please try again in a moment.",
+  "Indique o ano com quatro algarismos.": "Enter the year with four digits.",
+  "A picagem não pode ser no futuro. Se o colaborador ainda estiver a trabalhar, deixe a saída vazia.": "An attendance record cannot be in the future. If the employee is still working, leave the clock-out empty.",
+  "O fim tem de ser posterior ao início.": "The end must be after the start.",
+  "Escolha entre alterar e remover o direito do mesmo ano.": "Choose either to change or to remove the allowance for that year.",
+  "{name} ainda tem uma picagem em aberto. Edite-a em Picagens para indicar a hora de saída.": "{name} still has an open attendance record. Edit it in Attendance to set the clock-out time."
 }

@@ -48,6 +48,8 @@ def draft(user, kind, start, end, reason=''):
     """Validate an unsaved request for preview or transactional submission."""
     if kind not in LeaveRequest.KINDS or start is None or end is None or end < start:
         raise LeaveError('Indique um tipo e um período válidos.')
+    if start.year < 1900:  # A year typed as "26" arrives as 0026.
+        raise LeaveError('Indique o ano com quatro algarismos.')
     if end.year > 9998 or (end - start).days > 730:
         raise LeaveError('O período não pode ultrapassar dois anos.')
     if len(reason) > 500:

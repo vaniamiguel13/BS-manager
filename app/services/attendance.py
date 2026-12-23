@@ -65,6 +65,9 @@ def correct(actor_id, user_id, start, end, note, reason, session_id=None, versio
         raise AttendanceError('Indique um motivo de correção (até 500 caracteres).', 400)
     if end is not None and end <= start:
         raise AttendanceError('A saída tem de ser posterior à entrada.', 400)
+    if max(start, end or start) > utc_now():
+        # A future entry would also stop the employee from clocking in or out until that date.
+        raise AttendanceError('A picagem não pode ser no futuro. Se o colaborador ainda estiver a trabalhar, deixe a saída vazia.', 400)
     record = db.session.get(WorkSession, session_id) if session_id else None
     if session_id and record is None:
         raise AttendanceError('Picagem inexistente.')

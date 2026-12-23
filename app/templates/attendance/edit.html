@@ -11,12 +11,15 @@
   <p class="form-help">{{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}. {{ _('As correções ficam registadas no histórico com o motivo.') }}</p>
   <label>{{ _('Colaborador') }}
     <select name="user_id" required>
+      {% if not selected %}<option value="">{{ _('Escolha um colaborador') }}</option>{% endif %}
       {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == selected }}>{{ u.name }}</option>{% endfor %}
     </select>
   </label>
+  {% set start = request.form.get('start', session.start|attendance_input if session else '') %}
+  {% set end = request.form.get('end', session.end|attendance_input if session and session.end else '') %}
   <div class="grid grid-2">
-    <label>{{ _('Entrada') }} <input type="datetime-local" step="1" name="start" required value="{{ request.form.get('start', session.start|attendance_input if session else '') }}"></label>
-    <label>{{ _('Saída') }} <span class="optional">{{ _('opcional') }}</span> <input type="datetime-local" step="1" name="end" aria-describedby="end-help" value="{{ request.form.get('end', session.end|attendance_input if session and session.end else '') }}">
+    <label>{{ _('Entrada') }} <input type="datetime-local" step="{{ start|time_step }}" name="start" required value="{{ start }}"></label>
+    <label>{{ _('Saída') }} <span class="optional">{{ _('opcional') }}</span> <input type="datetime-local" step="{{ end|time_step }}" name="end" aria-describedby="end-help" value="{{ end }}">
       <small class="field-help" id="end-help">{{ _('Deixe vazio se ainda estiver a trabalhar.') }}</small></label>
   </div>
   <details class="form-details"{{ ' open' if clock_change }}>

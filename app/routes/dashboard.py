@@ -4,7 +4,7 @@ from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import LeaveRequest, TaskEntry
+from ..models import Event, LeaveRequest, TaskEntry
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -21,6 +21,7 @@ def index():
     upcoming = (
         LeaveRequest.query.filter(
             LeaveRequest.status == LeaveRequest.APPROVED,
+            LeaveRequest.user.has(active=True),
             LeaveRequest.end_date >= d,
             LeaveRequest.start_date <= d + timedelta(days=30),
         )
@@ -42,6 +43,12 @@ def index():
          "percent": round(100 * per_day.get(day, timedelta()) / scale), "is_today": day == d}
         for day in (week_start.date() + timedelta(days=i) for i in range(7))
     ]
+    week_ahead = day_start + timedelta(days=7)
+    events = Event.query.filter(
+        Event.start < week_ahead,
+        # All-day events store their inclusive last day; a timed event ending at midnight is over.
+        db.or_(Event.start >= day_start, Event.end > day_start, db.and_(Event.all_day, Event.end == day_start)),
+    ).order_by(Event.start, Event.id).all()
     projects = sorted(p for (p,) in db.session.query(TaskEntry.project).filter_by(user_id=current_user.id).distinct() if p)
 
     return render_template(
@@ -57,5 +64,6 @@ def index():
         out_soon=[item for item in upcoming if item.start_date > d],
         pending_reviews=pending_reviews,
         today_tasks=today_tasks,
+        events=events,
         projects=projects,
     )

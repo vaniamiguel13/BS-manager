@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
+<div class="dashboard-top" data-day="{{ day.isoformat() }}" data-timezone="{{ config.APP_TIMEZONE }}">
 <div class="grid grid-4 stats">
   <div class="card stat stat-blue"><span class="stat-label">{{ icon('clock') }}{{ _('Horas hoje') }}</span><strong{% if open_session %} data-live="{{ worked_today.total_seconds()|int }}"{% endif %}>{{ worked_today|hours }}</strong></div>
   <div class="card stat"><span class="stat-label">{{ icon('tasks') }}{{ _('Esta semana') }}</span><strong{% if open_session %} data-live="{{ worked_week.total_seconds()|int }}"{% endif %}>{{ worked_week|hours }}</strong></div>
@@ -23,6 +24,7 @@
       <p class="clock-elapsed"><strong data-live="{{ open_session.duration.total_seconds()|int }}" data-live-format="hms">{{ open_session.duration|hours }}</strong></p>
       <p class="status working"><span class="live-dot" aria-hidden="true"></span>{{ _('A trabalhar desde as {time}', time=open_session.start|attendance_local|t) }}
         {% if (open_session.start|attendance_local).date() != today %}{{ _('de {date}', date=open_session.start|attendance_local|d) }}{% endif %}</p>
+      {% if open_session.looks_forgotten %}<p class="clock-warning" role="note">{{ _('Esta picagem está aberta há mais de 12 horas. Se se esqueceu de sair, registe a saída agora e peça a um administrador para corrigir a hora.') }}</p>{% endif %}
       <form method="post" action="{{ url_for('attendance.clock_out') }}">
         {{ csrf() }}
         <label class="visually-hidden" for="clock-note">{{ _('Nota da picagem') }}</label><input id="clock-note" name="note" placeholder="{{ _('Nota (opcional)') }}" maxlength="255">
@@ -71,6 +73,23 @@
     <div class="today-work-total"><span>{{ _('Total registado') }}</span><strong>{{ today_tasks|map(attribute='hours')|sum|hours }}</strong></div>
   </section>
 </div>
+</div>
+
+{% if events %}
+<section class="card upcoming-events">
+  <div class="card-header"><div><h2>{{ _('Eventos nos próximos 7 dias') }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
+  <ul class="plain event-list">
+    {% for e in events %}
+    {% set first, last = e.start.date(), (e.end or e.start).date() %}
+    <li>
+      <span class="event-when"><strong>{% if first <= day %}{{ _('Hoje') }}{% elif (first - day).days == 1 %}{{ _('Amanhã') }}{% else %}{{ first|weekday }} {{ first.strftime('%d/%m') }}{% endif %}</strong>
+        <span>{% if e.all_day %}{{ _('Até {date}', date=last.strftime('%d/%m')) if last > first else _('Dia inteiro') }}{% else %}{{ e.start|t if first >= day else e.start.strftime('%d/%m %H:%M') }}{% if e.end %} – {{ e.end|t if last == first else e.end.strftime('%d/%m %H:%M') }}{% endif %}{% endif %}</span></span>
+      <span class="event-what"><strong>{{ e.title }}</strong>{% if e.description %}<span>{{ e.description }}</span>{% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 {% macro absence(l) %}
   <li class="absence-item">
@@ -113,4 +132,4 @@
 </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ asset('dashboard.js') }}" defer></script>{% endblock %}

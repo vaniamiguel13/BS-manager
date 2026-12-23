@@ -165,3 +165,36 @@ Behaviour changes, without schema changes, migrations or new dependencies:
 Tested locally on 2026-12-03: 205 tests pass on SQLite with 7 PostgreSQL-only
 tests skipped, and both browser checks pass in Chromium and WebKit. Nothing was
 deployed.
+
+## Reliability and ergonomics — 2026-12-23
+
+Behaviour changes, without schema changes, migrations or new dependencies:
+
+- Forms stay valid for as long as the session. Previously a page left open for more
+  than an hour, such as the dashboard during a working day, could not clock out.
+- An expired session or out-of-date form says that the request was not saved and
+  leads back to a page that can be opened, never to a form's POST address.
+- Attendance cannot be recorded in the future. A mistyped open entry used to stop the
+  employee from clocking in or out until that date.
+- Leave requests need a four-digit year; “26” was stored as year 0026.
+- Work-log edits return to the list, month and filters they were opened from. New
+  entries default to the signed-in administrator or the filtered employee, and a
+  manual attendance record requires choosing the employee.
+- Each form is sent once while its answer is pending. A dashboard left open overnight
+  refreshes when it becomes visible, unless something has been typed.
+- The dashboard lists team events for the next seven days and points out a session
+  open for more than 12 hours. Administrators see who is clocked in under Users and
+  are told when a deactivated account still has an open session.
+- Approved leave of deactivated accounts no longer appears in team availability; the
+  records remain in the leave page. Year-specific allowances can be removed.
+- Rejected calendar events reopen as a full page with the message beside the form.
+  Event details show when an event or absence ends.
+- Database outages show a translated 503 page, dropped connections are replaced, and
+  values the database cannot store return 400.
+- Static files are cached by content version; pages and records remain `no-store`.
+  Scripts run only from this site or with the page's nonce.
+
+Tested locally on 2026-12-23: 238 tests pass on PostgreSQL 17; on SQLite 230 pass with
+8 PostgreSQL-only tests skipped. Both browser checks pass in Chromium and WebKit, and the
+Compose and encrypted backup/restore checks pass. Physical phones and the demo were not
+exercised, and nothing was deployed.

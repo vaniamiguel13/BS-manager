@@ -14,14 +14,4 @@
   </div>
 </form>
 {% endblock %}
-{% block scripts %}
-<script>
-const allDay = document.getElementById('all-day');
-const toggle = () => {
-  document.querySelector('.timed').hidden = allDay.checked;
-  document.querySelector('.allday').hidden = !allDay.checked;
-};
-allDay.addEventListener('change', toggle);
-toggle();
-</script>
-{% endblock %}
+{% block scripts %}<script src="{{ asset('event-form.js') }}" defer></script>{% endblock %}

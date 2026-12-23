@@ -103,6 +103,11 @@ class WorkSession(db.Model):
     def hours(self):
         return self.duration.total_seconds() / 3600
 
+    @property
+    def looks_forgotten(self):
+        """Open for so long that the clock-out was probably missed."""
+        return self.end is None and self.duration >= timedelta(hours=12)
+
 
 class AttendanceAudit(db.Model):
     id = db.Column(db.Integer, primary_key=True)

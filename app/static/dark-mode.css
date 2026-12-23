@@ -53,7 +53,7 @@ html[data-theme="dark"] .stat-pink { background: #382935; border-color: #594052;
 html[data-theme="dark"] .stat-label { color: #c4d5cd; }
 @media (hover: hover) and (pointer: fine) { html[data-theme="dark"] .link-card:hover { border-color: #9b78a0; } }
 html[data-theme="dark"] .heading-dot { color: #94d7b1; }
-html[data-theme="dark"] .intro-calendar { background: #202d28; border-color: #40574b; }
+@media (max-width: 700px) { html[data-theme="dark"] .intro-calendar { background: #202d28; border-color: #40574b; } }
 
 /* Controls use dark native surfaces while retaining a clear focus ring. */
 html[data-theme="dark"] input:not([type="checkbox"]):not([type="color"]),
@@ -165,7 +165,6 @@ html[data-theme="dark"] .login-layout { background: var(--surface); border-color
 html[data-theme="dark"] .login-card { background: var(--surface); }
 html[data-theme="dark"] .login-help { border-color: var(--border); }
 
-html[data-theme="dark"] .leave-filters { background: #19241f; border-color: var(--border); }
 html[data-theme="dark"] .leave-balance { background: #20342a; border-color: #365443; }
 html[data-theme="dark"] .balance-symbol { background: #2c4938; color: #b6e8c8; }
 html[data-theme="dark"] .balance-available span { color: #bddbc9; }

@@ -57,6 +57,27 @@ async function run(engine, name, width, height) {
     await page.getByText('A trabalhar desde as',{exact:false}).waitFor();
     await page.locator('form[action="/picagens/saida"] button').click();
     await page.getByText('Fora de serviço',{exact:false}).waitFor();
+    if (width < 700) {
+      await page.evaluate(()=>window.scrollTo(0,0));
+      const clock=await page.locator('.clock .btn-big').boundingBox(), dock=await page.locator('#workspace-nav').boundingBox();
+      assert(clock.y+clock.height<dock.y,'The clock button must be reachable above the dock without scrolling');
+    } else {
+      // Two clicks while the first answer is still on its way must record the work once.
+      const once='Slow connection entry '+number;
+      await page.route('**/tarefas/nova',async route=>{
+        const answer=await route.fetch({maxRedirects:0});
+        await new Promise(resolve=>setTimeout(resolve,700));
+        await route.fulfill({response:answer}).catch(()=>{});
+      });
+      await page.locator('#quick-title').fill(once);
+      const add=await page.locator('.quick-task button').boundingBox();
+      await page.mouse.click(add.x+20,add.y+20);await page.waitForTimeout(250);
+      const finished=page.waitForEvent('load');
+      await page.mouse.click(add.x+20,add.y+20);await finished;
+      await page.unroute('**/tarefas/nova');
+      await page.goto(base+'/');
+      assert.equal(await page.locator('.today-work li').filter({hasText:once}).count(),1,'A repeated click duplicated the work log');
+    }
     await page.goto(base+'/tarefas/nova');
     await page.locator('[name=date]').fill('2026-10-29');
     await page.locator('[name=title]').fill(taskTitle);
@@ -119,6 +140,7 @@ async function run(engine, name, width, height) {
     await screenshot(page,name+'-'+width+'-calendar');
     await page.locator('.fc-event').filter({hasText:'Browser calendar event '+number}).click();
     await page.locator('#detail-dialog').waitFor({state:'visible'});
+    assert.match(await page.locator('#detail-when').innerText(),/10:00.*11:00/,'Event details must show when it ends');
     await page.locator('#detail-edit').click();
     await page.getByRole('heading',{name:'Editar evento',exact:true}).waitFor();
     assert(await page.locator('.timed').isVisible());
@@ -170,6 +192,8 @@ async function run(engine, name, width, height) {
     await form.locator('[name=decision][value=aprovar]').click();
     await page.getByText('Decisão guardada com histórico.',{exact:true}).waitFor();
     await page.goto(base+'/picagens/nova');
+    assert.equal(await page.locator('[name=user_id]').inputValue(),'','A manual record must not preselect an employee');
+    await page.locator('[name=user_id]').selectOption({label:'Synthetic worker'});
     await page.locator('[name=start]').fill('2026-10-'+attendanceDay+'T09:00');
     await page.locator('[name=end]').fill('2026-10-'+attendanceDay+'T10:00');
     await page.locator('[name=reason]').fill('Synthetic browser correction');
