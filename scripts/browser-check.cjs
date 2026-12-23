@@ -53,6 +53,9 @@ async function run(engine, name, width, height) {
     assert((await privateAbsence.innerText()).includes('Indisponível'), 'Employee dashboard must show availability only');
     assert(!(await privateAbsence.innerText()).includes('Baixa médica'), 'Employee dashboard must not show private leave category');
     assert(!(await privateAbsence.innerText()).includes('Private synthetic medical detail'), 'Employee dashboard must not show private leave reason');
+    const remote=page.locator('h3',{hasText:'Em teletrabalho hoje'}).locator('+ ul');
+    assert((await remote.innerText()).includes('Synthetic colleague'), 'Colleagues must see who works remotely');
+    assert(!(await page.content()).includes('Private remote detail'), 'Employee dashboard must not show why someone works remotely');
     await page.locator('form[action="/picagens/entrada"] button').click();
     await page.getByText('A trabalhar desde as',{exact:false}).waitFor();
     await page.locator('form[action="/picagens/saida"] button').click();
@@ -66,8 +69,10 @@ async function run(engine, name, width, height) {
       const once='Slow connection entry '+number;
       await page.route('**/tarefas/nova',async route=>{
         const answer=await route.fetch({maxRedirects:0});
-        await new Promise(resolve=>setTimeout(resolve,700));
-        await route.fulfill({response:answer}).catch(()=>{});
+        assert.equal(answer.status(),302);
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        // WebKit cannot be handed a redirect, so finish on a plain page.
+        await route.fulfill({contentType:'text/html',body:'<!doctype html><title>Saved</title>'});
       });
       await page.locator('#quick-title').fill(once);
       const add=await page.locator('.quick-task button').boundingBox();
@@ -78,6 +83,16 @@ async function run(engine, name, width, height) {
       await page.goto(base+'/');
       assert.equal(await page.locator('.today-work li').filter({hasText:once}).count(),1,'A repeated click duplicated the work log');
     }
+    await page.goto(base+'/picagens/?mes=2026-10');
+    await page.getByRole('link',{name:'+ Picagem em falta',exact:true}).click();
+    await page.locator('[name=start]').fill('2026-10-'+(12+number)+'T09:00');
+    await page.locator('[name=end]').fill('2026-10-'+(12+number)+'T17:30');
+    await page.locator('[name=reason]').fill('Synthetic missing record '+number);
+    await screenshot(page,name+'-'+width+'-correction-form');
+    await page.getByRole('button',{name:'Enviar pedido',exact:true}).click();
+    await page.getByText('Pedido enviado.',{exact:false}).waitFor();
+    await page.locator('.request-item').filter({hasText:'Synthetic missing record '+number}).getByText('Pendente',{exact:true}).waitFor();
+    await screenshot(page,name+'-'+width+'-correction-sent');
     await page.goto(base+'/tarefas/nova');
     await page.locator('[name=date]').fill('2026-10-29');
     await page.locator('[name=title]').fill(taskTitle);
@@ -161,7 +176,7 @@ async function run(engine, name, width, height) {
     await page.getByText('Evento apagado.',{exact:true}).waitFor();
 
     await page.locator('.account-menu summary').click();
-    await page.locator('form[action="/logout"] button').click();
+    await Promise.all([page.waitForURL(base+'/login'),page.locator('form[action="/logout"] button').click()]);
     await login(page,'admin');
     const adminAbsence=page.locator('.absence-item').filter({hasText:'Synthetic availability'});
     await adminAbsence.waitFor();
@@ -191,6 +206,21 @@ async function run(engine, name, width, height) {
     await form.locator('[name=review_note]').fill('Browser approval');
     await form.locator('[name=decision][value=aprovar]').click();
     await page.getByText('Decisão guardada com histórico.',{exact:true}).waitFor();
+    // Leave recorded for the chosen employee is approved at once.
+    await page.getByRole('combobox',{name:'Colaborador',exact:true}).selectOption({label:'Synthetic colleague'});
+    await page.getByRole('button',{name:'Filtrar',exact:true}).click();
+    await page.locator('#leave-request [name=kind]').selectOption('baixa');
+    await page.locator('#leave-request [name=start_date]').fill('2026-11-0'+(3+number));
+    await page.locator('#estimate-days').getByText('1 dia de trabalho',{exact:true}).waitFor();
+    await screenshot(page,name+'-'+width+'-leave-for-employee');
+    await page.getByRole('button',{name:'Registar e aprovar',exact:true}).click();
+    await page.getByText('Ausência registada e aprovada para Synthetic colleague',{exact:false}).waitFor();
+    await page.goto(base+'/picagens/');
+    const correction=page.locator('.correction-review .review-item').filter({hasText:'Synthetic missing record '+number});
+    await screenshot(page,name+'-'+width+'-correction-review');
+    await correction.getByRole('button',{name:'Aprovar',exact:true}).click();
+    await page.getByText('Pedido aprovado e picagem atualizada.',{exact:true}).waitFor();
+    assert.equal(await page.locator('.attendance-table').getByText('17:30',{exact:true}).count(),number+1,'Approval must add the record');
     await page.goto(base+'/picagens/nova');
     assert.equal(await page.locator('[name=user_id]').inputValue(),'','A manual record must not preselect an employee');
     await page.locator('[name=user_id]').selectOption({label:'Synthetic worker'});

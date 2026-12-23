@@ -43,7 +43,10 @@ def main():
             while start.weekday() not in weekdays or start in holidays(start.year):
                 start+=timedelta(days=1)
             record=leave.create(availability_user.id,'baixa',start,start,'Private synthetic medical detail')
-            leave.transition(admin,record,'aprovar','Synthetic approval');db.session.commit()
+            leave.transition(admin,record,'aprovar','Synthetic approval')
+            colleague=User.query.filter_by(email='colleague@example.invalid').one()
+            leave.create(colleague.id,'teletrabalho',today(),today()+timedelta(days=13),'Private remote detail',actor=admin)
+            db.session.commit()
         server=make_server('127.0.0.1',0,app,threaded=True)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:

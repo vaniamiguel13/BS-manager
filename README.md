@@ -126,6 +126,12 @@ Annulling a record retains it and its before/after history, while removing it
 from totals. Audit rows reject updates/deletes in the database; this protects
 application operations, not against a database owner or machine administrator.
 
+Employees can request a correction to a closed record, or report a missing one, with
+a reason. Nothing changes until an administrator approves it; approval applies the
+proposed times through the same audited correction. A request is refused if the
+record changed after it was sent. Migration `0004_requests` adds these requests and
+lets remote work coincide with an absence; it changes no existing records.
+
 Migration `0002_attendance` upgrades the versioned `0001_initial` schema. It
 interprets existing naive attendance values in the configured `APP_TIMEZONE`,
 converts them to UTC, and records a baseline with the original values and an
@@ -143,10 +149,12 @@ configured. These tracking rules do not establish payroll or legal compliance.
 
 ## Leave, calendar and accounts
 
-Employees see their own leave details and decision history. Colleagues see only
-approved availability (“Indisponível”); pending requests and sensitive categories
-are visible only to their owner and administrators. Administrators may approve
-their own requests, as selected for this internal tool.
+Employees see their own leave details and decision history. Colleagues see approved
+remote work as “Teletrabalho” and any other approved leave only as “Indisponível”;
+pending requests, reasons and sensitive categories are visible only to their owner
+and administrators. Administrators can record leave for an employee, for example
+someone off sick; it is approved immediately and the history names who recorded it.
+Administrators may approve their own requests, as selected for this internal tool.
 
 Each employee has configurable working weekdays and a default annual allowance
 (initially Monday–Friday and 22 days), with optional allowances for specific years.

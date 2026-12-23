@@ -105,8 +105,8 @@ class WorkSession(db.Model):
 
     @property
     def looks_forgotten(self):
-        """Open for so long that the clock-out was probably missed."""
-        return self.end is None and self.duration >= timedelta(hours=12)
+        """So long that the clock-out was probably missed."""
+        return self.duration >= timedelta(hours=12)
 
 
 class AttendanceAudit(db.Model):
@@ -119,6 +119,55 @@ class AttendanceAudit(db.Model):
     before = db.Column(db.JSON)
     after = db.Column(db.JSON, nullable=False)
     actor = db.relationship("User")
+
+
+class AttendanceRequest(db.Model):
+    """An employee's proposed attendance record; only an administrator's approval applies it."""
+    __table_args__ = (
+        db.CheckConstraint('"end" > start', name="ck_attendance_request_positive"),
+        db.CheckConstraint("status IN ('pendente','aprovado','rejeitado','cancelado')", name="ck_attendance_request_status"),
+        db.Index("uq_attendance_request_pending", "session_id", unique=True,
+                 postgresql_where=db.text("status = 'pendente'"), sqlite_where=db.text("status = 'pendente'")),
+    )
+    PENDING = "pendente"
+    APPROVED = "aprovado"
+    REJECTED = "rejeitado"
+    CANCELLED = "cancelado"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    # Without a session version the employee reported a missing record; approval fills in session_id.
+    session_id = db.Column(db.Integer, db.ForeignKey("work_session.id"))
+    session_version = db.Column(db.Integer)
+    start = db.Column(UTCDateTime(), nullable=False)
+    end = db.Column(UTCDateTime(), nullable=False)
+    note = db.Column(db.String(255), nullable=False, default="")
+    reason = db.Column(db.String(400), nullable=False)
+    status = db.Column(db.String(20), nullable=False, default=PENDING, index=True)
+    created_at = db.Column(UTCDateTime(), nullable=False, default=utc_now)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    reviewed_at = db.Column(UTCDateTime())
+    review_note = db.Column(db.String(500), nullable=False, default="")
+    version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": version}
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    session = db.relationship("WorkSession")
+    reviewer = db.relationship("User", foreign_keys=[reviewer_id])
+
+    @property
+    def is_missing_record(self):
+        return self.session_version is None
+
+    @property
+    def is_stale(self):
+        """The record changed after this request was written, so approving it would undo that change."""
+        return not self.is_missing_record and (
+            self.session.voided_at is not None or self.session.version != self.session_version)
+
+    @property
+    def duration(self):
+        return self.end - self.start
 
 
 class TaskEntry(db.Model):
@@ -155,6 +204,7 @@ class LeaveRequest(db.Model):
         "teletrabalho": "Teletrabalho",
         "outro": "Outro",
     }
+    REMOTE = "teletrabalho"
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
@@ -177,6 +227,17 @@ class LeaveRequest(db.Model):
     @property
     def kind_label(self):
         return self.KINDS.get(self.kind, self.kind)
+
+    @property
+    def is_remote(self):
+        """Remote work is a place of work, not an absence."""
+        return self.kind == self.REMOTE
+
+    def label_for(self, viewer):
+        """Colleagues learn who works remotely, but only that someone else is unavailable."""
+        if self.is_remote or viewer.is_admin or viewer.id == self.user_id:
+            return self.kind_label
+        return "Indisponível"
 
     def dates(self):
         d = self.start_date

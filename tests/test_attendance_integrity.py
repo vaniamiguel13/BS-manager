@@ -137,6 +137,7 @@ def test_migration_converts_existing_local_rows_and_baselines_history(database_u
         assert AttendanceAudit.query.one().action == 'imported'
         result = app.test_cli_runner().invoke(args=['db', 'check'])
         assert result.exit_code == 0, result.output
+        db.session.rollback()  # Release this test's read locks before the schema changes.
         with pytest.raises(SystemExit):
             downgrade(revision='0001_initial')
 

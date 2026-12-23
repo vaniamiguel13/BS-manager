@@ -130,8 +130,9 @@ before executing `scripts/update-demo.py` privately with sudo on
 the public age recipient; keep its private recovery identity on the Mac.
 
 This bounded updater requires the existing `bs-manager-staging` Compose project,
-unchanged Compose/init definitions and migration head `0003_staff`. It never runs
-migrations, resets a database, resizes disks or changes Cloudflare. It snapshots
+unchanged Compose/init definitions and migration head `0004_requests`. It never runs
+migrations (see below for a demo still at `0003_staff`), resets a database,
+resizes disks or changes Cloudflare. It snapshots
 the existing private environment into root-managed state, builds first, retains
 the previous image, briefly stops only web, fingerprints existing records and
 creates an encrypted full database dump before replacing web. Activation must pass
@@ -147,6 +148,13 @@ operator-readable copy of the result and encrypted archive is exported under
 `~/bs-manager-updates/<commit>/`, with private permissions. The original
 `preview.env`, database volume and host connector remain in place. Do not rerun
 the bootstrap/start-preview helper to update this deployment.
+
+A demo at `0003_staff` cannot take a release containing `0004_requests` this way:
+the updater stops before building, because the migration sources and the schema
+head differ. Moving it needs a separately approved change that takes and verifies
+an encrypted backup, runs the release's `migrate` service with the owner
+credentials, and only then replaces web. Until the schema is upgraded, a newer
+image reports not-ready at `/health/ready`.
 
 A failed/partial update directory must be inspected before retrying. Never delete
 it and rerun blindly. Off-VM restore verification, running-image checks, restart

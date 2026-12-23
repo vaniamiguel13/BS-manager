@@ -23,9 +23,9 @@ import urllib.request
 BASE = Path('/home/bsmanager/bs-manager-preview')
 MANAGED = Path('/var/lib/bs-manager-staging')
 PROJECT = 'bs-manager-staging'
-EXPECTED_HEAD = '0003_staff'
+EXPECTED_HEAD = '0004_requests'
 DOCKER = '/usr/bin/docker'
-TABLES = ('user', 'work_session', 'attendance_audit', 'task_entry', 'leave_request',
+TABLES = ('user', 'work_session', 'attendance_audit', 'attendance_request', 'task_entry', 'leave_request',
           'leave_audit', 'leave_allowance', 'event', 'alembic_version')
 
 

@@ -1,11 +1,16 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, month_nav %}
+{% from "_macros.html" import csrf, month_nav, status_badge %}
+{% from "_icons.html" import icon %}
+{% set own = user.id == current_user.id and not current_user.is_admin %}
+{% set requested = requests|selectattr('status', 'equalto', 'pendente')|map(attribute='session_id')|list %}
+{% macro interval(item) %}{% set start, end = item.start|attendance_local, item.end|attendance_local %}{{ start|dt }} – {{ end|t if end and end.date() == start.date() else end|dt }}{% endmacro %}
 {% block title %}{{ _('Picagens') }} · Management{% endblock %}
 {% block content %}
 <div class="page-header">
   <h1>{{ _('Picagens') }}{% if user.id != current_user.id %} · {{ user.name }}{% endif %}</h1>
   <div class="actions report-actions">
-    {% if current_user.is_admin %}<a class="btn btn-light" href="{{ url_for('attendance.edit', user=user.id) }}">{{ _('+ Picagem manual') }}</a>{% endif %}
+    {% if current_user.is_admin %}<a class="btn btn-light" href="{{ url_for('attendance.edit', user=user.id) }}">{{ _('+ Picagem manual') }}</a>
+    {% else %}<a class="btn btn-light" href="{{ url_for('attendance.propose') }}">{{ _('+ Picagem em falta') }}</a>{% endif %}
   </div>
 </div>
 <div class="report-toolbar">
@@ -22,6 +27,33 @@
   </div>
 </div>
 
+{% if to_review %}
+<section class="card correction-review" aria-labelledby="corrections-title">
+  <div class="card-header"><div><h2 id="corrections-title">{{ _('Correções por aprovar') }} <span class="count-pill">{{ to_review|length }}</span></h2></div><span class="section-icon">{{ icon('clock') }}</span></div>
+  <div class="review-list">
+    {% for r in to_review %}
+    <article class="review-item">
+      <div class="request-heading"><div><strong>{{ r.user.name }}</strong><p>{{ _('Picagem em falta') if r.is_missing_record else _('Correção') }}</p></div></div>
+      <dl class="correction-times">
+        {% if not r.is_missing_record %}<div><dt>{{ _('Registado') }}</dt><dd>{{ interval(r.session) }}{% if r.session.end %} <span class="muted">({{ r.session.duration|hours }})</span>{% endif %}</dd></div>{% endif %}
+        <div><dt>{{ _('Pedido') }}</dt><dd><strong>{{ interval(r) }}</strong> <span class="muted">({{ r.duration|hours }})</span></dd></div>
+        {% if r.note != ((r.session.note or '') if r.session else '') %}<div><dt>{{ _('Nota') }}</dt><dd>{{ r.note or '—' }}</dd></div>{% endif %}
+      </dl>
+      <p class="request-note">{{ r.reason }}</p>
+      {% if r.is_stale %}<p class="muted small">{{ _('A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.') }}</p>{% endif %}
+      <form method="post" action="{{ url_for('attendance.review', request_id=r.id) }}" class="review-form">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ r.version }}">
+        <label class="visually-hidden" for="correction-note-{{ r.id }}">{{ _('Nota da decisão para {name}', name=r.user.name) }}</label>
+        <input id="correction-note-{{ r.id }}" name="review_note" placeholder="{{ _('Nota da decisão (opcional)') }}" maxlength="500">
+        {% if not r.is_stale %}<button name="decision" value="aprovar" class="btn btn-success btn-sm">{{ _('Aprovar') }}</button>{% endif %}
+        <button name="decision" value="rejeitar" class="btn btn-danger btn-sm">{{ _('Rejeitar') }}</button>
+      </form>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {{ month_nav('attendance.index', first, prev_month, next_month, current=today, user=user.id) }}
 
 <div class="card">
@@ -32,7 +64,7 @@
   </div>
   {% if days %}
   <table class="record-table attendance-table">
-    <thead><tr><th>{{ _('Dia') }}</th><th>{{ _('Entrada') }}</th><th>{{ _('Saída') }}</th><th>{{ _('Duração') }}</th><th>{{ _('Nota') }}</th>{% if current_user.is_admin %}<th><span class="visually-hidden">{{ _('Ações') }}</span></th>{% endif %}</tr></thead>
+    <thead><tr><th>{{ _('Dia') }}</th><th>{{ _('Entrada') }}</th><th>{{ _('Saída') }}</th><th>{{ _('Duração') }}</th><th>{{ _('Nota') }}</th>{% if current_user.is_admin or own %}<th><span class="visually-hidden">{{ _('Ações') }}</span></th>{% endif %}</tr></thead>
     {% for day, sessions in days.items() %}
     <tbody>
       {% for s in sessions %}
@@ -49,11 +81,16 @@
           <a href="{{ url_for('attendance.delete', session_id=s.session.id) }}">{{ _('Anular') }}<span class="visually-hidden"> {{ _('picagem de {date}', date=day|d) }}</span></a>
           <a href="{{ url_for('attendance.history', session_id=s.session.id) }}">{{ _('Histórico') }}<span class="visually-hidden"> {{ _('da picagem de {date}', date=day|d) }}</span></a>
         </td>
+        {% elif own %}
+        <td class="row-actions">
+          {%- if s.session.id in requested %}<span class="badge badge-pendente">{{ _('Correção pedida') }}</span>
+          {%- elif s.session.end %}<a href="{{ url_for('attendance.propose', session_id=s.session.id) }}">{{ _('Pedir correção') }}<span class="visually-hidden"> {{ _('da picagem de {date}', date=day|d) }}</span></a>{% endif -%}
+        </td>
         {% endif %}
       </tr>
       {% endfor %}
       {% if sessions|length > 1 %}
-      <tr class="subtotal"><td></td><td colspan="2">{{ _('Total do dia') }}</td><td class="cell-duration">{{ sessions|map(attribute='hours')|sum|hours }}</td><td colspan="{{ 2 if current_user.is_admin else 1 }}"></td></tr>
+      <tr class="subtotal"><td></td><td colspan="2">{{ _('Total do dia') }}</td><td class="cell-duration">{{ sessions|map(attribute='hours')|sum|hours }}</td><td colspan="{{ 2 if current_user.is_admin or own else 1 }}"></td></tr>
       {% endif %}
     </tbody>
     {% endfor %}
@@ -62,5 +99,26 @@
     <p class="muted empty-state">{{ _('Sem picagens neste mês.') }}</p>
   {% endif %}
 </div>
+{% if requests %}
+<section class="card" aria-labelledby="requests-title">
+  <div class="card-header"><div><h2 id="requests-title">{{ _('Pedidos de correção') }}</h2></div><span class="count-pill">{{ requests|length }}</span></div>
+  <div class="request-list">
+    {% for r in requests %}
+    <article class="request-item">
+      <div class="request-heading"><div><strong>{{ interval(r) }}</strong><p>{{ _('Picagem em falta') if r.is_missing_record else _('Correção') }} · {{ r.duration|hours }}</p></div>{{ status_badge(r.status) }}</div>
+      <p class="request-note">{{ r.reason }}</p>
+      {% if r.reviewer %}<p class="muted small">{{ _('Decisão de {name}', name=r.reviewer.name) }} · {{ r.reviewed_at|attendance_local|dt }}{% if r.review_note %} · {{ r.review_note }}{% endif %}</p>{% endif %}
+      {% if r.status == 'pendente' and r.user_id == current_user.id %}
+      <div class="request-meta"><span>{{ _('Enviado em {date}', date=r.created_at|attendance_local|dt) }}</span><div class="request-actions">
+        <form method="post" action="{{ url_for('attendance.withdraw', request_id=r.id) }}" data-confirm="{{ _('Cancelar este pedido?') }}">
+          {{ csrf() }}<input type="hidden" name="version" value="{{ r.version }}"><button class="link danger">{{ _('Cancelar') }}<span class="visually-hidden"> {{ _('pedido de {date}', date=r.start|attendance_local|d) }}</span></button>
+        </form>
+      </div></div>
+      {% endif %}
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
 {% if voided %}<section class="card"><h2>{{ _('Picagens anuladas') }}</h2><ul>{% for row in voided %}<li>{{ row.start|attendance_local|dt }} · <a href="{{ url_for('attendance.history', session_id=row.id) }}">{{ _('Histórico de anulação') }}</a></li>{% endfor %}</ul></section>{% endif %}
 {% endblock %}

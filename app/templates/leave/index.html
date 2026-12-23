@@ -3,11 +3,12 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Férias e ausências') }} · Management{% endblock %}
 {% block content %}
+{% set viewed = user.id if user.id != current_user.id else none %}
+{% set form_title = _('Registar ausência') if viewed else _('Novo pedido') %}
 <div class="page-intro leave-intro">
   <div><h1>{{ _('Férias e ausências') }}</h1></div>
-  <a class="btn btn-primary" href="#leave-request">{{ icon('plus') }} {{ _('Novo pedido') }}</a>
+  <a class="btn btn-primary" href="#leave-request">{{ icon('plus') }} {{ form_title }}</a>
 </div>
-{% set viewed = user.id if user.id != current_user.id else none %}
 <div class="leave-scope">
 <div class="month-nav">
   <a class="btn btn-light btn-icon" href="{{ url_for('leave.index', ano=year - 1, user=viewed) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
@@ -68,9 +69,9 @@
 
 <div class="leave-layout">
   <form method="post" action="{{ url_for('leave.create') }}" class="card leave-request" id="leave-request" data-preview-url="{{ url_for('leave.preview') }}">
-    {{ csrf() }}
-    <div class="card-header"><div><h2>{{ _('Novo pedido') }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
-    <p class="form-help">{{ _('Para {name}.', name=current_user.name) }}{% if user.id != current_user.id %} {{ _('Está a consultar o saldo de {name}, mas este pedido é para si.', name=user.name) }}{% endif %}</p>
+    {{ csrf() }}<input type="hidden" name="user_id" value="{{ user.id }}">
+    <div class="card-header"><div><h2>{{ form_title }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
+    <p class="form-help">{{ _('Para {name}.', name=user.name) }}{% if viewed %} {{ _('Fica logo aprovada e com o seu nome no histórico.') }}{% elif current_user.is_admin %} {{ _('Para registar a ausência de outra pessoa, escolha-a primeiro em Colaborador.') }}{% endif %}</p>
     <label>{{ _('Tipo') }} <select name="kind">{% for k, label in kinds.items() %}<option value="{{ k }}" {{ 'selected' if request.form.get('kind') == k }}>{{ _(label) }}</option>{% endfor %}</select></label>
     <div class="grid grid-2 leave-dates">
       <label>{{ _('De') }} <input type="date" name="start_date" required aria-describedby="leave-dates-help" value="{{ request.form.get('start_date', '') }}"></label>
@@ -80,11 +81,11 @@
     <div class="leave-estimate" id="leave-estimate" role="status" aria-live="polite" aria-atomic="true">
       <span class="estimate-label">{{ _('Resumo do pedido') }}</span>
       <strong id="estimate-days">{{ _('Escolha as datas') }}</strong>
-      <p id="estimate-detail">{{ _('Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.') }}</p>
+      <p id="estimate-detail">{{ _('Vamos contar os dias de trabalho e mostrar o efeito no saldo.') }}</p>
     </div>
     <label>{{ _('Motivo / observações') }} <span class="optional">{{ _('opcional') }}</span><textarea name="reason" rows="3" maxlength="500" aria-describedby="leave-privacy">{{ request.form.get('reason', '') }}</textarea></label>
-    <p class="form-help" id="leave-privacy">{{ _('Estes detalhes só são visíveis para si e para os administradores. A equipa vê apenas a sua indisponibilidade.') }}</p>
-    <button class="btn btn-primary btn-block">{{ _('Submeter pedido') }}</button>
+    <p class="form-help" id="leave-privacy">{{ _('O motivo só é visível para {name} e para os administradores.', name=user.name) if viewed else _('O motivo só é visível para si e para os administradores.') }} {{ _('Depois da aprovação, a equipa vê «Teletrabalho» ou, nos outros tipos, apenas «Indisponível».') }}</p>
+    <button class="btn btn-primary btn-block">{{ _('Registar e aprovar') if viewed else _('Submeter pedido') }}</button>
     <p class="form-help request-disclaimer">{{ _('A estimativa não reserva dias. O saldo e as datas são verificados de novo ao submeter.') }}</p>
     <noscript><p class="form-help">{{ _('O resumo automático precisa de JavaScript. Pode submeter o pedido; as datas e o saldo serão verificados.') }}</p></noscript>
   </form>

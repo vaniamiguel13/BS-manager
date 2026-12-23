@@ -4,7 +4,7 @@ from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import Event, LeaveRequest, TaskEntry
+from ..models import AttendanceRequest, Event, LeaveRequest, TaskEntry
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -28,9 +28,12 @@ def index():
         .order_by(LeaveRequest.start_date)
         .all()
     )
-    pending_reviews = (
-        LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count() if current_user.is_admin else 0
-    )
+    out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
+    absent = {item.user_id for item in out_today}
+    pending_leave = pending_corrections = 0
+    if current_user.is_admin:
+        pending_leave = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count()
+        pending_corrections = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count()
     today_tasks = TaskEntry.query.filter_by(user_id=current_user.id, date=d).all()
     week_rows = slices_between(current_user.id, week_start.date(), week_start.date() + timedelta(days=7))
     per_day = {}
@@ -60,9 +63,11 @@ def index():
         week=week,
         day=d,
         balance=current_user.vacation_balance(d.year),
-        out_today=[item for item in upcoming if item.start_date <= d],
-        out_soon=[item for item in upcoming if item.start_date > d],
-        pending_reviews=pending_reviews,
+        out_today=out_today,
+        remote_today=[item for item in upcoming if item.start_date <= d and item.is_remote and item.user_id not in absent],
+        out_soon=[item for item in upcoming if item.start_date > d and not item.is_remote],
+        pending_leave=pending_leave,
+        pending_corrections=pending_corrections,
         today_tasks=today_tasks,
         events=events,
         projects=projects,

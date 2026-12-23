@@ -15,29 +15,7 @@
       {% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == selected }}>{{ u.name }}</option>{% endfor %}
     </select>
   </label>
-  {% set start = request.form.get('start', session.start|attendance_input if session else '') %}
-  {% set end = request.form.get('end', session.end|attendance_input if session and session.end else '') %}
-  <div class="grid grid-2">
-    <label>{{ _('Entrada') }} <input type="datetime-local" step="{{ start|time_step }}" name="start" required value="{{ start }}"></label>
-    <label>{{ _('Saída') }} <span class="optional">{{ _('opcional') }}</span> <input type="datetime-local" step="{{ end|time_step }}" name="end" aria-describedby="end-help" value="{{ end }}">
-      <small class="field-help" id="end-help">{{ _('Deixe vazio se ainda estiver a trabalhar.') }}</small></label>
-  </div>
-  <details class="form-details"{{ ' open' if clock_change }}>
-    <summary>{{ _('Mudança de hora') }}</summary>
-    <p class="form-help">{{ _('Só é necessário quando a hora indicada ocorre duas vezes, no fim do horário de verão. Se mantiver a hora apresentada, conserva-se a ocorrência original.') }}</p>
-    <div class="grid grid-2">
-    {% for field, label in [('start', _('Entrada')), ('end', _('Saída'))] %}
-    {% set selected_fold = request.form.get(field ~ '_fold', '') %}
-    <label>{{ label }}
-      <select name="{{ field }}_fold">
-        <option value="" {{ 'selected' if selected_fold == '' }}>{{ _('Confirmar hora ambígua') }}</option>
-        <option value="0" {{ 'selected' if selected_fold == '0' }}>{{ _('Primeira ocorrência') }}</option>
-        <option value="1" {{ 'selected' if selected_fold == '1' }}>{{ _('Segunda ocorrência') }}</option>
-      </select>
-    </label>
-    {% endfor %}
-    </div>
-  </details>
+  {% include 'attendance/_times.html' %}
   <label>{{ _('Motivo da correção') }} <textarea name="reason" required maxlength="500">{{ request.form.get('reason', '') }}</textarea></label>
   <label>{{ _('Nota') }} <span class="optional">{{ _('opcional') }}</span> <input name="note" maxlength="255" value="{{ request.form.get('note', session.note if session else '') }}"></label>
   <div class="actions">

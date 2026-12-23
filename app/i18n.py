@@ -25,7 +25,7 @@ CLIENT_MESSAGES = [
     '{year}: {days} dias de férias · {remaining} dias disponíveis após o pedido.',
     '{days} dia de trabalho', '{days} dias de trabalho', 'Resumo indisponível',
     'Pode continuar a preencher. As datas e o saldo serão verificados ao submeter.',
-    'Escolha as datas', 'Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.',
+    'Escolha as datas', 'Vamos contar os dias de trabalho e mostrar o efeito no saldo.',
     'A calcular…', 'A verificar os dias de trabalho, feriados e saldo disponível.',
 ]
 

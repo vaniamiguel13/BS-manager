@@ -104,6 +104,8 @@ html[data-theme] .theme-switch[hidden] { display: inline-flex !important; visibi
 .stat-blue { background: #eaf1fd; border-color: #dce6f7; }
 .stat-mint { background: #e9f4ed; border-color: #d7e9df; }
 .stat-pink { background: #fbedf7; border-color: #f0e0ed; }
+.stat-links { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 4px; font-size: 13px; font-weight: 600; }
+.stat-links a { padding-block: 5px; }
 .link-card { color: var(--text); transition: border-color .15s, transform .15s; }
 @media (hover: hover) and (pointer: fine) { .link-card:hover { text-decoration: none; border-color: #b58aaa; transform: translateY(-2px); } }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
@@ -377,8 +379,12 @@ dd { margin: 4px 0 0; }
 .review-item .review-form { margin-top: 14px; }
 .review-item .review-form input { flex: 1 1 160px; width: auto; min-height: 44px; margin: 0; padding-block: 8px; font-size: 13px; }
 .review-item .review-form .btn { min-height: 44px; padding-inline: 16px; font-size: 13px; }
-.review-item .small { margin: 12px 0 0; }
+.review-item .small, .request-item .small { margin: 12px 0 0; }
 .request-days { color: #486861; font-size: 13px; white-space: nowrap; }
+.correction-times { margin: 14px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.correction-times > div { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; }
+.correction-times dt { flex: 0 0 76px; margin: 0; color: var(--muted); }
+.correction-times dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .empty-inline { display: flex; align-items: center; gap: 10px; color: var(--muted); margin: 0; }
 .empty-inline .icon { color: var(--primary); }
 .empty-state { padding: 24px 0 14px; }
@@ -437,7 +443,8 @@ dd { margin: 4px 0 0; }
   .request-heading { gap: 10px; }
   .request-heading .badge { font-size: 12px; }
   .review-item .request-heading { flex-wrap: wrap; }
-  .review-item .review-form input { font-size: 16px; }
+  .review-item .review-form input { flex-basis: 100%; font-size: 16px; }
+  .review-item .review-form .btn { flex: 1; }
   .review-item .btn, .request-actions button { min-height: 44px; }
   .request-actions a { display: inline-flex; align-items: center; min-height: 44px; }
   .leave-request .leave-dates { grid-template-columns: 1fr; gap: 0; }

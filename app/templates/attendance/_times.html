@@ -1,0 +1,23 @@
+{% set start = request.form.get('start', session.start|attendance_input if session else '') %}
+{% set end = request.form.get('end', session.end|attendance_input if session and session.end else '') %}
+<div class="grid grid-2">
+  <label>{{ _('Entrada') }} <input type="datetime-local" step="{{ start|time_step }}" name="start" required value="{{ start }}"></label>
+  <label>{{ _('Saída') }} {% if not end_required %}<span class="optional">{{ _('opcional') }}</span>{% endif %} <input type="datetime-local" step="{{ end|time_step }}" name="end" {{ 'required' if end_required else 'aria-describedby="end-help"'|safe }} value="{{ end }}">
+    {% if not end_required %}<small class="field-help" id="end-help">{{ _('Deixe vazio se ainda estiver a trabalhar.') }}</small>{% endif %}</label>
+</div>
+<details class="form-details"{{ ' open' if clock_change }}>
+  <summary>{{ _('Mudança de hora') }}</summary>
+  <p class="form-help">{{ _('Só é necessário quando a hora indicada ocorre duas vezes, no fim do horário de verão. Se mantiver a hora apresentada, conserva-se a ocorrência original.') }}</p>
+  <div class="grid grid-2">
+  {% for field, label in [('start', _('Entrada')), ('end', _('Saída'))] %}
+  {% set selected_fold = request.form.get(field ~ '_fold', '') %}
+  <label>{{ label }}
+    <select name="{{ field }}_fold">
+      <option value="" {{ 'selected' if selected_fold == '' }}>{{ _('Confirmar hora ambígua') }}</option>
+      <option value="0" {{ 'selected' if selected_fold == '0' }}>{{ _('Primeira ocorrência') }}</option>
+      <option value="1" {{ 'selected' if selected_fold == '1' }}>{{ _('Segunda ocorrência') }}</option>
+    </select>
+  </label>
+  {% endfor %}
+  </div>
+</details>

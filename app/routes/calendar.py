@@ -66,7 +66,7 @@ def events():
         # Pedidos pendentes só são visíveis para o próprio e para administradores.
         if pending and leave.user_id != current_user.id and not current_user.is_admin:
             continue
-        label = _(leave.kind_label) if current_user.is_admin or leave.user_id == current_user.id else _("Indisponível")
+        label = _(leave.label_for(current_user))
         result.append({
             "title": f"{leave.user.name} – {label}" + (_(" (pendente)") if pending else ""),
             "start": leave.start_date.isoformat(),

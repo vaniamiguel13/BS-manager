@@ -14,15 +14,17 @@ outside this MVP. This is local implementation acceptance, not deployment approv
 | Attendance entry/exit with notes | One open session, serialized transitions and database overlap/positive-duration protection | HTTP tests, competing PostgreSQL clock-in/out and overlap transactions, real-browser clocking |
 | Daily/monthly totals and CSV | UTC elapsed durations, local-day/month clipping, overnight and DST handling, formula-safe CSV | Boundary/DST tests, role-scoped export tests and browser workflows |
 | Administrator attendance corrections | Manual creation, version-checked edits, retained voids with mandatory reason and immutable before/after audit | Transaction, stale-edit, permission and database-trigger tests; browser manual entry |
+| Attendance correction requests | Employees propose corrected times or a missing record with a reason; administrators approve or reject. Approval applies the change through the audited correction path; changed records and overlaps are refused | Permission, validation, stale-record, overlap and history tests on SQLite/PostgreSQL; browser request and approval |
 | Work logs | Date, project, title, description and finite 0–24 hours; employee-owned CRUD and administrator team review | Role/filter/input tests; real-browser create/edit/delete/download |
 | Work-log filters/CSV | Month/project/employee filters; employee-scoped project suggestions; escaped text cells | Cross-user denial, query/filter and CSV tests |
 | Leave types and working days | Vacation, absence, medical leave, training, remote work and other; configured weekdays and holidays | HTTP/service tests; national/movable holiday cases and year boundary checks |
 | Annual leave balance | Default/year-specific allowances; pending/approved reservations; year splitting; no overspend under concurrent requests | PostgreSQL competing requests and approval revalidation; configurable part-time schedule snapshots |
-| Leave planning estimate | Working-day/yearly balance preview for the signed-in employee; no reservations until actual submission | HTTP no-write, schedule/holiday/year-split, overlap/balance, CSRF and cross-user input checks; real-browser estimate and no-JavaScript submission |
+| Leave recorded for an employee | Administrators record leave for the employee they select; it is approved immediately, with the administrator as actor in the history | Permission, balance, preview and history tests; browser recording |
+| Leave planning estimate | Working-day/yearly balance preview for the employee the request is for; no reservations until actual submission | HTTP no-write, schedule/holiday/year-split, overlap/balance, CSRF and cross-user input checks; real-browser estimate and no-JavaScript submission |
 | Leave decisions/history | Approve/reject with note; cancel with authorization/state checks; retained actor/time/before/after history | Role/state/stale-version and immutable-history tests; browser request/approval |
 | Team calendar | Portuguese holidays, approved availability, private pending leave and shared events | Role-based JSON/dashboard tests, real local FullCalendar create/render and input-validation tests |
 | Shared event corrections | Author/admin editing of title, description, date/time and all-day span; original author retained | Owner/admin/colleague HTTP tests and Chromium/WebKit desktop/mobile create→edit→delete workflows |
-| Sensitive leave privacy | Colleagues see only “Indisponível”; owners/admins retain categories/reasons in private leave pages | Calendar, dashboard and history allow/deny tests; no-store headers |
+| Sensitive leave privacy | Colleagues see approved remote work as “Teletrabalho” and every other type only as “Indisponível”; owners/admins retain categories/reasons in private leave pages | Calendar, dashboard and history allow/deny tests; no-store headers |
 | Responsive workspace and theme | Management product label; full-width navbar, mobile menu, aligned report controls and persistent light/dark switch beside PT/EN | Chromium/WebKit 320–1920 px, PT/EN, both roles/themes; keyboard and no-JavaScript navigation, theme persistence/system preference/storage failure |
 | Users | Named account creation, roles, deactivation, annual allowance, working weekdays, color and password changes | Account tests and browser create/deactivate; self-lockout prevention |
 | Account recovery/security | Interactive operator reset, admin employee reset, revocable sessions and shared database login limits | Password/deactivation/remember-session tests, cross-app throttle and concurrent login tests |
@@ -35,14 +37,16 @@ outside this MVP. This is local implementation acceptance, not deployment approv
 - UI: European Portuguese by default, with a persistent PT/EN browser switch on
   the sign-in page and in the workspace. Entered content is not translated.
 - `APP_TIMEZONE`: Europe/Lisbon; attendance storage: UTC instants.
-- Colleague leave visibility: availability only. Administrator self-approval: allowed.
+- Colleague leave visibility: remote work or unavailable, never the reason or the
+  type of absence. Administrator self-approval: allowed.
 - Working weekdays and annual allowance: configurable per employee, with optional
   year-specific allowances. Monday–Friday/22 days are draft defaults, not legal
   or payroll policy. Holidays include the configured municipal/extra dates.
-- Active leave of any kind cannot overlap. Pending vacation reserves balance;
-  rejected/cancelled requests release it. Started approved leave requires an
-  administrator to cancel. New requests may include past dates for internal
-  corrections; there is no payroll closure or statutory accrual engine.
+- Active absences cannot overlap each other, nor can periods of remote work. Remote
+  work may coincide with an absence, which takes precedence. Pending vacation
+  reserves balance; rejected/cancelled requests release it. Started approved leave
+  requires an administrator to cancel. New requests may include past dates for
+  internal corrections; there is no payroll closure or statutory accrual engine.
 - Shared events are local company wall times; all-day end dates are inclusive in
   the form and exclusive in the calendar feed. Attendance instants have explicit
   UTC offsets in CSV. Changed ambiguous attendance times require an occurrence.

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% set heading = _('Pedir correção') if session else _('Picagem em falta') %}
+{% block title %}{{ heading }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ heading }}</h1>{% if session %}<p class="muted">{{ session.start|attendance_local|dt }} – {{ session.end|attendance_local|dt }}</p>{% endif %}</div></div>
+<form method="post" class="card form-narrow">
+  {{ csrf() }}
+  {% if session %}<input type="hidden" name="version" value="{{ request.form.get('version', session.version) }}">{% endif %}
+  <p class="form-help">{{ _('Indique as horas certas. A picagem só muda depois de aprovada por um administrador.') }} {{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}.</p>
+  {% set end_required = true %}
+  {% include 'attendance/_times.html' %}
+  <label>{{ _('Motivo do pedido') }} <textarea name="reason" required maxlength="400">{{ request.form.get('reason', '') }}</textarea></label>
+  <label>{{ _('Nota da picagem') }} <span class="optional">{{ _('opcional') }}</span> <input name="note" maxlength="255" value="{{ request.form.get('note', session.note if session else '') }}"></label>
+  <div class="actions">
+    <button class="btn btn-primary">{{ _('Enviar pedido') }}</button>
+    <a class="btn btn-light" href="{{ url_for('attendance.index', mes=(session.start|attendance_local).strftime('%Y-%m') if session else none) }}">{{ _('Cancelar') }}</a>
+  </div>
+</form>
+{% endblock %}

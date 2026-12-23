@@ -159,6 +159,6 @@ def test_manifest_and_icons_are_served_and_linked(ui_app):
 def test_new_interface_strings_have_english_translations():
     catalog = json.loads((Path(__file__).resolve().parents[1] / "app/translations/templates.en.json").read_text())
     for source in ("A trabalhar", "Horas por dia", "Registo rápido de tarefa", "O que fez?", "Adicionar", "Fora hoje",
-                   "A seguir", "Mês atual", "Dias trabalhados", "Média por dia", "Horas por projeto", "Sem projeto",
+                   "Em teletrabalho hoje", "Ausências a seguir", "Mês atual", "Dias trabalhados", "Média por dia", "Horas por projeto", "Sem projeto",
                    "Duplicar", "Seg", "Dom"):
         assert catalog.get(source) and catalog[source] != source, source

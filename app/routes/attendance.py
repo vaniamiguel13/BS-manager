@@ -10,10 +10,10 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
 from .. import db
-from ..models import AttendanceAudit, User, WorkSession
+from ..models import AttendanceAudit, AttendanceRequest, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
                                split_sessions, to_local, utc_now)
-from ..services import attendance as operations
+from ..services import attendance as operations, attendance_requests as proposals
 from ..utils import admin_required, parse_month
 
 bp = Blueprint('attendance', __name__, url_prefix='/picagens')
@@ -66,6 +66,9 @@ def clock_out():
     try:
         record = operations.clock_out(current_user.id, request.form.get('note', '').strip())
         db.session.commit()
+        if record and record.looks_forgotten:
+            flash('Saída registada agora. Se saiu mais cedo, indique aqui a hora certa.', 'success')
+            return redirect(url_for('attendance.propose', session_id=record.id))
         flash('Saída registada.' if record else 'Não existe nenhuma entrada em aberto.', 'success' if record else 'error')
     except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
         status = _failed(error)
@@ -73,12 +76,15 @@ def clock_out():
     return redirect(url_for('dashboard.index'))
 
 
-@bp.route('/')
-@login_required
-def index():
-    user = _selected_user()
+def page(status=200, user=None):
+    user = user or _selected_user()
     first, following = parse_month(request.args.get('mes'))
+    month_start, month_end = period_bounds(first, following)
     rows = slices_between(user.id, first, following)
+    # The employee also sees what is still waiting from other months; administrators have that in the review list.
+    is_pending = AttendanceRequest.status == AttendanceRequest.PENDING
+    in_month = db.and_(AttendanceRequest.start < month_end, AttendanceRequest.end > month_start)
+    listed = db.and_(in_month, ~is_pending) if current_user.is_admin else db.or_(in_month, is_pending)
     days = OrderedDict()
     for row in rows:
         days.setdefault(row.day, []).append(row)
@@ -86,7 +92,15 @@ def index():
         users=User.query.order_by(User.name).all() if current_user.is_admin else [], first=first,
         prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
         days=days, total=sum((row.duration for row in rows), timedelta()),
-        voided=sessions_between(user.id, first, following, voided=True) if current_user.is_admin else [])
+        voided=sessions_between(user.id, first, following, voided=True) if current_user.is_admin else [],
+        requests=AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, listed).order_by(AttendanceRequest.id.desc()).all(),
+        to_review=AttendanceRequest.query.filter(is_pending).order_by(AttendanceRequest.id).all() if current_user.is_admin else []), status
+
+
+@bp.route('/')
+@login_required
+def index():
+    return page()
 
 
 def _csv_text(value):
@@ -147,6 +161,23 @@ def _input_instant(field, record):
     return instant
 
 
+def _submit(record, operation):
+    """Pass the submitted times to operation; return (result, status, whether to show the clock-change choice)."""
+    clock_change = bool(request.form.get('start_fold') or request.form.get('end_fold'))
+    try:
+        result = operation(start=_input_instant('start', record), end=_input_instant('end', record),
+                           note=request.form.get('note', '').strip(), reason=request.form.get('reason', ''),
+                           session_id=record.id if record else None, version=request.form.get('version', type=int))
+        db.session.commit()
+        return result, 200, clock_change
+    except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
+        return None, _failed(error), clock_change
+    except ValueError as error:
+        db.session.rollback()
+        flash(str(error), 'error')
+        return None, 400, clock_change or isinstance(error, ClockChangeChoice)
+
+
 @bp.route('/nova', methods=['GET', 'POST'])
 @bp.route('/<int:session_id>/editar', methods=['GET', 'POST'])
 @login_required
@@ -157,26 +188,65 @@ def edit(session_id=None):
         abort(409)
     status, clock_change = 200, False
     if request.method == 'POST':
-        try:
-            start, end = _input_instant('start', record), _input_instant('end', record)
-            record = operations.correct(current_user.id, request.form.get('user_id', type=int) or 0,
-                start, end, request.form.get('note', '').strip(), request.form.get('reason', ''),
-                session_id=session_id, version=request.form.get('version', type=int))
-            db.session.commit()
+        saved, status, clock_change = _submit(record, lambda **values: operations.correct(
+            current_user.id, request.form.get('user_id', type=int) or 0, **values))
+        if saved:
             flash('Picagem guardada com histórico.', 'success')
-            return redirect(url_for('attendance.index', user=record.user_id, mes=to_local(record.start).strftime('%Y-%m')))
-        except operations.AttendanceError as error:
-            status = _failed(error)
-        except ValueError as error:
-            db.session.rollback()
-            flash(str(error), 'error')
-            status = 400
-            clock_change = isinstance(error, ClockChangeChoice)
-        except (IntegrityError, OperationalError, StaleDataError) as error:
-            status = _failed(error)
+            return redirect(url_for('attendance.index', user=saved.user_id, mes=to_local(saved.start).strftime('%Y-%m')))
     return render_template('attendance/edit.html', session=record, users=User.query.order_by(User.name).all(),
-                           clock_change=clock_change or bool(request.form.get('start_fold') or request.form.get('end_fold')),
+                           clock_change=clock_change,
                            preselected=(request.form.get('user_id', type=int) if request.method == 'POST' else request.args.get('user', type=int))), status
+
+
+@bp.route('/pedir', methods=['GET', 'POST'])
+@bp.route('/<int:session_id>/pedir', methods=['GET', 'POST'])
+@login_required
+def propose(session_id=None):
+    """An employee's request to correct a record or add a missing one; an administrator decides."""
+    record = db.get_or_404(WorkSession, session_id) if session_id else None
+    if record and record.user_id != current_user.id:
+        abort(403)
+    if current_user.is_admin:  # Administrators correct records directly.
+        return redirect(url_for('attendance.edit', session_id=session_id, user=current_user.id))
+    if record and record.voided_at:
+        abort(409)
+    status, clock_change = 200, False
+    if request.method == 'POST':
+        saved, status, clock_change = _submit(record, lambda **values: proposals.propose(current_user.id, **values))
+        if saved:
+            flash('Pedido enviado. A picagem só muda depois de aprovada por um administrador.', 'success')
+            return redirect(url_for('attendance.index', mes=to_local(saved.start).strftime('%Y-%m')))
+    return render_template('attendance/request.html', session=record, clock_change=clock_change), status
+
+
+@bp.route('/pedidos/<int:request_id>/cancelar', methods=['POST'])
+@login_required
+def withdraw(request_id):
+    proposal = db.get_or_404(AttendanceRequest, request_id)
+    if proposal.user_id != current_user.id:
+        abort(403)
+    try:
+        proposals.withdraw(proposal, request.form.get('version', type=int))
+        db.session.commit()
+    except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
+        return page(_failed(error))
+    flash('Pedido cancelado.', 'success')
+    return redirect(url_for('attendance.index', mes=to_local(proposal.start).strftime('%Y-%m')))
+
+
+@bp.route('/pedidos/<int:request_id>/rever', methods=['POST'])
+@login_required
+@admin_required
+def review(request_id):
+    proposal = db.get_or_404(AttendanceRequest, request_id)
+    try:
+        proposals.review(current_user.id, proposal, request.form.get('decision'),
+                         request.form.get('review_note', '').strip(), request.form.get('version', type=int))
+        db.session.commit()
+    except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
+        return page(_failed(error), proposal.user)
+    flash('Pedido aprovado e picagem atualizada.' if proposal.status == AttendanceRequest.APPROVED else 'Pedido rejeitado.', 'success')
+    return redirect(url_for('attendance.index', user=proposal.user_id, mes=to_local(proposal.start).strftime('%Y-%m')))
 
 
 @bp.route('/<int:session_id>/apagar', methods=['GET', 'POST'])

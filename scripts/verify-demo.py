@@ -20,7 +20,7 @@ import urllib.request
 DOCKER = '/usr/bin/docker'
 MANAGED = Path('/var/lib/bs-manager-staging')
 PROJECT = 'bs-manager-staging'
-TABLES = ('user', 'work_session', 'attendance_audit', 'task_entry', 'leave_request',
+TABLES = ('user', 'work_session', 'attendance_audit', 'attendance_request', 'task_entry', 'leave_request',
           'leave_audit', 'leave_allowance', 'event', 'alembic_version')
 
 

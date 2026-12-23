@@ -17,7 +17,7 @@
   async function preview(current) {
     controller = new AbortController();
     const payload = new FormData();
-    for (const name of ['csrf_token', 'kind', 'start_date', 'end_date']) {
+    for (const name of ['csrf_token', 'user_id', 'kind', 'start_date', 'end_date']) {
       payload.set(name, form.elements.namedItem(name).value);
     }
     try {
@@ -60,7 +60,7 @@
     controller?.abort();
     box.removeAttribute('aria-busy');
     if (!form.elements.namedItem('start_date').value) {
-      show(translate('Escolha as datas'), translate('Vamos contar os seus dias de trabalho e mostrar o efeito no saldo.'));
+      show(translate('Escolha as datas'), translate('Vamos contar os dias de trabalho e mostrar o efeito no saldo.'));
       return;
     }
     show(translate('A calcular…'), translate('A verificar os dias de trabalho, feriados e saldo disponível.'));

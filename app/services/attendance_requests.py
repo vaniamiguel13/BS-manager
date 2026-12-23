@@ -1,0 +1,74 @@
+"""Attendance corrections proposed by employees and applied by an administrator's approval."""
+from .. import db
+from ..attendance_time import utc_now
+from ..models import AttendanceRequest, WorkSession
+from .attendance import AttendanceError, correct, lock_users
+
+
+def _check_free(user_id, start, end, session_id):
+    if WorkSession.query.filter(WorkSession.user_id == user_id, WorkSession.voided_at.is_(None),
+                                WorkSession.id != (session_id or 0), WorkSession.start < end,
+                                db.or_(WorkSession.end.is_(None), WorkSession.end > start)).first():
+        raise AttendanceError('O período indicado sobrepõe-se a outra picagem.')
+
+
+def propose(user_id, start, end, note, reason, session_id=None, version=None):
+    reason = reason.strip()
+    if not reason or len(reason) > 400:
+        raise AttendanceError('Indique o motivo do pedido (até 400 caracteres).', 400)
+    if end is None:
+        raise AttendanceError('Indique a hora de saída.', 400)
+    if end <= start:
+        raise AttendanceError('A saída tem de ser posterior à entrada.', 400)
+    if end > utc_now():
+        raise AttendanceError('A picagem não pode ser no futuro.', 400)
+    note = note[:255]
+    lock_users(user_id)
+    if session_id:
+        record = WorkSession.query.filter_by(id=session_id, user_id=user_id).populate_existing().with_for_update().first()
+        if record is None or record.voided_at or version != record.version:
+            raise AttendanceError('A picagem foi alterada. Recarregue a página antes de guardar.')
+        if record.end is None:
+            raise AttendanceError('Registe a saída antes de pedir a correção.')
+        if (start, end, note) == (record.start, record.end, record.note or ''):
+            raise AttendanceError('Altere a entrada, a saída ou a nota antes de enviar o pedido.', 400)
+    _check_free(user_id, start, end, session_id)
+    pending = AttendanceRequest.query.filter_by(user_id=user_id, status=AttendanceRequest.PENDING)
+    if session_id and pending.filter_by(session_id=session_id).first():
+        raise AttendanceError('Já existe um pedido pendente para esta picagem.')
+    if pending.filter(AttendanceRequest.start < end, AttendanceRequest.end > start).first():
+        raise AttendanceError('Já existe um pedido pendente para este período.')
+    proposal = AttendanceRequest(user_id=user_id, session_id=session_id, session_version=version if session_id else None,
+                                 start=start, end=end, note=note, reason=reason)
+    db.session.add(proposal)
+    db.session.flush()
+    return proposal
+
+
+def _lock_pending(proposal, version):
+    lock_users(proposal.user_id)
+    db.session.refresh(proposal, with_for_update=True)
+    if proposal.status != AttendanceRequest.PENDING or version != proposal.version:
+        raise AttendanceError('Este pedido já foi tratado. Recarregue a página.')
+
+
+def withdraw(proposal, version):
+    _lock_pending(proposal, version)
+    proposal.status = AttendanceRequest.CANCELLED
+
+
+def review(actor_id, proposal, decision, note, version):
+    if decision not in ('aprovar', 'rejeitar') or len(note) > 500:
+        raise AttendanceError('Decisão ou nota inválida.', 400)
+    _lock_pending(proposal, version)
+    if decision == 'aprovar':
+        if proposal.is_stale:
+            raise AttendanceError('A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.')
+        _check_free(proposal.user_id, proposal.start, proposal.end, proposal.session_id)
+        # Same path, checks and immutable history as a correction made by the administrator.
+        record = correct(actor_id, proposal.user_id, proposal.start, proposal.end, proposal.note,
+                         'Pedido do colaborador: ' + proposal.reason,
+                         session_id=proposal.session_id, version=proposal.session_version)
+        proposal.session_id = record.id
+    proposal.status = AttendanceRequest.APPROVED if decision == 'aprovar' else AttendanceRequest.REJECTED
+    proposal.reviewer_id, proposal.reviewed_at, proposal.review_note = actor_id, utc_now(), note

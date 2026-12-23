@@ -10,7 +10,12 @@
   <div class="card stat"><span class="stat-label">{{ icon('tasks') }}{{ _('Esta semana') }}</span><strong{% if open_session %} data-live="{{ worked_week.total_seconds()|int }}"{% endif %}>{{ worked_week|hours }}</strong></div>
   <div class="card stat stat-mint"><span class="stat-label">{{ icon('leave') }}{{ _('Férias disponíveis · {year}', year=today.year) }}</span><strong>{{ balance }} {{ _('dias') }}</strong></div>
   {% if current_user.is_admin %}
-  <a class="card stat stat-pink link-card" href="{{ url_for('leave.index') }}"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_reviews }}</strong></a>
+  {% if pending_corrections %}
+  <div class="card stat stat-pink"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave + pending_corrections }}</strong>
+    <span class="stat-links">{% if pending_leave %}<a href="{{ url_for('leave.index') }}">{{ _('Férias e ausências') }} ({{ pending_leave }})</a>{% endif %}<a href="{{ url_for('attendance.index') }}">{{ _('Picagens') }} ({{ pending_corrections }})</a></span></div>
+  {% else %}
+  <a class="card stat stat-pink link-card" href="{{ url_for('leave.index') }}"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave }}</strong></a>
+  {% endif %}
   {% else %}
   <div class="card stat stat-pink"><span class="stat-label">{{ icon('tasks') }}{{ _('Tarefas hoje') }}</span><strong>{{ today_tasks|length }}</strong></div>
   {% endif %}
@@ -24,7 +29,7 @@
       <p class="clock-elapsed"><strong data-live="{{ open_session.duration.total_seconds()|int }}" data-live-format="hms">{{ open_session.duration|hours }}</strong></p>
       <p class="status working"><span class="live-dot" aria-hidden="true"></span>{{ _('A trabalhar desde as {time}', time=open_session.start|attendance_local|t) }}
         {% if (open_session.start|attendance_local).date() != today %}{{ _('de {date}', date=open_session.start|attendance_local|d) }}{% endif %}</p>
-      {% if open_session.looks_forgotten %}<p class="clock-warning" role="note">{{ _('Esta picagem está aberta há mais de 12 horas. Se se esqueceu de sair, registe a saída agora e peça a um administrador para corrigir a hora.') }}</p>{% endif %}
+      {% if open_session.looks_forgotten %}<p class="clock-warning" role="note">{{ _('Esta picagem está aberta há mais de 12 horas. Se se esqueceu de sair, registe a saída agora e indique a seguir a hora certa.') }}</p>{% endif %}
       <form method="post" action="{{ url_for('attendance.clock_out') }}">
         {{ csrf() }}
         <label class="visually-hidden" for="clock-note">{{ _('Nota da picagem') }}</label><input id="clock-note" name="note" placeholder="{{ _('Nota (opcional)') }}" maxlength="255">
@@ -91,10 +96,10 @@
 </section>
 {% endif %}
 
-{% macro absence(l) %}
+{% macro absence(l, label=true) %}
   <li class="absence-item">
     <span class="user-avatar" aria-hidden="true">{{ l.user.name[:1]|upper }}<span style="background: {{ l.user.color }}"></span></span>
-    <div class="absence-who"><strong>{{ l.user.name }}</strong><span>{{ _(l.kind_label) if current_user.is_admin or l.user_id == current_user.id else _('Indisponível') }}</span></div>
+    <div class="absence-who"><strong>{{ l.user.name }}</strong>{% if label %}<span>{{ _(l.label_for(current_user)) }}</span>{% endif %}</div>
     <div class="absence-when">
       {% set wait = (l.start_date - day).days %}
       <strong>{% if wait <= 0 %}{{ _('Até {date}', date=l.end_date.strftime('%d/%m')) }}{% elif wait == 1 %}{{ _('Amanhã') }}{% else %}{{ _('Em {n} dias', n=wait) }}{% endif %}</strong>
@@ -117,13 +122,17 @@
 </section>
 
 <section class="card upcoming-team">
-  <div class="card-header"><div><h2>{{ _('Ausências nos próximos 30 dias') }}</h2></div><span class="section-icon">{{ icon('leave') }}</span></div>
+  <div class="card-header"><div><h2>{{ _('Equipa nos próximos 30 dias') }}</h2></div><span class="section-icon">{{ icon('leave') }}</span></div>
   {% if out_today %}
     <h3 class="list-label">{{ _('Fora hoje') }}</h3>
     <ul class="plain absence-list">{% for l in out_today %}{{ absence(l) }}{% endfor %}</ul>
   {% endif %}
+  {% if remote_today %}
+    <h3 class="list-label">{{ _('Em teletrabalho hoje') }}</h3>
+    <ul class="plain absence-list">{% for l in remote_today %}{{ absence(l, label=false) }}{% endfor %}</ul>
+  {% endif %}
   {% if out_soon %}
-    <h3 class="list-label">{{ _('A seguir') }}</h3>
+    <h3 class="list-label">{{ _('Ausências a seguir') }}</h3>
     <ul class="plain absence-list">{% for l in out_soon %}{{ absence(l) }}{% endfor %}</ul>
   {% endif %}
   {% if not out_today and not out_soon %}

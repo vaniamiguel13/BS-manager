@@ -33,15 +33,16 @@ def audit(record, actor_id, action, before):
 
 def validate_active(record, user=None):
     user = user if user is not None else record.user
-    others = LeaveRequest.query.filter(LeaveRequest.user_id == record.user_id,
-        LeaveRequest.status.in_(ACTIVE), LeaveRequest.id != (record.id or 0)).all()
+    others = [other for other in LeaveRequest.query.filter(LeaveRequest.user_id == record.user_id,
+        LeaveRequest.status.in_(ACTIVE), LeaveRequest.id != (record.id or 0))
+        if other.is_remote == record.is_remote]  # Someone working remotely can still be absent.
     if any(other.overlaps(record.start_date, record.end_date) for other in others):
         raise LeaveError('Já existe um pedido ativo que se sobrepõe a estas datas.', 409)
     if record.kind == 'ferias':
         for year in range(record.start_date.year, record.end_date.year + 1):
             used = sum(other.working_days(year) for other in others if other.kind == 'ferias')
             if used + record.working_days(year) > user.entitlement(year):
-                raise LeaveError(_('Não tem dias de férias suficientes em {year}.', year=year), 409)
+                raise LeaveError(_('O saldo de férias de {year} não chega para este pedido.', year=year), 409)
 
 
 def draft(user, kind, start, end, reason=''):
@@ -65,14 +66,19 @@ def draft(user, kind, start, end, reason=''):
     return record
 
 
-def create(user_id, kind, start, end, reason):
+def create(user_id, kind, start, end, reason, actor=None):
+    """Submit a request; one filed by an administrator for someone else is approved straight away."""
+    on_behalf = actor is not None and actor.id != user_id
+    if on_behalf and not actor.is_admin:
+        raise LeaveError('Não tem permissão para registar ausências de outra pessoa.', 403)
+    actor_id = actor.id if on_behalf else user_id
     lock_users(user_id)
     user = db.session.get(User, user_id)
     record = draft(user, kind, start, end, reason)
     record.user = user
     db.session.add(record)
-    audit(record, user_id, 'request', None)
-    return record
+    audit(record, actor_id, 'request', None)
+    return transition(actor, record, 'aprovar') if on_behalf else record
 
 
 def transition(actor, record, action, note='', version=None):
