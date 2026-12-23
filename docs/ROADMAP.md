@@ -1,0 +1,243 @@
+# Roadmap
+
+Updated: 2026-12-23. Status: planned. Nothing below is built unless marked done.
+
+## How we decide
+
+On 2026-12-23 we agreed to build first and adjust afterwards. Vânia is the only
+reviewer: she tries each release in the app and tells us what to change. New modules
+no longer wait for written requirements. This replaces the earlier rule that kept
+CRM, subscriptions and accounting out until requirements were agreed.
+
+So that this works without a meeting for every detail:
+
+- Each release is something Vânia can open and use, with sample data already in it.
+- Open questions get a sensible default, listed under [Defaults](#defaults).
+- Feedback is sent from inside the app and sets the order of what comes next.
+- A feature nobody uses after a fair trial is removed.
+
+Sizes are relative: **S** is one form or list, **M** is a small workflow, **L** is
+several connected screens.
+
+## Order
+
+| Release | Theme | Vânia can |
+| --- | --- | --- |
+| 1 | Trying it out | Open an updated demo, move around it, and send feedback from any page |
+| 2 | Customers (CRM) | Follow a hospital from first contact to signed contract |
+| 3 | Subscriptions | See who pays what, what renews next and how revenue is moving |
+| 4 | Finance | Submit and approve expenses, and see money in and out each month |
+| 5 | Projects and tasks | Assign work, follow a board and compare hours with the plan |
+| 6 | People | Keep staff records, equipment, documents and onboarding in one place |
+| 7 | Time, leave and calendar | Close a month, see hour balances and the yearly leave map |
+| 8 | Notifications, search and reports | Be told what needs attention instead of looking for it |
+| 9 | Security and data | Sign in once, manage retention and rely on automatic backups |
+
+Release 1 has to come first. Releases 2 to 4 share the same customer record, so they
+follow each other. Releases 5 to 9 can be reordered by feedback.
+
+## Release 1: Trying it out
+
+The demo was last recorded running `88b81e5` with schema `0003_staff`
+(2026-11-01). Its updater refuses any release with a new migration, so the current
+version, which adds `0004_requests`, cannot reach it yet.
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 1.1 | **Demo update with migrations.** Encrypted backup, restore test, migration with the owner role, then the new web version. Restores the previous state if a step fails | L |
+| 1.2 | **Sample data.** One command fills the demo with invented people, customers and amounts. It refuses to run unless the instance is marked as a demo | S |
+| 1.3 | **Send feedback.** A button on every page records the page, the comment and whether it is a problem or an idea. Administrators see the list, set a status and reply | M |
+| 1.4 | **What's new.** A short page per release with links to the screens to try | S |
+| 1.5 | **Access by area.** Per person: no access, view or edit for Commercial, Finance and People. Administrators keep full access and everyone else starts with none | M |
+| 1.6 | **Navigation that can grow.** Team and Business groups on desktop; on phones the four main items plus More. Works without JavaScript | M |
+
+Vânia also needs a named account on the demo. `TASKS.md` still lists the second
+reviewer's account as unconfirmed.
+
+## Release 2: Customers (CRM)
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 2.1 | **Organisations.** One record for a customer, lead, partner or supplier: tax number with check-digit validation, type, country, address, owner and tags | M |
+| 2.2 | **Contacts.** Several people per organisation, with role, email, phone and a do-not-contact mark | S |
+| 2.3 | **Opportunities.** Value, stage, expected date, owner and reason if lost, shown as a list or a board | L |
+| 2.4 | **Timeline.** Notes, calls, meetings and emails recorded in order on the organisation | M |
+| 2.5 | **Follow-ups.** A next step with a date and a person; today's and overdue ones appear on the dashboard | S |
+| 2.6 | **Pilots.** Sites, start and end, success criteria and outcome, since hospitals often test before buying | M |
+| 2.7 | **Files.** Contracts, proposals and confidentiality agreements, with an expiry reminder | M |
+| 2.8 | **Search, filters and duplicate warnings** by name, tax number and email | M |
+| 2.9 | **Import and export.** CSV import with a preview before saving; CSV export of the current filter | M |
+| 2.10 | **Merge duplicates** without losing history | M |
+| 2.11 | **Meetings in the team calendar**, linked to the organisation | S |
+| 2.12 | **Quiet customers.** A list of organisations without contact for 30 days | S |
+| 2.13 | **Commercial report.** Pipeline by stage, win rate, reasons lost and expected value by month | M |
+
+Data: `organisation`, `contact`, `opportunity`, `activity`, `pilot`, `attachment`.
+
+## Release 3: Subscriptions
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 3.1 | **Plans.** Monthly, quarterly or yearly price. Changing a price never alters existing subscriptions | S |
+| 3.2 | **Subscriptions.** Linked to an organisation, with quantity or number of sites, discount, and the price agreed at signing | M |
+| 3.3 | **Trials** with an end date and conversion to paid | S |
+| 3.4 | **Renewals.** Upcoming renewals and notice deadlines, with alerts at 60, 30 and 7 days | M |
+| 3.5 | **Changes.** Upgrade, downgrade, pause and cancel, with a reason and full history | M |
+| 3.6 | **Expected payments.** One line per period, marked paid or overdue | M |
+| 3.7 | **Revenue.** Monthly and yearly recurring revenue, new, lost and changed, by month | M |
+| 3.8 | **Forecast** of the next 12 months from active subscriptions | S |
+| 3.9 | **Online payment.** Later, and only if we decide to charge through the app | L |
+
+Data: `plan`, `subscription`, `subscription_change`, `charge`.
+
+## Release 4: Finance
+
+This is internal control, not official accounting. See
+[What we will not build](#what-we-will-not-build).
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 4.1 | **Expenses.** Supplier, category, date, VAT, project and a photo or PDF of the receipt | M |
+| 4.2 | **Expense claims.** Anyone submits; Finance approves and marks as repaid. Same approval pattern as leave | M |
+| 4.3 | **Travel claims** by distance or daily allowance, with configurable rates | S |
+| 4.4 | **Invoice register.** Number, dates, amount, VAT and PDF of invoices issued in the certified program, linked to the customer and subscription | M |
+| 4.5 | **Payments.** Partial payments, balance and overdue list | M |
+| 4.6 | **Supplier bills** with due dates, and recurring costs created automatically | M |
+| 4.7 | **Monthly overview.** Money in, money out, balance and expected cash for the next three months | M |
+| 4.8 | **Budgets** by category or project, with a warning before they are exceeded | M |
+| 4.9 | **Grants and funding.** Budget lines, eligible expenses and reporting deadlines | L |
+| 4.10 | **Accountant pack.** One monthly download with CSV totals by VAT rate and every document | M |
+| 4.11 | **Bank import.** CSV statement matched to invoices and expenses, always confirmed by a person | L |
+| 4.12 | **Certified invoicing connection.** Create the invoice in the company's certified provider and store the result here | L |
+
+Data: `expense`, `expense_claim`, `invoice_record`, `payment`, `bill`, `budget`.
+
+## Release 5: Projects and tasks
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 5.1 | **Projects.** Customer, members, dates, status and hour budget. Existing project names in the work log become projects | M |
+| 5.2 | **Assigned tasks.** Person, due date, priority and status | M |
+| 5.3 | **Board** by status, with buttons as well as dragging | M |
+| 5.4 | **Comments and mentions** | M |
+| 5.5 | **Checklists and recurring tasks** | S |
+| 5.6 | **Timer.** Start and stop on a task, saved to the work log | M |
+| 5.7 | **Weekly timesheet.** One grid for the whole week | M |
+| 5.8 | **Milestones** shown on a timeline and in the calendar | M |
+| 5.9 | **Project templates** for repeated work such as installing at a new hospital | S |
+| 5.10 | **Project result.** Hours and expenses against the budget and customer value | M |
+| 5.11 | **Workload.** Assigned hours per person, taking leave into account | M |
+
+Data: `project`, `project_member`, `task`, `task_comment`, `milestone`.
+
+## Release 6: People
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 6.1 | **Team leads.** Review leave and corrections for their own team. For medical leave they see dates only | M |
+| 6.2 | **Staff record.** Role, department, start date, contract type and end, emergency contact. Visible to the person and People | M |
+| 6.3 | **Directory** with work contacts for everyone, and who reports to whom | S |
+| 6.4 | **Date alerts** for contract end and probation | S |
+| 6.5 | **Joining and leaving checklists**, including accounts and equipment to return | M |
+| 6.6 | **Equipment.** Laptops, phones and keys: who has what, since when, and warranty | M |
+| 6.7 | **Documents and policies** with confirmation of reading | M |
+| 6.8 | **Training and certificates** with expiry dates | S |
+| 6.9 | **Announcements** on the dashboard | S |
+| 6.10 | **Birthdays and work anniversaries**, only for people who opt in | S |
+
+Data: `staff_record`, `equipment`, `document`, `checklist`, `announcement`.
+
+## Release 7: Time, leave and calendar
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 7.1 | **Office and remote days.** Remote is the default and people mark office days, so nobody requests remote work every week | M |
+| 7.2 | **Hour balance.** Expected against worked hours per week and month, counting holidays and leave | L |
+| 7.3 | **Overtime report** | S |
+| 7.4 | **Breaks** within a working day | M |
+| 7.5 | **Closing the month.** The person confirms, an administrator closes, and later changes need reopening | M |
+| 7.6 | **Printable monthly timesheet** | S |
+| 7.7 | **Yearly leave map** for the whole team | M |
+| 7.8 | **Half-day leave** | M |
+| 7.9 | **Days carried over** from the previous year, with an expiry date | M |
+| 7.10 | **Too many people away.** A warning when approving, with a configurable limit | S |
+| 7.11 | **Supporting document** for medical leave, visible only to the person and People | S |
+| 7.12 | **Holidays page.** Add company and local holidays in the app instead of the server settings | S |
+| 7.13 | **Recurring events, guests and replies** | L |
+| 7.14 | **Calendar subscription** from Google Calendar or Outlook through a private link. Needs an exception in Cloudflare Access | M |
+
+## Release 8: Notifications, search and reports
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 8.1 | **Notification centre** for approvals, decisions, mentions, renewals and due dates | M |
+| 8.2 | **Email notifications** with a choice per type. Needs an outgoing mail account | M |
+| 8.3 | **Daily summary** by email | S |
+| 8.4 | **Search everything** the person is allowed to see | M |
+| 8.5 | **Saved filters** | S |
+| 8.6 | **Dashboard by role**, with cards that can be hidden | M |
+| 8.7 | **Weekly management report** on people, sales and money | M |
+| 8.8 | **History page** for administrators: who changed what and when | M |
+| 8.9 | **Print layouts** for every report | S |
+| 8.10 | **Slack or Teams messages** for chosen events | M |
+
+## Release 9: Security and data
+
+| ID | Feature | Size |
+| --- | --- | --- |
+| 9.1 | **Single sign-on**, using the Cloudflare Access identity or Google/Microsoft | L |
+| 9.2 | **Two-step sign-in** for accounts that keep a password | M |
+| 9.3 | **Active sessions** with the option to end them | S |
+| 9.4 | **Personal data.** Export everything about a person, and anonymise after the retention period | L |
+| 9.5 | **Scheduled backups** copied off the server, with an alert when one fails | M |
+| 9.6 | **Settings page** for company name, defaults, categories and rates | M |
+| 9.7 | **Staff import** from CSV | S |
+| 9.8 | **API with personal tokens**, once another system needs it | L |
+
+## Defaults
+
+Choices made so work can start. All can change after Vânia tries them.
+
+| Question | Default |
+| --- | --- |
+| Who sees customers and money? | Only administrators and people given that area |
+| Sales stages | New, Contacted, Demonstration, Pilot, Proposal, Won, Lost |
+| Currency and VAT | Euro only. Amounts entered before VAT, with 23% preselected and editable |
+| Cancelling a subscription | Takes effect at the end of the paid period |
+| Approving expenses | Never your own claim |
+| Removing records | Archive, so history and totals stay correct |
+| Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |
+| Languages | Portuguese and English from the first version of each screen |
+
+## What we will not build
+
+- **Issuing invoices, receipts or quotes.** Using any invoicing program requires one
+  certified by the tax authority, and the rule also covers receipts and other
+  documents a customer can use to check services
+  ([AT ruling 20128](https://info.portaldasfinancas.gov.pt/pt/informacao_fiscal/informacoes_vinculativas/despesa/civa/Documents/Vinculativa_20128.pdf),
+  points 10 to 13). We store documents produced elsewhere. Confirm the details with
+  the company's accountant.
+- **Official accounting and payroll.** These stay with the accountant.
+- **Patient or clinical data.** Notes about hospitals must never include it, and the
+  CRM forms will say so.
+- **Location or QR clock-in.** The team works mostly remotely, so tracking location
+  would collect personal data for little benefit.
+- **The old Next.js code.** We reuse its ideas. That version does not keep the price
+  agreed at signing, rejects some valid amounts such as €0.29, can fail when two
+  invoices are created together, and does not check the role when adding a lead note.
+
+## Every release
+
+1. One migration that keeps existing records, tested on PostgreSQL and SQLite.
+2. Tests for permissions, invalid input and simultaneous changes.
+3. Portuguese and English, light and dark, phone and desktop, and usable without
+   JavaScript.
+4. A step in the browser check, sample data and a What's new entry.
+5. Pushed to `develop` with CI passing, then the demo updated after approval.
+
+## Before real data
+
+The demo holds invented data only. Real customers, amounts or staff records also need
+an always-on server with an owner, backups stored elsewhere and a tested restore, and
+an agreed retention period. `TASKS.md` tracks these. More modules make them more
+urgent, not less.

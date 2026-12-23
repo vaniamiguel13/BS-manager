@@ -52,6 +52,5 @@ and verification boundaries.
 - [ ] Run hosted CI after separately authorizing a push; local checks do not prove
   hosted CI success.
 
-CRM, subscriptions, accounting, notifications, kanban, QR/geolocation, overtime
-reports and SSO remain outside the agreed MVP. Align new features to a concrete
-company requirement.
+New modules, including CRM, subscriptions and finance, are planned in
+[ROADMAP.md](ROADMAP.md). None of them is built yet.
