@@ -420,6 +420,17 @@ sooner.
 | Read large amounts on narrow screens | Financial summaries and report rows wrap when the values need more space |
 | Open a changed password setup link | The app accepts only the original spelling of a valid token |
 
+### Round 4: Access revocation, exports, DST and backup check hardening (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Company expenses and suppliers after Finance access is removed | Company bills and suppliers are hidden from former Finance editors in search, pages, receipts and suggestions, while their own claims stay visible |
+| Spreadsheet safety on expected subscription payment CSV exports | Organisation names, plan names and notes neutralise formula prefixes |
+| Subscription deletion with voided invoices, archived steps/deadlines and replaced files | Voided invoices block subscription deletion cleanly instead of failing, archived organisations/grants block finishing steps/deadlines, and replaced/deleted expense and invoice files are removed |
+| Spring-forward DST gap times in the private calendar feed and CRM activity form | The `.ics` feed shifts nonexistent gap times cleanly instead of failing, and the activity form returns a validation message |
+| Cash-flow forecast with `charges_from` and credit-note VAT rounding | Expected cash respects future `charges_from` dates, and partial credit-note VAT rounds halves up |
+| Scheduled backup verification race in CI | The backup rehearsal waits for the scheduled run and retention pruning to complete instead of matching the prior one-shot run |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
