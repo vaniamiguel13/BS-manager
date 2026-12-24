@@ -237,11 +237,24 @@ def archive_category(category_id):
 
 # ── Grants ──
 
-def _grant_use(grant):
+def _grant_spent(line_ids):
+    """Approved net/eligible spend per grant line, in one query."""
+    if not line_ids:
+        return {}
+    amount = db.func.coalesce(Expense.eligible_cents, Expense.total_cents - Expense.vat_cents)
+    rows = db.session.query(Expense.grant_line_id, db.func.sum(amount)).filter(
+        Expense.grant_line_id.in_(line_ids), Expense.status == Expense.APPROVED
+    ).group_by(Expense.grant_line_id).all()
+    return {line_id: int(cents or 0) for line_id, cents in rows}
+
+
+def _grant_use(grant, spent=None):
     """Each budget line with what was approved for it."""
+    if spent is None:
+        spent = _grant_spent([line.id for line in grant.lines])
     rows = []
     for line in grant.lines:
-        used = sum(item.eligible_cents if item.eligible_cents is not None else item.net_cents for item in line.expenses if item.status == Expense.APPROVED)
+        used = spent.get(line.id, 0)
         rows.append({"line": line, "used": used, "left": line.amount_cents - used, "percent": 100 * used // line.amount_cents})
     return rows
 
@@ -250,8 +263,10 @@ def _grant_use(grant):
 @login_required
 @area_required("financas")
 def grants():
-    found = Grant.query.order_by(Grant.archived_at.is_not(None), Grant.ends_on, Grant.id).all()
-    rows = [{"grant": item, "total": sum(line.amount_cents for line in item.lines), "used": sum(row["used"] for row in _grant_use(item)),
+    found = Grant.query.options(db.selectinload(Grant.lines), db.selectinload(Grant.deadlines)) \
+        .order_by(Grant.archived_at.is_not(None), Grant.ends_on, Grant.id).all()
+    spent = _grant_spent([line.id for item in found for line in item.lines])
+    rows = [{"grant": item, "total": sum(line.amount_cents for line in item.lines), "used": sum(row["used"] for row in _grant_use(item, spent)),
              "next": next((deadline for deadline in item.deadlines if not deadline.done_on), None)} for item in found]
     return render_template("finance/grants.html", rows=rows, day=today(), can_manage=can_manage())
 

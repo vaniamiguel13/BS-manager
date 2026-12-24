@@ -292,3 +292,42 @@ def test_old_months_do_not_depend_on_today(books, monkeypatch):
     assert "123,00\N{NO-BREAK SPACE}€" in client.get("/financas/?mes=2026-03").text
     with app.app_context():
         assert Invoice.query.one().state(date(2026, 8, 1)) == "paga"
+
+
+def test_grants_list_runs_in_constant_queries_and_sums_eligible_spend(money):  # noqa: F811
+    from sqlalchemy import event
+    from app.models import Grant, GrantDeadline, GrantLine
+    app, ids = money
+    client = login(app, "finance")
+    client.get("/financas/financiamentos")  # Warm up daily notices once.
+
+    def add_grants(count):
+        with app.app_context():
+            for index in range(count):
+                grant = Grant(name=f"Apoio {count}-{index}", funder="ANI", starts_on=date(2026, 1, 1), ends_on=date(2027, 12, 31))
+                db.session.add(grant)
+                db.session.flush()
+                line = GrantLine(grant_id=grant.id, name="Equipamento", amount_cents=50000)
+                db.session.add_all([line, GrantDeadline(grant_id=grant.id, title="Relatório", due_on=date(2026, 6, 1))])
+                db.session.flush()
+                db.session.add(Expense(kind="empresa", description="Compra", category="equipamento", spent_on=date(2026, 3, 5),
+                                       total_cents=12300, vat_rate="23", vat_cents=2300, eligible_cents=7500, status="aprovada",
+                                       person_id=ids["finance"], grant_line_id=line.id))
+            db.session.commit()
+
+    def count_queries():
+        seen = []
+        listener = lambda *args: seen.append(args[2])  # noqa: E731
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        response = client.get("/financas/financiamentos")
+        event.remove(engine, "before_cursor_execute", listener)
+        assert response.status_code == 200 and "75,00\N{NO-BREAK SPACE}€" in response.text
+        return len(seen)
+
+    add_grants(2)
+    few = count_queries()
+    add_grants(12)
+    many = count_queries()
+    assert many == few
