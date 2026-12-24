@@ -468,6 +468,12 @@ sooner.
 | Automated WebKit layout sweep across 70 routes at 320–1280px, PostgreSQL 17 adversarial GET/POST fuzzing (INT8 overflow IDs and NUL bytes across 845 requests) and full `0001..0013` PostgreSQL 17 migration roundtrip (`upgrade -> downgrade base -> upgrade`) | Zero overflows, zero console/page errors, zero HTTP 5xx responses and clean schema roundtrip |
 | Client-side JavaScript translation coverage and row-lock refreshes | Added a regression test checking that all `leave-preview.js` strings are unique in `i18n.CLIENT_MESSAGES` and translated in `CATALOG`, and ensured every `with_for_update` route query uses `populate_existing=True` |
 
+### Round 10: 45-person scale profiling and constant-query grants overview (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| SQL query counts and latency across 49 routes at 45-person scale | Eliminated O(N×M) N+1 queries on `/financas/financiamentos` by eager-loading grant lines/deadlines and aggregating approved spend per line in one SQL query (cutting 86 queries at 25 grants down to a constant count) |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
