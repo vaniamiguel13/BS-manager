@@ -490,6 +490,13 @@ sooner.
 | Overnight month-boundary shifts, break durations and project template tasks | Included overnight shifts crossing into last month in `hours.to_confirm()`, prevented negative break totals on overlapping intervals, and suppressed notifications and repeat spawns on project template tasks |
 | Print CSS audit across all 13 printable reports in light and dark mode at A4 width | Verified white background, dark ink, hidden chrome and zero clipped tables across all 26 renders in Linux Chromium |
 
+### Round 13: Bank date bounds, charge lock ordering, forecast and office consistency (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Bank statement date boundaries and invoice charge lock ordering | Rejected out-of-range bank CSV movement dates (`1900..9998`) before persistence so suggestion windows cannot overflow, and locked the parent `Subscription` before `Charge` in `invoices.open_charge()` to match `subscriptions.py` |
+| Revenue forecast, weekly late-task counts, office half-day absences and budget queries | Made `subscriptions.forecast()` honour future `charges_from`, excluded project template tasks from weekly overdue totals, treated combined morning+afternoon leave as a full-day absence in `office.present()`, eager-loaded `Budget.project` and added `populate_existing()` to `bring_up_to_date()` locks |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
