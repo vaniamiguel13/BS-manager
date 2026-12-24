@@ -412,3 +412,15 @@ def test_one_link_used_twice_at_once_sets_one_password(concurrent):  # noqa: F81
         path = "/entrar/" + authentication.link_token(db.session.get(User, ids["worker"]))
     clients = [app.test_client() for _ in range(3)]
     assert together([lambda client=client, new=f"synthetic-password-{n}": client.post(path, data={"new_password": new, "confirm_password": new}) for n, client in enumerate(clients)]) == [302, 410, 410]
+
+
+def test_relinking_two_step_clears_previous_recovery_codes(staff, phone):  # noqa: F811
+    from app.services import two_step
+    app, ids = staff
+    client = login(app)
+    activate(client, phone)
+    with app.app_context():
+        assert two_step.codes_left(db.session.get(User, ids["worker"])) == two_step.RECOVERY_CODES
+    assert client.post("/perfil/dois-passos", data={"action": "begin", "current_password": PASSWORD}).status_code == 302
+    with app.app_context():
+        assert two_step.codes_left(db.session.get(User, ids["worker"])) == 0

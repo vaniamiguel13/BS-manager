@@ -297,3 +297,14 @@ def test_repeating_event_rejects_out_of_range_dates_without_breaking_calendar(te
     with app.app_context():
         ev = Event(title="Legacy max", start=datetime(2026, 3, 10, 10, 0), end=datetime(2026, 3, 10, 11, 0), repeats="diaria", repeats_until=date(9999, 12, 31), created_by_id=ids["worker"])
         assert len(event_service.occurrences(ev, date(2026, 3, 10), date(2026, 3, 12))) == 2
+
+
+def test_concurrent_calendar_feed_creation_never_fails(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+    clients = [login(app) for _ in range(4)]
+    assert together([lambda client=client: client.post("/calendario/subscrever") for client in clients]) == [200, 200, 200, 200]
+    with app.app_context():
+        assert CalendarFeed.query.filter_by(user_id=ids["worker"]).count() == 1

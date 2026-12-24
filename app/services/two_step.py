@@ -73,6 +73,7 @@ def accepts(user, typed):
 def begin(user):
     """A new secret, which only counts after the first code confirms that the phone has it."""
     user.two_step_salt, user.two_step_since, user.two_step_last = secrets.token_hex(32), None, None
+    RecoveryCode.query.filter_by(user_id=user.id).delete(synchronize_session=False)
 
 
 def confirm(user, typed):

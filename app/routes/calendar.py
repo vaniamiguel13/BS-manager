@@ -9,6 +9,7 @@ from ..attendance_time import utc_now
 from ..holidays import holidays
 from ..models import CalendarFeed, Event, EventGuest, EventSkip, LeaveRequest, Milestone, Organisation, Project, User
 from ..services import events as team_events, notices, people, projects
+from ..services.attendance import lock_users
 from ..utils import full_url, parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -313,7 +314,8 @@ def subscribe():
 @bp.route("/subscrever/terminar", methods=["POST"])
 @login_required
 def unsubscribe():
-    found = db.session.get(CalendarFeed, current_user.id)
+    lock_users(current_user.id)
+    found = db.session.get(CalendarFeed, current_user.id, populate_existing=True)
     if found:
         db.session.delete(found)
         db.session.commit()

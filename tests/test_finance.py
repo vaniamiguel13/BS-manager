@@ -356,3 +356,12 @@ def test_bank_statement_rejects_out_of_range_dates(money):  # noqa: F811
         for raw in ("9999-12-31", "0001-01-01"):
             with pytest.raises(bank_service.StatementError):
                 bank_service.read_statement(f"Data;Descrição;Montante\n{raw};Transferência;100,00\n")
+
+
+def test_edit_money_formats_negative_amounts_accurately(money):  # noqa: F811
+    from app.money import edit_money
+    app, _ids = money
+    with app.test_request_context("/"):
+        assert (edit_money(-50), edit_money(-1250), edit_money(0)) == ("-0,50", "-12,50", "0,00")
+    with app.test_request_context("/", headers={"Cookie": "bs_language=en"}):
+        assert (edit_money(-50), edit_money(-1250), edit_money(0)) == ("-0.50", "-12.50", "0.00")

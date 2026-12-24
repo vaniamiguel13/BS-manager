@@ -14,6 +14,7 @@ from ..i18n import gettext as _
 from ..models import CalendarFeed, Event, EventGuest, LeaveRequest, Notification, User
 from ..utils import full_url, today
 from . import notices
+from .attendance import lock_users
 from .subscriptions import add_months
 
 STEP = {"semanal": 7, "quinzenal": 14}
@@ -126,6 +127,7 @@ def _digest(token):
 
 def new_feed(user):
     """A new private address. The one before stops working. Returns the secret, which is not stored."""
+    lock_users(user.id)
     token = secrets.token_urlsafe(32)
     db.session.merge(CalendarFeed(user_id=user.id, token_hash=_digest(token), created_at=utc_now(), last_used_at=None))
     return token

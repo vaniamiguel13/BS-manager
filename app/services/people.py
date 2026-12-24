@@ -186,7 +186,7 @@ def confirm(document, user):
     """Record that this person read the current edition. Doing it twice changes nothing."""
     lock_users(user.id)
     key = (document.id, user.id, document.current.number)
-    if db.session.get(DocumentReading, key) is None:
+    if db.session.get(DocumentReading, key, populate_existing=True) is None:
         db.session.add(DocumentReading(document_id=key[0], user_id=key[1], edition=key[2]))
 
 

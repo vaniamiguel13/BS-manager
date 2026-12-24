@@ -61,4 +61,6 @@ def edit_money(cents):
     """The amount as shown inside a form field, without a symbol or separators."""
     if cents is None:
         return ""
-    return f"{cents // 100}{'.' if get_language() == 'en' else ','}{cents % 100:02d}"
+    sign = "-" if cents < 0 else ""
+    whole, rest = divmod(abs(cents), 100)
+    return f"{sign}{whole}{'.' if get_language() == 'en' else ','}{rest:02d}"

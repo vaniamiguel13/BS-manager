@@ -36,7 +36,7 @@ def sentence(item):
 
 def chosen(user_id, name):
     """What this person chose under this name, or nothing."""
-    found = db.session.get(Preference, (user_id, name))
+    found = db.session.get(Preference, (user_id, name), populate_existing=True)
     return found.value if found else []
 
 
@@ -128,7 +128,7 @@ def forget_old(user):
 
 def choose(user, name, value):
     """Store a choice about how the app looks to this person, or go back to the default with nothing chosen."""
-    found = db.session.get(Preference, (user.id, name))
+    found = db.session.get(Preference, (user.id, name), populate_existing=True)
     if not value:
         if found:
             db.session.delete(found)

@@ -29,7 +29,7 @@ TEXTS = (COMPANY, VAT_RATE, TWO_STEP)
 def _stored():
     """Every choice, read once per request."""
     if "settings" not in g:
-        g.settings = {item.name: item.value for item in Setting.query}
+        g.settings = {item.name: item.value for item in Setting.query.populate_existing()}
     return g.settings
 
 
@@ -55,7 +55,7 @@ def lock():
 
 def put(name, value):
     """Store a choice, or go back to the default with None."""
-    before, found = get(name), db.session.get(Setting, name)
+    before, found = get(name), db.session.get(Setting, name, populate_existing=True)
     if value is None:
         if found:
             db.session.delete(found)
