@@ -424,3 +424,17 @@ def test_simultaneous_membership_changes_do_not_mix(work):
     assert sorted(statuses) == [302, 409]
     with app.app_context():
         assert {person.id for person in db.session.get(Project, ids["portal"]).members} in ({ids["worker"], ids["other"]}, {ids["worker"], ids["mate"], ids["seller"]})
+
+
+def test_copy_plan_clamps_extreme_date_shifts(work):
+    app, ids = work
+    with app.app_context():
+        source = db.session.get(Project, ids["portal"])
+        source.starts_on = date(1900, 1, 1)
+        db.session.add(Milestone(project_id=source.id, title="Marco", due_on=date(2026, 3, 10)))
+        db.session.add(Task(project_id=source.id, title="Tarefa", due_on=date(2026, 3, 10), created_by_id=ids["worker"]))
+        db.session.commit()
+    new_id = create(login(app), ids["worker"], name="Projeto extremo", starts_on="9990-01-01", de=ids["portal"])
+    with app.app_context():
+        copied = db.session.get(Project, new_id)
+        assert copied.milestones[0].due_on <= date(9999, 1, 5) and Task.query.filter_by(project_id=new_id).one().due_on <= date(9999, 1, 5)

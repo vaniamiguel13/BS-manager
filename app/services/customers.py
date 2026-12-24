@@ -39,7 +39,7 @@ def _contacted_since(moment):
 def _met_again():
     """{organisation: the latest day one of its repeating events took place}"""
     found, moment = {}, now()
-    for event in Event.query.filter(Event.organisation_id.is_not(None), Event.repeats != "", Event.start <= moment):
+    for event in Event.query.filter(Event.organisation_id.is_not(None), Event.repeats != "", Event.start <= moment).options(db.selectinload(Event.skips)):
         for item in events.occurrences(event, max(event.start.date(), moment.date() - timedelta(days=366)), moment.date() + timedelta(days=1)):
             if item.start <= moment:
                 found[event.organisation_id] = max(item.start.date(), found.get(event.organisation_id, item.start.date()))
@@ -74,6 +74,8 @@ def search(text="", kind="", tag="", owner_id=None, state=""):
 
 def last_contacts(ids):
     """The local date each organisation was last spoken with."""
+    if not ids:
+        return {}
     found = {}
     spoken = select(Activity.organisation_id, func.max(Activity.happened_at)).where(
         Activity.organisation_id.in_(ids), Activity.kind != Activity.NOTE).group_by(Activity.organisation_id)

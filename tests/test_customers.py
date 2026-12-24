@@ -547,3 +547,27 @@ def test_adding_to_an_organisation_waits_for_a_merge_in_progress(sales):
     assert answers == [409]
     with app.app_context():
         assert Contact.query.count() == 0
+
+
+def test_last_contacts_skips_empty_ids_and_eager_loads_event_skips(sales):
+    from sqlalchemy import event as sa_event
+    from app.services import customers as customer_service
+
+    app, ids = sales
+    client = login(app)
+    org_ids = [create(client, name=f"Clinica {i}") for i in range(6)]
+    with app.app_context():
+        assert customer_service.last_contacts([]) == {}
+        for oid in org_ids:
+            db.session.add(Event(organisation_id=oid, title="Reunião semanal", start=datetime(2025, 1, 6, 10), end=datetime(2025, 1, 6, 11), repeats="semanal", created_by_id=ids["worker"]))
+        db.session.commit()
+        seen = []
+        listener = lambda *args: seen.append(args[2])  # noqa: E731
+        sa_event.listen(db.engine, "before_cursor_execute", listener)
+        try:
+            got = customer_service.last_contacts(org_ids)
+        finally:
+            sa_event.remove(db.engine, "before_cursor_execute", listener)
+        assert len(got) == len(org_ids)
+        # Activity + Event + repeating Event + batched selectinload(Event.skips) = 4 queries regardless of org count.
+        assert len(seen) <= 4

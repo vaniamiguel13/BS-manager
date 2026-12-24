@@ -1,5 +1,5 @@
 """Who works on which project, how far it is, what it cost and how busy everyone is."""
-from datetime import timedelta
+from datetime import date, timedelta
 from types import SimpleNamespace
 
 from flask_login import current_user
@@ -116,7 +116,17 @@ def copy_plan(source, project, author):
     shift = project.starts_on - begins if project.starts_on and begins else timedelta(0)
 
     def moved(day):
-        return _next_working_day(day + shift) if day and shift else day
+        if not day or not shift:
+            return day
+        try:
+            target = day + shift
+        except OverflowError:
+            target = date(9998, 12, 31) if shift > timedelta(0) else date(1900, 1, 1)
+        if target < date(1900, 1, 1):
+            target = date(1900, 1, 1)
+        elif target > date(9998, 12, 31):
+            target = date(9998, 12, 31)
+        return _next_working_day(target)
 
     milestones = {}
     for item in source.milestones:
@@ -223,7 +233,9 @@ def workload(people, day):
     for item in LeaveRequest.query.filter(LeaveRequest.user_id.in_(ids), LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.end_date >= day,
                                           LeaveRequest.kind != LeaveRequest.REMOTE):
         absences.setdefault(item.user_id, []).append(item)
-    worked = dict(db.session.query(TaskEntry.task_id, db.func.sum(TaskEntry.hours)).filter(TaskEntry.task_id.is_not(None)).group_by(TaskEntry.task_id).all())
+    task_ids = [task.id for items in tasks.values() for task in items]
+    worked = dict(db.session.query(TaskEntry.task_id, db.func.sum(TaskEntry.hours)).filter(
+        TaskEntry.task_id.in_(task_ids)).group_by(TaskEntry.task_id).all()) if task_ids else {}
     rows = []
     for person in people:
         mine = tasks.get(person.id, [])
