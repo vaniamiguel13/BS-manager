@@ -165,9 +165,9 @@ def accountant_pack(first, last, day):
     """Yield a ZIP with the month's invoices, expenses, VAT totals and documents."""
     issued = Invoice.query.join(Organisation).options(db.contains_eager(Invoice.organisation), db.selectinload(Invoice.payments), db.joinedload(Invoice.file)) \
         .filter(Invoice.issued_on.between(first, last)).order_by(Invoice.issued_on, Invoice.id).all()
-    costs = Expense.query.options(db.joinedload(Expense.person), db.joinedload(Expense.file)).filter(
+    costs = Expense.query.options(db.joinedload(Expense.person), db.joinedload(Expense.file), db.joinedload(Expense.project)).filter(
         Expense.status == Expense.APPROVED, Expense.spent_on.between(first, last)).order_by(Expense.spent_on, Expense.id).all()
-    credits = Payment.query.filter(Payment.kind == Payment.CREDIT, Payment.paid_on.between(first, last)).order_by(Payment.paid_on, Payment.id).all()
+    credits = Payment.query.options(db.joinedload(Payment.invoice)).filter(Payment.kind == Payment.CREDIT, Payment.paid_on.between(first, last)).order_by(Payment.paid_on, Payment.id).all()
     documents, totals = [], {}
 
     def document(folder, label, stored):
@@ -210,10 +210,11 @@ def accountant_pack(first, last, day):
             for name, data in contents:
                 archive.writestr(name, data)
                 yield chunks.take()
+            stamp = (max(first.year, 1980), first.month, first.day, 0, 0, 0)
             for path, stored_id in documents:
                 # One document in memory at a time.
                 data = db.session.scalar(db.select(StoredFile.data).where(StoredFile.id == stored_id))
-                archive.writestr(zipfile.ZipInfo(path, (*first.timetuple()[:3], 0, 0, 0)), data)
+                archive.writestr(zipfile.ZipInfo(path, stamp), data)
                 yield chunks.take()
         yield chunks.take()
 

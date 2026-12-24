@@ -3,6 +3,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from .. import db
+from ..holidays import holidays
 from ..i18n import gettext as _
 from ..attendance_time import utc_now
 from ..models import LeaveAllowance, LeaveAudit, LeaveCarryover, LeaveRequest, Notification, StaffRecord, User
@@ -146,7 +147,7 @@ def away(record):
         LeaveRequest.user.has(active=True), LeaveRequest.start_date <= record.end_date, LeaveRequest.end_date >= record.start_date).options(db.joinedload(LeaveRequest.user))]
     limit, crowded, weekdays = settings.get(settings.AWAY_LIMIT), [], {int(day) for day in record.working_weekdays.split(',')}
     for day in record.dates():
-        if limit is not None and day.weekday() in weekdays and len({other.user_id for other in others if other.overlaps(day, day, record.half)}) + 1 > limit:
+        if limit is not None and day.weekday() in weekdays and day not in holidays(day.year) and len({other.user_id for other in others if other.overlaps(day, day, record.half)}) + 1 > limit:
             crowded.append(day)
     names = sorted({other.user.name for other in others if other.overlaps(record.start_date, record.end_date, record.half)})
     return SimpleNamespace(names=names, limit=limit, crowded=crowded)

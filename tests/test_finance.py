@@ -331,3 +331,19 @@ def test_grants_list_runs_in_constant_queries_and_sums_eligible_spend(money):  #
     add_grants(12)
     many = count_queries()
     assert many == few
+
+
+def test_accountant_pack_handles_pre_1980_document_months(money):  # noqa: F811
+    from app.models import StoredFile
+    app, ids = money
+    with app.app_context():
+        stored = StoredFile(name="recibo.pdf", content_type="application/pdf", size=10, data=b"%PDF-1.4\n%", uploaded_by_id=ids["finance"])
+        db.session.add(stored)
+        db.session.flush()
+        db.session.add(Expense(kind="empresa", description="Arquivo antigo", category="outros", spent_on=date(1975, 5, 10),
+                               total_cents=1000, vat_rate="0", vat_cents=0, status="aprovada", person_id=ids["finance"], file_id=stored.id))
+        db.session.commit()
+    response = login(app, "finance").get("/financas/contabilista?mes=1975-05")
+    assert response.status_code == 200
+    pack = zipfile.ZipFile(io.BytesIO(response.data))
+    assert any(name.startswith("despesas/") for name in pack.namelist())

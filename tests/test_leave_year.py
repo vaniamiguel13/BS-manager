@@ -261,3 +261,18 @@ def test_two_half_days_and_a_whole_day_asked_at_once(team):  # noqa: F811
     assert answers in ([302, 302, 409], [302, 409, 409])
     with app.app_context():
         assert db.session.get(User, ids["worker"]).vacation_balance(2026) == 21
+
+
+def test_away_limit_warning_ignores_holidays(team):  # noqa: F811
+    from app.services import leave, settings
+    app, ids = team
+    with app.app_context():
+        settings.put(settings.AWAY_LIMIT, 1)
+        admin = db.session.get(User, ids["admin"])
+        # Approved leave spanning Portugal's Christmas holiday (25 Dec 2026, a Friday).
+        leave.create(ids["worker"], "ferias", date(2026, 12, 24), date(2026, 12, 28), "", actor=admin)
+        # Mate requests Dec 25 (holiday) and Dec 28 (working day): only Dec 28 should be flagged as crowded.
+        proposal = leave.create(ids["mate"], "ferias", date(2026, 12, 25), date(2026, 12, 28), "")
+        db.session.commit()
+        found = leave.away(proposal)
+        assert found.crowded == [date(2026, 12, 28)]
