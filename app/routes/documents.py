@@ -42,7 +42,8 @@ def index():
     mine = {}
     for reading in DocumentReading.query.filter_by(user_id=current_user.id).order_by(DocumentReading.edition):
         mine[reading.document_id] = reading
-    rows = [(item, mine.get(item.id) if mine.get(item.id) and mine[item.id].edition >= item.read_from else None, people.readers(item) if manages and item.needs_reading else []) for item in items]
+    active_people = User.query.filter(User.active).order_by(User.name).all() if manages else None
+    rows = [(item, mine.get(item.id) if mine.get(item.id) and mine[item.id].edition >= item.read_from else None, people.readers(item, active_people) if manages and item.needs_reading else []) for item in items]
     # What this person still has to read comes first.
     rows.sort(key=lambda row: not (row[0].needs_reading and row[1] is None and row[0].user_id in (None, current_user.id)))
     return render_template("documents/index.html", rows=rows, manages=manages, archived=archived, can_edit=current_user.can("pessoas", edit=True))

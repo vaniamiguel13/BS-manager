@@ -354,3 +354,8 @@ def test_copy_deduplicates_shared_document_files_and_anonymisation_scrubs_histor
     assert hr.post(f"/equipa/{ids['mate']}/ficha", data={"phone": "911 000 000"}).status_code == 404
     assert hr.get(f"/equipa/{ids['mate']}/formacao/nova").status_code == 404
     assert hr.get(f"/equipa/{ids['mate']}/listas/entrada").status_code == 404
+    # Operator recovery CLI commands also refuse to reactivate or set credentials on an anonymised account.
+    runner, placeholder = app.test_cli_runner(), f"pessoa-{ids['mate']}@anonimo.invalid"
+    assert runner.invoke(args=["reset-password", "--email", placeholder, "--password", "synthetic-password-123"]).exit_code == 1
+    assert runner.invoke(args=["reset-two-step", "--email", placeholder]).exit_code == 1
+    assert runner.invoke(args=["create-admin", "--name", "Anon", "--email", placeholder, "--password", "synthetic-password-123"]).exit_code == 1

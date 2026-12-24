@@ -289,7 +289,7 @@ def _register_cli(app):
         if not 12 <= len(password) <= 1024:
             raise click.ClickException('Use a password of 12–1024 characters.')
         user = User.query.filter_by(email=email.strip().lower()).first()
-        if user is None:
+        if user is None or user.anonymised_at:
             raise click.ClickException('Account not found.')
         user.set_password(password)
         from .services import authentication
@@ -305,7 +305,7 @@ def _register_cli(app):
         from .services import two_step
 
         user = User.query.filter_by(email=email.strip().lower()).first()
-        if user is None:
+        if user is None or user.anonymised_at:
             raise click.ClickException('Account not found.')
         if user.two_step_since:
             history.record('alterou', user, {'two_step': [True, False]})
@@ -320,15 +320,19 @@ def _register_cli(app):
     @click.password_option()
     def create_admin(name, email, password):
         """Cria (ou promove) um utilizador administrador."""
-        email = email.strip().lower()
-        if not name.strip() or len(name.strip()) > 120 or '@' not in email or len(email) > 255 or not 12 <= len(password) <= 1024:
+        name, email = name.strip(), email.strip().lower()
+        if not name or len(name) > 120 or '@' not in email or len(email) > 255 or not 12 <= len(password) <= 1024:
             raise click.ClickException('Provide a valid name/email and a password of 12–1024 characters.')
         user = User.query.filter_by(email=email).first()
+        if user and user.anonymised_at:
+            raise click.ClickException('An anonymised account cannot be reactivated.')
         if user is None:
             user = User(name=name, email=email, vacation_days=app.config["DEFAULT_VACATION_DAYS"])
             db.session.add(user)
         user.is_admin = True
         user.active, user.left_on = True, None
         user.set_password(password)
+        from .services import authentication
+        authentication.allow_again(user)
         db.session.commit()
         click.echo(f"Administrador {email} pronto.")

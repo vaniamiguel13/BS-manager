@@ -233,7 +233,7 @@ def test_login_lockout_after_repeated_failures(app):
     assert login(client).status_code == 302
 
 
-@pytest.mark.parametrize('target', ['//[', '///external.invalid', '/%2fexternal.invalid', '/\\external.invalid'])
+@pytest.mark.parametrize('target', ['//[', '///external.invalid', '/%2fexternal.invalid', '/\\external.invalid', '%2Fferias/'])
 def test_login_rejects_malformed_and_ambiguous_return_urls(app, target):
     client = app.test_client()
     response = client.post('/login', query_string={'next': target},

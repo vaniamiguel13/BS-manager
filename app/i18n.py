@@ -53,8 +53,9 @@ def language_return_url():
 
 def local_target(target, default='/'):
     """Return target only when it is a path on this site; otherwise the default."""
-    decoded = unquote(target or '')
-    if (not decoded.startswith('/') or decoded.startswith('//') or '\\' in decoded
+    raw = target or ''
+    decoded = unquote(raw)
+    if (not raw.startswith('/') or not decoded.startswith('/') or decoded.startswith('//') or '\\' in decoded
             or any(ord(c) < 32 for c in decoded) or urlsplit(decoded).netloc):
         return default
     try:

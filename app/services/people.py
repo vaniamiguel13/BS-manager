@@ -172,9 +172,9 @@ def unread(user):
     return documents_for(user).filter(Document.needs_reading, ~confirmed).order_by(Document.title, Document.id).all()
 
 
-def readers(document):
+def readers(document, active_people=None):
     """(person, their latest confirmation that still counts) for everyone the document is for."""
-    people = [document.user] if document.user else User.query.filter(User.active).order_by(User.name).all()
+    people = [document.user] if document.user else (active_people if active_people is not None else User.query.filter(User.active).order_by(User.name).all())
     confirmed = {}
     for item in sorted(document.readings, key=lambda reading: reading.edition):
         if item.edition >= document.read_from:
