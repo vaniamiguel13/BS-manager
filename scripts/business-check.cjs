@@ -362,6 +362,7 @@ async function staff(browser,page,name,phone) {
   await page.locator('main [name=q]').fill(hire);
   await page.getByRole('button',{name:'Filtrar'}).click();
   await page.locator('main').getByRole('link',{name:person,exact:true}).click();
+  await page.waitForURL(/\/equipa\/\d+$/);
   const record=page.url();
   await page.getByRole('link',{name:'Editar ficha'}).click();
   await page.locator('#job_title').fill('Engenharia '+label);

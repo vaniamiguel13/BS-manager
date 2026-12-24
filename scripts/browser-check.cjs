@@ -264,10 +264,10 @@ async function run(engine, name, width, height) {
     await page.goto(base+'/tarefas/?mes=2026-10');
     await page.getByRole('combobox',{name:'Colaborador',exact:true}).selectOption({label:'Synthetic worker'});
     await page.getByRole('button',{name:'Filtrar',exact:true}).click();
-    assert(new URL(page.url()).searchParams.get('user'));
+    await page.waitForURL(url=>Boolean(url.searchParams.get('user')));
     await page.getByRole('combobox',{name:'Projeto',exact:true}).waitFor();
     await page.getByRole('link',{name:'Limpar filtros',exact:true}).click();
-    assert(!new URL(page.url()).searchParams.has('user'));
+    await page.waitForURL(url=>!url.searchParams.has('user'));
     assert.deepEqual(failures,[],name+' JavaScript errors');
     // Locale changes use the real CSRF-protected form, retain filters and preserve login.
     await page.getByRole('button',{name:'English',exact:true}).click();
