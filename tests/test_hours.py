@@ -303,3 +303,41 @@ def test_daily_hours_are_checked_and_kept(team):  # noqa: F811
         assert admin.post(path, data={**data, "daily_hours": wrong}).status_code == 400
     with app.app_context():
         assert db.session.get(User, ids["other"]).daily_minutes == 450
+
+
+def test_team_hours_and_balances_match_single_person_calculations_in_constant_queries(february):
+    from sqlalchemy import event
+    from app.services import leave as leave_service
+
+    app, ids = february
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200  # Warm daily notification check.
+
+    def measure(path):
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    before = {path: measure(path) for path in ("/picagens/equipa?mes=2026-02", "/gestao/semana?semana=2026-02-16", "/admin/utilizadores", "/ferias/transitar?ano=2026")}
+    with app.app_context():
+        for i in range(8):
+            extra = User(name=f"Pessoa {i}", email=f"extra{i}@example.invalid", password_hash="x")
+            db.session.add(extra)
+        db.session.commit()
+        all_users = User.query.order_by(User.id).all()
+        batched_hours = hours.between_many(all_users, FEBRUARY, MARCH)
+        for person in all_users:
+            assert [(d.day, d.expected, d.worked, d.counts) for d in batched_hours[person.id]] == [(d.day, d.expected, d.worked, d.counts) for d in hours.between(person, FEBRUARY, MARCH)]
+        batched_leave = leave_service.balances(all_users, 2026)
+        for person in all_users:
+            assert (batched_leave[person.id].entitlement, batched_leave[person.id].used, batched_leave[person.id].balance) == (person.entitlement(2026), person.vacation_used(2026), person.vacation_balance(2026))
+    after = {path: measure(path) for path in before}
+    assert after == before

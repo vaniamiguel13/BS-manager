@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from .. import db
 from ..i18n import gettext as _
 from ..attendance_time import utc_now
-from ..models import LeaveAudit, LeaveRequest, Notification, StaffRecord, User
+from ..models import LeaveAllowance, LeaveAudit, LeaveCarryover, LeaveRequest, Notification, StaffRecord, User
 from ..utils import today, now
 from . import notices, settings
 from .attendance import keep_closed, lock_users
@@ -116,6 +116,28 @@ def waiting(actor):
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id)
     return found.all()
+
+
+def balances(people, year):
+    """{user_id: (entitlement, used, balance)} for several people at once, using a fixed number of queries."""
+    if not people:
+        return {}
+    ids, day = [person.id for person in people], today()
+    allowances = {item.user_id: item.days for item in LeaveAllowance.query.filter(LeaveAllowance.user_id.in_(ids), LeaveAllowance.year == year)}
+    carryovers = {item.user_id: item for item in LeaveCarryover.query.filter(LeaveCarryover.user_id.in_(ids), LeaveCarryover.year == year)}
+    taken = {}
+    for item in LeaveRequest.query.filter(LeaveRequest.user_id.in_(ids), LeaveRequest.kind == 'ferias', LeaveRequest.status.in_(ACTIVE),
+                                          LeaveRequest.start_date <= date(year, 12, 31), LeaveRequest.end_date >= date(year, 1, 1)):
+        taken.setdefault(item.user_id, []).append(item)
+    result = {}
+    for person in people:
+        entitlement = allowances.get(person.id, person.vacation_days)
+        items = taken.get(person.id, ())
+        used = sum(item.working_days(year) for item in items)
+        carried = carryovers.get(person.id)
+        extra = 0 if carried is None else carried.days if day <= carried.until else min(carried.days, sum(item.working_days(year, carried.until) for item in items))
+        result[person.id] = SimpleNamespace(entitlement=entitlement, used=used, balance=entitlement + extra - used)
+    return result
 
 
 def away(record):

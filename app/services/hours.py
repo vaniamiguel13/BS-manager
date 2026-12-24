@@ -3,13 +3,13 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from .. import db, history
-from ..attendance_time import period_bounds, to_local, utc_now
+from ..attendance_time import period_bounds, split_sessions, to_local, utc_now
 from ..holidays import holidays
 from ..i18n import gettext as _
-from ..models import AttendanceRequest, LeaveRequest, MonthClosure, Notification, WorkSession
+from ..models import AttendanceRequest, LeaveRequest, MonthClosure, Notification, StaffRecord, WorkSession
 from ..utils import today
 from . import attendance, notices
-from .attendance import AttendanceError, lock_users, slices_between
+from .attendance import AttendanceError, lock_users
 
 NONE = timedelta()
 
@@ -27,32 +27,59 @@ def counting_from(user):
 
 def between(user, first, following):
     """Every day from first up to following, with what was expected and worked. Closed months show what was closed."""
-    begins, now = counting_from(user), today()
-    weekdays = {int(day) for day in user.working_weekdays.split(",")}
-    leaves = LeaveRequest.query.filter(LeaveRequest.user_id == user.id, LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE,
-                                       LeaveRequest.start_date < following, LeaveRequest.end_date >= first).order_by(LeaveRequest.start_date, LeaveRequest.half).all()
-    closed = {item.month: item.days for item in MonthClosure.query.filter(MonthClosure.user_id == user.id, MonthClosure.status == MonthClosure.CLOSED,
-                                                                             MonthClosure.month >= first.replace(day=1), MonthClosure.month < following)}
-    intervals = {}
-    for item in slices_between(user.id, first, following):
-        intervals.setdefault(item.day, []).append(item)
-    found, day = [], first
-    while day < following:
-        away = [item for item in leaves if item.overlaps(day, day)]
-        holiday = holidays(day.year).get(day)
-        expected = timedelta(minutes=user.daily_minutes) if day.weekday() in weekdays and not holiday else NONE
-        if any(not item.half for item in away) or len(away) > 1:
-            expected = NONE
-        elif away:
-            expected /= 2
-        worked = sum((item.duration for item in intervals.get(day, [])), NONE)
-        if stored := closed.get(day.replace(day=1), {}).get(day.isoformat()):
-            expected, worked = (timedelta(seconds=value) for value in stored)
-        # Today is still going on, and hours from before the first record are not missing hours.
-        counts = begins is not None and begins <= day < now
-        found.append(SimpleNamespace(day=day, expected=expected if begins and day >= begins else NONE, worked=worked, intervals=intervals.get(day, []), leaves=away, holiday=holiday, counts=counts))
-        day += timedelta(days=1)
-    return found
+    return between_many([user], first, following)[user.id]
+
+
+def between_many(people, first, following):
+    """{user_id: days} for several people at once, using a fixed number of queries."""
+    if not people:
+        return {}
+    ids, now = [person.id for person in people], today()
+    first_records = dict(db.session.query(WorkSession.user_id, db.func.min(WorkSession.start)).filter(
+        WorkSession.user_id.in_(ids), WorkSession.voided_at.is_(None)).group_by(WorkSession.user_id))
+    joined_on = dict(db.session.query(StaffRecord.user_id, StaffRecord.starts_on).filter(
+        StaffRecord.user_id.in_(ids), StaffRecord.starts_on.is_not(None)))
+    leaves_by_user = {}
+    for item in LeaveRequest.query.filter(LeaveRequest.user_id.in_(ids), LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE,
+                                          LeaveRequest.start_date < following, LeaveRequest.end_date >= first).order_by(LeaveRequest.start_date, LeaveRequest.half):
+        leaves_by_user.setdefault(item.user_id, []).append(item)
+    closed_by_user = {}
+    for item in MonthClosure.query.filter(MonthClosure.user_id.in_(ids), MonthClosure.status == MonthClosure.CLOSED,
+                                          MonthClosure.month >= first.replace(day=1), MonthClosure.month < following):
+        closed_by_user.setdefault(item.user_id, {})[item.month] = item.days
+    start, end = period_bounds(first, following)
+    sessions = WorkSession.query.filter(WorkSession.user_id.in_(ids), WorkSession.start < end,
+                                        db.or_(WorkSession.end.is_(None), WorkSession.end > start),
+                                        WorkSession.voided_at.is_(None)).order_by(WorkSession.start).all()
+    intervals_by_user = {}
+    for item in split_sessions(sessions, first, following):
+        intervals_by_user.setdefault(item.session.user_id, {}).setdefault(item.day, []).append(item)
+    result = {}
+    for user in people:
+        first_seen = first_records.get(user.id)
+        begins = (max(to_local(first_seen).date(), joined_on[user.id]) if user.id in joined_on else to_local(first_seen).date()) if first_seen else None
+        weekdays = {int(day) for day in user.working_weekdays.split(",")}
+        leaves = leaves_by_user.get(user.id, ())
+        closed = closed_by_user.get(user.id, {})
+        intervals = intervals_by_user.get(user.id, {})
+        found, day = [], first
+        while day < following:
+            away = [item for item in leaves if item.overlaps(day, day)]
+            holiday = holidays(day.year).get(day)
+            expected = timedelta(minutes=user.daily_minutes) if day.weekday() in weekdays and not holiday else NONE
+            if any(not item.half for item in away) or len(away) > 1:
+                expected = NONE
+            elif away:
+                expected /= 2
+            worked = sum((item.duration for item in intervals.get(day, [])), NONE)
+            if stored := closed.get(day.replace(day=1), {}).get(day.isoformat()):
+                expected, worked = (timedelta(seconds=value) for value in stored)
+            # Today is still going on, and hours from before the first record are not missing hours.
+            counts = begins is not None and begins <= day < now
+            found.append(SimpleNamespace(day=day, expected=expected if begins and day >= begins else NONE, worked=worked, intervals=intervals.get(day, []), leaves=away, holiday=holiday, counts=counts))
+            day += timedelta(days=1)
+        result[user.id] = found
+    return result
 
 
 def break_time(intervals):
@@ -180,12 +207,35 @@ def reopen(user, first, version):
 
 def team(people, first):
     """One line per person for a month: totals, state and what is missing to close it."""
+    if not people:
+        return []
+    following = next_month(first)
+    start, end = period_bounds(first, following)
+    ids = [person.id for person in people]
+    days_by_user = between_many(people, first, following)
+    closures = {item.user_id: item for item in MonthClosure.query.filter(MonthClosure.user_id.in_(ids), MonthClosure.month == first)}
+    open_ids = [person.id for person in people if not (closures.get(person.id) and closures[person.id].is_closed)]
+    unclosed = set(db.session.scalars(db.select(WorkSession.user_id).where(
+        WorkSession.user_id.in_(open_ids), WorkSession.end.is_(None), WorkSession.voided_at.is_(None), WorkSession.start < end).distinct())) if open_ids else set()
+    pending_req = set(db.session.scalars(db.select(AttendanceRequest.user_id).where(
+        AttendanceRequest.user_id.in_(open_ids), AttendanceRequest.status == AttendanceRequest.PENDING, AttendanceRequest.start < end, AttendanceRequest.end > start).distinct())) if open_ids else set()
+    pending_leave = set(db.session.scalars(db.select(LeaveRequest.user_id).where(
+        LeaveRequest.user_id.in_(open_ids), LeaveRequest.status == LeaveRequest.PENDING, LeaveRequest.kind != LeaveRequest.REMOTE,
+        LeaveRequest.start_date < following, LeaveRequest.end_date >= first).distinct())) if open_ids else set()
+    ongoing = following > today()
     rows = []
     for person in people:
-        values = total(between(person, first, next_month(first)))
-        item = closure(person, first)
+        values = total(days_by_user[person.id])
+        item = closures.get(person.id)
         if person.active or values.worked or item:
-            rows.append(SimpleNamespace(person=person, closure=item, points=[] if item and item.is_closed else open_points(person, first), **vars(values)))
+            if item and item.is_closed:
+                points = []
+            else:
+                points = [*([] if not ongoing else [_("O mês ainda não terminou.")]),
+                          *([] if person.id not in unclosed else [_("Há uma picagem sem saída.")]),
+                          *([] if person.id not in pending_req else [_("Há uma correção de picagem por aprovar.")]),
+                          *([] if person.id not in pending_leave else [_("Há uma ausência por aprovar.")])]
+            rows.append(SimpleNamespace(person=person, closure=item, points=points, **vars(values)))
     return rows
 
 

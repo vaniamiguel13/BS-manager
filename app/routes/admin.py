@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from .. import db, files, history
 from ..csv_files import csv_response
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, User, WorkSession
-from ..services import accounts, authentication, notices, people, settings, two_step
+from ..services import accounts, authentication, leave, notices, people, settings, two_step
 from ..utils import admin_required, full_url, parse_date, parse_hours, today
 from .customers import IMPORT_BYTES, read_import
 
@@ -20,9 +20,11 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 @login_required
 @admin_required
 def users():
+    year = today().year
     working = {record.user_id: record for record in WorkSession.query.filter_by(end=None, voided_at=None)}
-    return render_template('admin/users.html', working=working, users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year,
-                           waiting=User.query.filter(User.active, User.password_hash == '').count())
+    found = User.query.order_by(User.active.desc(), User.name).all()
+    return render_template('admin/users.html', working=working, users=found, year=year, balances=leave.balances(found, year),
+                           waiting=sum(user.active and not user.has_password for user in found))
 
 
 def _account(user):

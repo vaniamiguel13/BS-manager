@@ -14,8 +14,7 @@ AHEAD = timedelta(days=14)
 
 def report(monday, reader, day):
     """The week that starts on this Monday beside the one before. What waits today only belongs to a recent week."""
-    team = _team(monday, monday + WEEK)
-    before = _team(monday - WEEK, monday)
+    team, before = _teams(monday)
     return SimpleNamespace(
         team=team, worked=(_worked(team), _worked(before)), work=_beside(_work, monday), projects=_projects(monday), sales=_beside(_sales, monday), money=_beside(_money, monday),
         away=[(first, _away(first)) for first in (monday, monday + WEEK)], now=_now(reader, day) if day - 2 * WEEK < monday else None)
@@ -30,12 +29,28 @@ def _beside(numbers, monday):
 
 def _team(first, following):
     """Hours of everyone with an account then or hours in these days."""
+    people_ = User.query.order_by(User.name).all()
+    by_person = hours.between_many(people_, first, following)
     rows = []
-    for person in User.query.options(db.joinedload(User.record)).order_by(User.name):
-        values = hours.total(hours.between(person, first, following))
+    for person in people_:
+        values = hours.total(by_person[person.id])
         if person.active or values.worked:
             rows.append(SimpleNamespace(person=person, **vars(values)))
     return rows
+
+
+def _teams(monday):
+    """Hours of everyone with an account then or hours in these days, for this week and the one before."""
+    people_ = User.query.order_by(User.name).all()
+    both = hours.between_many(people_, monday - WEEK, monday + WEEK)
+    current, previous = [], []
+    for person in people_:
+        days = both[person.id]
+        for target, slice_ in ((current, [item for item in days if item.day >= monday]), (previous, [item for item in days if item.day < monday])):
+            values = hours.total(slice_)
+            if person.active or values.worked:
+                target.append(SimpleNamespace(person=person, **vars(values)))
+    return current, previous
 
 
 def _worked(rows):
@@ -101,11 +116,12 @@ def _money(first, following):
 
 def _now(reader, day):
     sales = customers.report(day, day)
+    subs = subscriptions.all_subscriptions()
     return SimpleNamespace(
         leave=LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count(), corrections=AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count(),
         late_tasks=_count(Task.id, Task.status != Task.DONE, Task.due_on < day), open=sales["open"], late_sales=sales["late"],
-        yearly=sum(subscriptions.yearly_on(item, day) for item in subscriptions.all_subscriptions()),
+        yearly=sum(subscriptions.yearly_on(item, day) for item in subs),
         money=finance.attention(reader, day), deadlines=finance.next_deadlines(day, AHEAD.days), alerts=people.alerts(day),
-        renewals=[item for item in subscriptions.renewals(subscriptions.all_subscriptions(), day) if item.days <= 30],
+        renewals=[item for item in subscriptions.renewals(subs, day) if item.days <= 30],
         milestones=Milestone.query.join(Milestone.project).filter(Project.status.in_(Project.OPEN_STATES), Milestone.done_on.is_(None), Milestone.due_on <= day + AHEAD)
         .options(db.contains_eager(Milestone.project)).order_by(Milestone.due_on, Milestone.id).all())

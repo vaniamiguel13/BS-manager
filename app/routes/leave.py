@@ -319,7 +319,8 @@ def carryover():
             db.session.commit()
             flash('Dias transitados guardados.', 'success')
             return redirect(url_for('leave.carryover', ano=year))
-    rows = [(person, person.entitlement(year - 1), person.vacation_used(year - 1), person.vacation_balance(year - 1)) for person in members]
+    previous = operations.balances(members, year - 1)
+    rows = [(person, previous[person.id].entitlement, previous[person.id].used, previous[person.id].balance) for person in members]
     trail = RecordChange.query.filter_by(kind='leave_carryover').order_by(RecordChange.id.desc()).limit(50)
     return render_template('leave/carryover.html', year=year, rows=rows, form=form, history=[changes.describe(item) for item in trail]), form.status
 

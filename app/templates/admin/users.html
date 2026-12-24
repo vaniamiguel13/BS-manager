@@ -19,7 +19,7 @@
           </div>
         </td>
         <td role="cell" data-label="{{ _('Perfil') }}"><span class="user-role {{ 'user-role-admin' if u.is_admin }}">{{ _('Administrador') if u.is_admin else _('Colaborador') }}</span>{% if u.two_step_since %}<span class="entry-note">{{ _('dois passos') }}</span>{% endif %}</td>
-        <td role="cell" class="user-balance" data-label="{{ _('Férias {year}', year=year) }}"><strong>{{ u.vacation_balance(year)|days }}</strong><span> / {{ u.entitlement(year) }} {{ _('dias') }}</span></td>
+        <td role="cell" class="user-balance" data-label="{{ _('Férias {year}', year=year) }}"><strong>{{ balances[u.id].balance|days }}</strong><span> / {{ balances[u.id].entitlement }} {{ _('dias') }}</span></td>
         <td role="cell" data-label="{{ _('Estado') }}"><span class="user-state {{ 'user-state-active' if u.active }}"><span aria-hidden="true"></span>{{ _('Anonimizado') if u.anonymised_at else _('Inativo') if not u.active else _('Ativo') if u.has_password else _('Por entrar') }}</span>
           {% set open = working.get(u.id) %}{% if open %}{% set since = open.start|attendance_local %}<a class="user-working{{ ' is-late' if open.looks_forgotten }}" href="{{ url_for('attendance.edit', session_id=open.id) }}">{{ _('A trabalhar desde as {time}', time=since|t) }}{% if since.date() != today %} {{ _('de {date}', date=since|d) }}{% endif %}</a>{% endif %}</td>
         <td role="cell" class="user-links"><div class="user-actions">
