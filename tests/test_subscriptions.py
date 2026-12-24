@@ -509,3 +509,16 @@ def test_merging_organisations_keeps_their_subscriptions(shop):
     assert client.post(f"/organizacoes/{organisation_id}/juntar", data=data).status_code == 302
     with app.app_context():
         assert db.session.get(Subscription, subscription_id).organisation_id == organisation_id
+
+
+def test_forecast_respects_future_charges_from(shop):
+    from app.services import subscriptions as sub_service
+    app, _, plan_id, organisation_id = shop
+    client = login(app)
+    subscribe(client, plan_id, organisation_id, starts_on="2026-03-10", charges_from="2026-06-10")
+    with app.app_context():
+        future = sub_service.forecast(sub_service.all_subscriptions(), DAY, months=4)
+        # April and May are before charges_from, June and July are charged.
+        assert [(row.month, row.charged) for row in future] == [
+            (date(2026, 4, 1), 0), (date(2026, 5, 1), 0), (date(2026, 6, 1), 10000), (date(2026, 7, 1), 10000),
+        ]

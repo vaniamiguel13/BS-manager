@@ -1,6 +1,6 @@
 """Rules for the invoice register: balances and the subscription payments they settle."""
 from .. import db, history
-from ..models import Charge, Invoice, Organisation, Payment
+from ..models import Charge, Invoice, Organisation, Payment, Subscription
 from . import subscriptions
 
 
@@ -78,6 +78,11 @@ def total(found):
 
 
 def open_charge(charge_id, lock=False):
-    """A period that can still be invoiced, locked while it is linked to an invoice."""
-    charge = db.session.get(Charge, charge_id or 0, with_for_update=True if lock else None, populate_existing=True)
+    """A period that can still be invoiced, locked under its subscription while it is linked to an invoice."""
+    charge = db.session.get(Charge, charge_id or 0)
+    if charge is None:
+        return None
+    if lock:
+        db.session.get(Subscription, charge.subscription_id, with_for_update=True, populate_existing=True)
+        charge = db.session.get(Charge, charge_id, with_for_update=True, populate_existing=True)
     return charge if charge and not charge.settled else None

@@ -347,3 +347,12 @@ def test_accountant_pack_handles_pre_1980_document_months(money):  # noqa: F811
     assert response.status_code == 200
     pack = zipfile.ZipFile(io.BytesIO(response.data))
     assert any(name.startswith("despesas/") for name in pack.namelist())
+
+
+def test_bank_statement_rejects_out_of_range_dates(money):  # noqa: F811
+    from app.services import bank as bank_service
+    app, _ids = money
+    with app.app_context():
+        for raw in ("9999-12-31", "0001-01-01"):
+            with pytest.raises(bank_service.StatementError):
+                bank_service.read_statement(f"Data;Descrição;Montante\n{raw};Transferência;100,00\n")

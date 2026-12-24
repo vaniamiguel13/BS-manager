@@ -43,6 +43,9 @@ def test_holidays_and_absences_empty_the_office(team):  # noqa: F811
     leave(app, ids["worker"], date(2026, 3, 11), half="manha")
     leave(app, ids["other"], date(2026, 3, 11), kind="teletrabalho")
     assert there(app, 2026, 3, 13) == [] and there(app, 2026, 3, 11) == ["other", "worker"]
+    # Both morning and afternoon approved leaves on the same day also keep the person out of the office.
+    leave(app, ids["worker"], date(2026, 3, 11), half="tarde")
+    assert there(app, 2026, 3, 11) == ["other"]
     # Someone may still go on a holiday or a Saturday, when they say so.
     login(app).post("/escritorio/dia", data={"day": "2026-03-13", "going": "1"})
     login(app).post("/escritorio/dia", data={"day": "2026-03-14", "going": "1"})

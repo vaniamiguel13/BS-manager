@@ -119,7 +119,7 @@ def _now(reader, day):
     subs = subscriptions.all_subscriptions()
     return SimpleNamespace(
         leave=LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count(), corrections=AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count(),
-        late_tasks=_count(Task.id, Task.status != Task.DONE, Task.due_on < day), open=sales["open"], late_sales=sales["late"],
+        late_tasks=_count(Task.id, Task.status != Task.DONE, Task.due_on < day, ~Task.project.has(Project.status == Project.TEMPLATE)), open=sales["open"], late_sales=sales["late"],
         yearly=sum(subscriptions.yearly_on(item, day) for item in subs),
         money=finance.attention(reader, day), deadlines=finance.next_deadlines(day, AHEAD.days), alerts=people.alerts(day),
         renewals=[item for item in subscriptions.renewals(subs, day) if item.days <= 30],

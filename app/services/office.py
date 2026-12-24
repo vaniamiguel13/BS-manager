@@ -15,11 +15,15 @@ def present(first, last):
     """{day: people at the office}, by name. An exception for a day wins over the usual weekdays."""
     people = User.query.filter(User.active).order_by(User.name).all()
     exceptions = {(item.user_id, item.day): item.present for item in OfficeDay.query.filter(OfficeDay.day >= first, OfficeDay.day <= last)}
-    away = LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE, LeaveRequest.half.is_(None), LeaveRequest.start_date <= last,
+    away = LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE, LeaveRequest.start_date <= last,
                                      LeaveRequest.end_date >= first).all()
     found = {}
     for day in days(first, (last - first).days + 1):
-        absent = {item.user_id for item in away if item.overlaps(day, day)}
+        halves = {}
+        for item in away:
+            if item.overlaps(day, day):
+                halves[item.user_id] = 2 if item.half is None else halves.get(item.user_id, 0) + 1
+        absent = {user_id for user_id, count in halves.items() if count >= 2}
         found[day] = [person for person in people if person.id not in absent and exceptions.get((person.id, day), usual(person, day))]
     return found
 

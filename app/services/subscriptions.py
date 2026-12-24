@@ -128,7 +128,7 @@ def sync_charges(subscription, day):
 def bring_up_to_date(day):
     """Add the payments of periods that came near since the last visit. Safe to run at the same time twice."""
     behind = Subscription.query.filter(db.or_(Subscription.charged_until.is_(None), Subscription.charged_until < day + AHEAD)) \
-        .order_by(Subscription.id).with_for_update(skip_locked=True).all()
+        .order_by(Subscription.id).with_for_update(skip_locked=True).populate_existing().all()
     for subscription in behind:
         sync_charges(subscription, day)
     if behind:
@@ -260,7 +260,7 @@ def forecast(subscriptions, day, months=12):
     totals = {end.replace(day=1): 0 for end in ends}
     for item in subscriptions:
         for start, _end, change in periods(item.changes, ends[-1]):
-            if start >= first:
+            if start >= first and (item.charges_from is None or start >= item.charges_from):
                 totals[start.replace(day=1)] += change.amount_cents
     return [SimpleNamespace(month=end.replace(day=1), charged=totals[end.replace(day=1)], yearly=sum(yearly_on(item, end) for item in subscriptions))
             for end in ends]

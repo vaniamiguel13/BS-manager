@@ -83,6 +83,9 @@ def read_statement(text):
         booked_on = _date(cells["date"])
         if booked_on is None:
             continue  # Totals and notes after the movements.
+        if not 1900 <= booked_on.year <= 9998:
+            bad.append(number)
+            continue
         try:
             amount = _amount(cells.get("amount", ""))
             if amount is None:

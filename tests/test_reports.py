@@ -225,3 +225,21 @@ def test_reports_offer_printing_and_say_whose_they_are(team, path):  # noqa: F81
     page = login(app, "admin").get(path)
     assert page.status_code == 200 and page.text.count("data-print hidden") == 1
     assert 'class="print-head"' in page.text or "print-title" in page.text or path in ("/picagens/folha", "/ferias/mapa")
+
+
+def test_weekly_report_excludes_template_tasks_from_late_count(team):  # noqa: F811
+    from app.models import Project, Task
+    app, ids = team
+    with app.app_context():
+        admin = db.session.get(User, ids["admin"])
+        template = Project(name="Modelo Atrasado", status=Project.TEMPLATE, lead=admin, members=[admin])
+        active = Project(name="Projeto Ativo", status=Project.ACTIVE, lead=admin, members=[admin])
+        db.session.add_all([template, active])
+        db.session.flush()
+        db.session.add_all([
+            Task(project_id=template.id, title="Passo antigo", due_on=date(2026, 3, 1), created_by_id=admin.id),
+            Task(project_id=active.id, title="Tarefa em atraso", due_on=date(2026, 3, 1), created_by_id=admin.id),
+        ])
+        db.session.commit()
+        report = weekly.report(date(2026, 3, 9), admin, date(2026, 3, 10))
+        assert report.now.late_tasks == 1

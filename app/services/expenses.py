@@ -121,7 +121,7 @@ def _fill(cost, day):
 def bring_up_to_date(day):
     """Add the costs of the coming month. Safe to run at the same time twice."""
     behind = RecurringCost.query.filter(db.or_(RecurringCost.filled_until.is_(None), RecurringCost.filled_until < day + AHEAD)) \
-        .order_by(RecurringCost.id).with_for_update(skip_locked=True).all()
+        .order_by(RecurringCost.id).with_for_update(skip_locked=True).populate_existing().all()
     for cost in behind:
         _fill(cost, day)
     if behind:
@@ -168,4 +168,4 @@ def budgets_for(project):
 
 def tight_budgets(day):
     """Current budgets close to their limit or past it."""
-    return [item for item in map(usage, Budget.query.filter(Budget.first_on <= day, Budget.last_on >= day).order_by(Budget.id)) if item.level]
+    return [item for item in map(usage, Budget.query.options(db.joinedload(Budget.project)).filter(Budget.first_on <= day, Budget.last_on >= day).order_by(Budget.id)) if item.level]
