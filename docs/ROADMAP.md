@@ -497,6 +497,13 @@ sooner.
 | Bank statement date boundaries and invoice charge lock ordering | Rejected out-of-range bank CSV movement dates (`1900..9998`) before persistence so suggestion windows cannot overflow, and locked the parent `Subscription` before `Charge` in `invoices.open_charge()` to match `subscriptions.py` |
 | Revenue forecast, weekly late-task counts, office half-day absences and budget queries | Made `subscriptions.forecast()` honour future `charges_from`, excluded project template tasks from weekly overdue totals, treated combined morning+afternoon leave as a full-day absence in `office.present()`, eager-loaded `Budget.project` and added `populate_existing()` to `bring_up_to_date()` locks |
 
+### Round 14: CRM query batching, workload scoping, copy-plan bounds and security/no-JS audit (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| First-party JavaScript, progressive-enhancement forms and XSS/CSP audit across all templates and scripts | Confirmed zero `innerHTML`/inline handlers, strict nonce CSP, and full no-JS form fallbacks across calendar, leave, boards and conditional `data-when` forms |
+| CRM repeating-event queries, workload history scan and template date-shift bounds | Added `selectinload(Event.skips)` to `customers._met_again()`, short-circuited empty `last_contacts([])`, scoped `projects.workload()` `TaskEntry` aggregation to open task IDs, and clamped extreme `copy_plan()` date shifts |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
