@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Fichas e prazos') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Fichas e prazos') }}</h1></div>
+<div class="grid grid-2 staff-overview">
+  <section class="card"><div class="card-header"><h2>{{ _('A tratar') }}{% if alerts %} <span class="count-pill">{{ alerts|length }}</span>{% endif %}</h2></div>
+    {% if alerts %}{% include "people/_alerts.html" %}{% else %}<p class="muted">{{ _('Nada a tratar. Aparecem aqui os contratos, os períodos experimentais e os certificados que estão a terminar.') }}</p>{% endif %}</section>
+  <section class="card"><div class="card-header"><h2>{{ _('Entradas e saídas em curso') }}</h2></div>
+    {% if lists %}<ul class="plain entry-list">{% for list in lists %}<li class="entry-row"><div><a href="{{ url_for('people.show', user_id=list.user_id) }}#listas"><strong>{{ list.user.name }}</strong></a><span class="entry-note">{{ _(list_kinds[list.kind]) }} · <span class="{{ 'is-late' if list.due_on < day }}">{{ list.due_on|d }}</span></span></div><div class="entry-side"><span class="count-pill">{{ list.steps|length - list.left }}/{{ list.steps|length }}</span></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Nenhuma. Comece uma lista na ficha da pessoa, em Mais ações.') }}</p>{% endif %}</section>
+</div>
+<section class="card">
+  <table class="data-table">
+    <thead><tr><th>{{ _('Nome') }}</th><th>{{ _('Contrato') }}</th><th>{{ _('Início') }}</th><th>{{ _('Fim') }}</th><th>{{ _('Falta na ficha') }}</th></tr></thead>
+    <tbody>{% for person, record, missing in rows %}<tr>
+      <td class="data-main"><a href="{{ url_for('people.show', user_id=person.id) }}">{{ person.name }}</a>{% if record and record.job_title %}<span class="entry-note">{{ record.job_title }}</span>{% endif %}</td>
+      <td data-label="{{ _('Contrato') }}">{{ _(contracts[record.contract]) if record and record.contract else '—' }}</td>
+      <td data-label="{{ _('Início') }}">{{ record.starts_on|d if record and record.starts_on else '—' }}</td>
+      <td data-label="{{ _('Fim') }}"{% if record and record.contract_ends_on and record.contract_ends_on < day %} class="is-late"{% endif %}>{{ record.contract_ends_on|d if record and record.contract_ends_on else '—' }}</td>
+      <td data-label="{{ _('Falta na ficha') }}" class="data-wide">{% if not missing %}{{ _('Nada') }}{% else %}{% for label in missing %}{{ _(label) }}{{ ', ' if not loop.last }}{% endfor %}{% if can_edit %}<span class="entry-actions"><a href="{{ url_for('people.edit', user_id=person.id, next=url_for('people.overview')) }}">{{ _('Preencher') }}<span class="visually-hidden"> {{ _('a ficha de {name}', name=person.name) }}</span></a></span>{% endif %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% if left %}<details class="card form-details"><summary>{{ _('Sem conta ativa') }} <span class="count-pill">{{ left|length }}</span></summary><ul class="plain entry-list">{% for person in left %}<li><a href="{{ url_for('people.show', user_id=person.id) }}">{{ person.name }}</a></li>{% endfor %}</ul></details>{% endif %}
+{% endblock %}

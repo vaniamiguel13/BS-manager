@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Equipamento') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Equipamento') }}</h1>{% if can_edit %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('equipment.edit') }}">{{ _('+ Novo equipamento') }}</a></div>{% endif %}</div>
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Procurar') }} <input type="search" name="q" value="{{ text }}" maxlength="200" placeholder="{{ _('Nome, série ou pessoa') }}"></label>
+  <label>{{ _('Tipo') }} <select name="tipo"><option value="">{{ _('Todos') }}</option>{% for value, label in kinds.items() %}<option value="{{ value }}" {{ 'selected' if value == kind }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if value == state }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+<section class="card">
+{% if items %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Equipamento') }}</th><th>{{ _('Com quem') }}</th><th>{{ _('Número de série') }}</th><th>{{ _('Garantia até') }}</th></tr></thead>
+    <tbody>{% for item in items %}{% set loan = item.loan %}<tr>
+      <td class="data-main"><a href="{{ url_for('equipment.show', equipment_id=item.id) }}">{{ item.name }}</a><span class="entry-note">{{ _(kinds[item.kind]) }}</span></td>
+      <td data-label="{{ _('Com quem') }}">{% if loan %}<a href="{{ url_for('people.show', user_id=loan.user_id) }}">{{ loan.user.name }}</a><span class="entry-note{{ ' is-late' if not loan.user.active }}">{{ _('Desde {date}', date=loan.from_on|d) if loan.user.active else _('Sem conta ativa') }}</span>{% elif item.retired_on %}{{ _('Abatido em {date}', date=item.retired_on|d) }}{% else %}{{ _('Disponível') }}{% endif %}</td>
+      <td data-label="{{ _('Número de série') }}">{{ item.serial or '—' }}</td>
+      <td data-label="{{ _('Garantia até') }}">{% if item.warranty_until %}{{ item.warranty_until|d }}{% if item.warranty_until < day %}<span class="entry-note">{{ _('Terminou') }}</span>{% endif %}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('laptop') }}</span><h3>{{ _('Nada com estes filtros') if any_items else _('Ainda não há equipamento') }}</h3><p>{{ _('Registe portáteis, telemóveis e chaves para saber quem tem o quê e o que falta devolver.') }}</p></div>{% endif %}
+</section>
+{% endblock %}

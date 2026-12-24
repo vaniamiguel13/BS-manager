@@ -40,6 +40,14 @@ AREAS = (
     ), (
         ("project_results", "chart", "Resultado dos projetos", "projects.results"),
     )),
+    ("pessoas", "Pessoas", (
+        ("people", "users", "Equipa", "people.index"),
+        ("documents", "file", "Documentos", "documents.index"),
+        ("announcements", "bell", "Avisos", "people.announcements"),
+    ), (
+        ("records", "calendar", "Fichas e prazos", "people.overview"),
+        ("equipment", "laptop", "Equipamento", "equipment.index"),
+    )),
 )
 ADMINISTRATION = (
     ("admin", "users", "Utilizadores", "admin.users"),
@@ -51,6 +59,7 @@ BELOW = {
     "budgets": ("finance.edit_budget",),
     "grants": ("finance.grant", "finance.edit_grant", "finance.edit_grant_line", "finance.edit_deadline"),
     "bank": ("finance.import_statement",),
+    "announcements": ("people.edit_announcement",),
 }
 # Blueprints whose pages are reached from the entry of another one.
 WITHIN = {"todo": "tasks"}

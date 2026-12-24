@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 5 are built. The demo has not been updated yet.
-Releases 6 to 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 6 are built. The demo has not been updated yet.
+Releases 7 to 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -203,6 +203,27 @@ Data: `project`, `project_member`, `milestone`, `task`, `checklist_item`, `task_
 
 ## Release 6: People
 
+Built on 2026-12-24 with migration `0010_people`, which only adds tables. The directory,
+documents and announcements are for everyone. Records of other people, equipment and dates
+to follow up are under Pessoas, for people given that area.
+
+- A person's record says who they answer to. That person is their team lead: they decide
+  leave and attendance corrections, and can read the team's leave and attendance pages.
+  Administrators still decide everything, and nothing changes until someone is chosen.
+  Whoever can edit Pessoas chooses it, and the history shows who did.
+- A lead sees the reason of a request only while it waits. Of medical leave they see only the
+  dates, and an administrator decides it. A lead does not see the rest of the record.
+- Everyone can see name, role, department, email, work phone and who someone answers to.
+  Contract, emergency contact, equipment, training and personal documents are for the person
+  and for Pessoas. The history says that private details changed, never what they were.
+- Each person writes their own phone, emergency contact and dates to celebrate. A birthday is
+  a day and a month, without the year, and is shown only if the person writes it.
+- Someone who leaves sees no leaving list. It starts with the equipment they have.
+- A changed document becomes a new edition. Confirmations stay with the edition that was read,
+  and People choose whether everyone has to read it again.
+- Contracts are shown 60 days before they end, probation 30 days and certificates 60 days. They
+  appear on the page and the home page. Release 8 adds notifications.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 6.1 | **Team leads.** Review leave and corrections for their own team. For medical leave they see dates only | M |
@@ -216,7 +237,9 @@ Data: `project`, `project_member`, `milestone`, `task`, `checklist_item`, `task_
 | 6.9 | **Announcements** on the dashboard | S |
 | 6.10 | **Birthdays and work anniversaries**, only for people who opt in | S |
 
-Data: `staff_record`, `equipment`, `document`, `checklist`, `announcement`.
+Data: `staff_record`, `equipment`, `equipment_loan`, `document`, `document_edition`,
+`document_reading`, `training`, `staff_checklist`, `staff_step`, `checklist_template`,
+`announcement`.
 
 ## Release 7: Time, leave and calendar
 
@@ -278,6 +301,7 @@ Choices made so work can start. All can change after Vânia tries them.
 | New subscriptions | 12 months, 30 days' notice, 30 days to pay. All three are editable |
 | Approving expenses | Never your own claim |
 | Who sees a project? | Its members and administrators |
+| Who decides leave and corrections? | The person someone answers to, or an administrator. Medical leave only by an administrator |
 | A full working day | 8 hours, only to compare workload |
 | Removing records | Archive, so history and totals stay correct |
 | Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |

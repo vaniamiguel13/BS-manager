@@ -4,9 +4,10 @@ from datetime import timedelta
 import pytest
 
 from app import db, sample_data
-from app.models import (Activity, AreaAccess, AttendanceAudit, AttendanceRequest, BankLine, Budget, Charge, ChecklistItem, Contact, Event, Expense, Feedback, FollowUp,
+from app.models import (Activity, Announcement, AreaAccess, AttendanceAudit, AttendanceRequest, BankLine, Budget, Charge, ChecklistItem, Contact, Document, DocumentEdition,
+                        DocumentReading, Equipment, EquipmentLoan, Event, Expense, Feedback, FollowUp,
                         Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, OrganisationFile, Payment, Pilot, Plan,
-                        Project, RecurringCost, Subscription, Task, TaskComment, TaskEntry, TaskMention, TravelRate, User, WorkSession)
+                        Project, RecurringCost, StaffChecklist, StaffRecord, StaffStep, Subscription, Task, TaskComment, TaskEntry, TaskMention, Training, TravelRate, User, WorkSession)
 from app.utils import today
 
 from test_resilience import build, login
@@ -14,7 +15,8 @@ from test_resilience import build, login
 TABLES = (User, WorkSession, AttendanceAudit, AttendanceRequest, TaskEntry, LeaveRequest, Event, Feedback, AreaAccess,
           Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Plan, Subscription, Charge,
           Invoice, Payment, Expense, TravelRate, RecurringCost, Budget, Grant, GrantLine, GrantDeadline, BankLine,
-          Project, Milestone, Task, ChecklistItem, TaskComment, TaskMention)
+          Project, Milestone, Task, ChecklistItem, TaskComment, TaskMention,
+          StaffRecord, Equipment, EquipmentLoan, Document, DocumentEdition, DocumentReading, Training, StaffChecklist, StaffStep, Announcement)
 
 
 @pytest.fixture
@@ -79,7 +81,9 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
                                                                    "/despesas/1", "/financas/", "/financas/banco", "/financas/orcamentos", "/financas/recorrentes",
                                                                    "/financas/deslocacoes", "/financas/financiamentos/1", "/financas/contabilista", "/faturas/", "/faturas/1",
                                                                    "/projetos/", "/projetos/?vista=cronograma", "/projetos/1", "/projetos/carga", "/projetos/resultados",
-                                                                   "/a-fazer/?pessoa=todas", "/a-fazer/1", "/tarefas/semana"))
+                                                                   "/a-fazer/?pessoa=todas", "/a-fazer/1", "/tarefas/semana",
+                                                                   "/equipa/", "/equipa/avisos", "/equipa/prazos", "/equipamento/", "/equipamento/4", "/documentos/", "/documentos/1",
+                                                                   *(f"/equipa/{person}" for person in range(1, 9))))
 
 
 def test_running_later_adds_only_the_missing_days(demo, monkeypatch):

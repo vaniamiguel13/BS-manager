@@ -7,7 +7,7 @@
 <form method="post" class="card form-narrow">
   {{ csrf() }}
   {% if session %}<input type="hidden" name="version" value="{{ request.form.get('version', session.version) }}">{% endif %}
-  <p class="form-help">{{ _('Indique as horas certas. A picagem só muda depois de aprovada por um administrador.') }} {{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}.</p>
+  <p class="form-help">{{ _('Indique as horas certas. A picagem só muda depois de aprovada.') }} {{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}.</p>
   {% set end_required = true %}
   {% include 'attendance/_times.html' %}
   <label>{{ _('Motivo do pedido') }} <textarea name="reason" required maxlength="400">{{ request.form.get('reason', '') }}</textarea></label>

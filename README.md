@@ -2,8 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. Customers, sales opportunities, subscriptions, finance and projects
-were added next. The other modules follow the [roadmap](docs/ROADMAP.md).
+administration. Customers, sales opportunities, subscriptions, finance, projects and
+staff records were added next. The other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 
@@ -129,7 +129,7 @@ from totals. Audit rows reject updates/deletes in the database; this protects
 application operations, not against a database owner or machine administrator.
 
 Employees can request a correction to a closed record, or report a missing one, with
-a reason. Nothing changes until an administrator approves it; approval applies the
+a reason. Nothing changes until their team lead or an administrator approves it; approval applies the
 proposed times through the same audited correction. A request is refused if the
 record changed after it was sent. Migration `0004_requests` adds these requests and
 lets remote work coincide with an absence; it changes no existing records.
@@ -158,6 +158,11 @@ and administrators. Administrators can record leave for an employee, for example
 someone off sick; it is approved immediately and the history names who recorded it.
 Administrators may approve their own requests, as selected for this internal tool.
 
+In Equipa, a staff record can name who someone answers to. That team lead decides their
+leave and attendance corrections, sees the reason only while a request waits, and of
+medical leave sees only the dates; an administrator decides it. Without a team lead,
+administrators decide everything, as before.
+
 Each employee has configurable working weekdays and a default annual allowance
 (initially Monday–Friday and 22 days), with optional allowances for specific years.
 Requests retain their working-week snapshot, exclude configured holidays, reserve
@@ -168,7 +173,7 @@ These defaults need company confirmation before official timekeeping use.
 Everyone can send feedback from any page. It records the page and browser; administrators
 see the list, set a status and reply. “Novidades” in the account menu lists what changed
 in each version. Administrators also choose, per person, who may view or edit the Sales,
-Finance and People areas. The People area has no pages yet. Migration `0005_feedback` adds
+Finance and People areas. Migration `0005_feedback` adds
 both features and changes no existing records.
 
 Administrators create/deactivate accounts, change roles and reset passwords.
@@ -190,7 +195,7 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml exec web flask -
 ```
 
 What it does: marks the instance as a demo and adds invented people, attendance, work
-logs, leave, events, feedback, customers, money, projects and tasks. Run the second command again to bring them up to today;
+logs, leave, events, feedback, customers, money, projects, tasks and staff records. Run the second command again to bring them up to today;
 it never changes existing records. It needs an active administrator, and refuses to run
 without the demo mark (`DEMO_INSTANCE=1`). Never mark an instance that holds real data.
 

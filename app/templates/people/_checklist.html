@@ -1,0 +1,4 @@
+{{ f.date(form, 'due_on', _('Primeiro dia') if joining else _('Último dia'), required=true) }}
+{{ f.area(form, 'steps', _('Passos, um por linha'), 20000, rows=12, required=true) }}
+{{ f.check(form, 'keep', _('Usar estes passos nas próximas listas')) }}
+{% if not joining %}<p class="form-help">{{ _('Esta lista só é visível para quem trata de Pessoas.') }}</p>{% endif %}

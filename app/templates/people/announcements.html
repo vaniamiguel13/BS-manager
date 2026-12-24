@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Avisos') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Avisos') }}</h1>{% if can_edit %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('people.edit_announcement') }}">{{ _('+ Novo aviso') }}</a></div>{% endif %}</div>
+<section class="card">
+{% if page.items %}
+  <ul class="plain entry-list notice-list">{% for item in page.items %}<li>
+    <strong>{{ item.title }}</strong>{% if item.starts_on > day %} <span class="badge badge-ahead">{{ _('Por publicar') }}</span>{% elif item.ends_on >= day %} <span class="badge badge-aprovado">{{ _('Na página inicial') }}</span>{% endif %}
+    {% if item.body %}<p class="pre-line">{{ item.body }}</p>{% endif %}
+    <span class="entry-note">{{ item.created_by.name }} · {{ item.starts_on|d }} – {{ item.ends_on|d }}</span>
+    {% if can_edit %}<span class="entry-actions"><a href="{{ url_for('people.edit_announcement', item_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.title }}</span></a>{{ f.post(url_for('people.delete_announcement', item_id=item.id), _('Apagar'), item.version, about=item.title, class='link danger', confirm=_('Apagar este aviso?')) }}</span>{% endif %}
+  </li>{% endfor %}</ul>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('message') }}</span><h3>{{ _('Ainda não há avisos') }}</h3><p>{{ _('Um aviso aparece na página inicial de toda a equipa até à data escolhida.') }}</p></div>{% endif %}
+</section>
+{{ f.pager(page) }}
+{% endblock %}

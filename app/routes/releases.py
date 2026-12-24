@@ -9,6 +9,17 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 6, "date": date(2026, 12, 24), "items": (
+        ("Equipa", "Quem é quem: função, departamento, contactos e a quem cada pessoa responde.", "people.index", ""),
+        ("Os meus dados", "Escreva o seu telefone e um contacto de emergência. Se quiser, partilhe o aniversário com a equipa.", "people.edit_own", ""),
+        ("Documentos", "As políticas da empresa num só sítio. Algumas pedem que confirme que as leu.", "documents.index", ""),
+        ("Formação e certificados", "Guarde os seus na sua ficha. O aviso aparece 60 dias antes de deixarem de ser válidos.", "people.index", ""),
+        ("Quem decide as férias", "A pessoa a quem alguém responde passa a decidir as férias e as correções de picagens. Numa baixa médica, só vê as datas.", "leave.index", ""),
+        ("Avisos", "Mensagens para toda a equipa na página inicial, entre duas datas.", "people.announcements", ""),
+        ("Fichas e prazos", "Os contratos, os períodos experimentais e os certificados que estão a terminar, e o que falta em cada ficha.", "people.overview", "pessoas"),
+        ("Equipamento", "Quem tem cada portátil, telemóvel ou chave, desde quando, e o que falta devolver.", "equipment.index", "pessoas"),
+        ("Entradas e saídas", "Uma lista de passos para quem chega ou sai. Comece-a na ficha da pessoa, em Mais ações.", "people.overview", "pessoas:editar"),
+    )},
     {"number": 5, "date": date(2026, 12, 24), "items": (
         ("Projetos", "Junte pessoas, tarefas, marcos e horas. Os nomes que já escrevia no registo de trabalho passaram a projetos.", "projects.index", ""),
         ("Por fazer", "As tarefas atribuídas, com data, prioridade, lista de pontos e comentários. Escreva @ e o nome para avisar alguém.", "todo.index", ""),

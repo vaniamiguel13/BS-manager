@@ -7,12 +7,19 @@
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
+{% if announcements %}
+<section class="card notice-board" aria-labelledby="notices-title">
+  <div class="card-header"><h2 id="notices-title">{{ _('Avisos') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('people.announcements') }}">{{ _('Ver todos') }}</a></div>
+  {% for item in announcements[:3] %}<article><h3>{{ item.title }}</h3>{% if item.body %}<p class="pre-line">{{ item.body }}</p>{% endif %}<p class="entry-note">{{ item.created_by.name }} · {{ item.starts_on|d }}</p></article>{% endfor %}
+</section>
+{% endif %}
+
 <div class="dashboard-top" data-day="{{ day.isoformat() }}" data-timezone="{{ config.APP_TIMEZONE }}">
 <div class="grid grid-4 stats">
   <div class="card stat stat-blue"><span class="stat-label">{{ icon('clock') }}{{ _('Horas hoje') }}</span><strong{% if open_session %} data-live="{{ worked_today.total_seconds()|int }}"{% endif %}>{{ worked_today|hours }}</strong></div>
   <div class="card stat"><span class="stat-label">{{ icon('tasks') }}{{ _('Esta semana') }}</span><strong{% if open_session %} data-live="{{ worked_week.total_seconds()|int }}"{% endif %}>{{ worked_week|hours }}</strong></div>
   <div class="card stat stat-mint"><span class="stat-label">{{ icon('leave') }}{{ _('Férias disponíveis · {year}', year=today.year) }}</span><strong>{{ balance }} {{ _('dias') }}</strong></div>
-  {% if current_user.is_admin %}
+  {% if decides %}
   {% if pending_corrections %}
   <div class="card stat stat-pink"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave + pending_corrections }}</strong>
     <span class="stat-links">{% if pending_leave %}<a href="{{ url_for('leave.index') }}">{{ _('Férias e ausências') }} ({{ pending_leave }})</a>{% endif %}<a href="{{ url_for('attendance.index') }}">{{ _('Picagens') }} ({{ pending_corrections }})</a></span></div>
@@ -82,8 +89,15 @@
 </div>
 </div>
 
-{% if assigned or mentions or steps or expiring or renewals or money or deadlines %}
+{% if unread or expiring_training or assigned or mentions or steps or expiring or renewals or money or deadlines or staff_alerts %}
 <div class="dashboard-sales">
+{% if unread or expiring_training %}<section class="card">
+  <div class="card-header"><h2>{{ _('Documentos e certificados') }}</h2><span class="section-icon">{{ icon('file') }}</span></div>
+  <ul class="plain entry-list">
+    {% for item in unread %}<li><a href="{{ url_for('documents.show', document_id=item.id) }}"><strong>{{ item.title }}</strong></a><span class="entry-note">{{ _('Para ler e confirmar') }}</span></li>{% endfor %}
+    {% for item in expiring_training %}<li><a href="{{ url_for('people.show', user_id=current_user.id) }}#formacao"><strong>{{ item.title }}</strong></a><span class="entry-note{{ ' is-late' if item.expires_on < day }}">{{ _('Expirou em {date}', date=item.expires_on|d) if item.expires_on < day else _('Válido até {date}', date=item.expires_on|d) }}</span></li>{% endfor %}
+  </ul>
+</section>{% endif %}
 {% if assigned %}<section class="card">
   <div class="card-header"><h2>{{ _('As minhas tarefas') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('todo.index') }}">{{ _('Ver todas') }}</a></div>
   <ul class="plain step-list">{% for task in assigned[:6] %}{{ task_item(task, day, url_for('dashboard.index')) }}{% endfor %}</ul>
@@ -110,6 +124,10 @@
     {% for item in money %}<li class="entry-row"><div><a href="{{ url_for(item.endpoint, **item['values']) }}"><strong>{{ item.text }}</strong></a> <span class="count-pill">{{ item.count }}</span></div><div class="entry-side"><strong{% if item.late %} class="is-late"{% endif %}>{{ item.cents|money }}</strong></div></li>{% endfor %}
     {% for item in deadlines %}<li class="entry-row"><div><a href="{{ url_for('finance.grant', grant_id=item.grant_id) }}"><strong>{{ item.title }}</strong></a><span class="entry-note">{{ item.grant.name }}</span></div><div class="entry-side"><span class="{{ 'is-late' if item.due_on < day }}">{{ item.due_on|d }}</span></div></li>{% endfor %}
   </ul>
+</section>{% endif %}
+{% if staff_alerts %}<section class="card">
+  <div class="card-header"><h2>{{ _('Pessoas a tratar') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('people.overview') }}">{{ _('Ver todas') }}</a></div>
+  {% with alerts = staff_alerts[:6] %}{% include "people/_alerts.html" %}{% endwith %}
 </section>{% endif %}
 </div>
 {% endif %}
@@ -168,6 +186,14 @@
   {% if out_soon %}
     <h3 class="list-label">{{ _('Ausências a seguir') }}</h3>
     <ul class="plain absence-list">{% for l in out_soon %}{{ absence(l) }}{% endfor %}</ul>
+  {% endif %}
+  {% if celebrations %}
+    <h3 class="list-label">{{ _('Datas a celebrar') }}</h3>
+    <ul class="plain absence-list">{% for item in celebrations %}<li class="absence-item">
+      <span class="user-avatar" aria-hidden="true">{{ item.person.name[:1]|upper }}<span style="background: {{ item.person.color }}"></span></span>
+      <div class="absence-who"><strong>{{ item.person.name }}</strong><span>{% if item.years is none %}{{ _('Aniversário') }}{% else %}{{ _('1 ano na equipa') if item.years == 1 else _('{years} anos na equipa', years=item.years) }}{% endif %}</span></div>
+      {% set wait = (item.on - day).days %}<div class="absence-when"><strong>{{ _('Hoje') if wait == 0 else _('Amanhã') if wait == 1 else _('Em {n} dias', n=wait) }}</strong><span>{{ item.on.strftime('%d/%m') }}</span></div>
+    </li>{% endfor %}</ul>
   {% endif %}
   {% if not out_today and not out_soon %}
     <p class="muted">{{ _('Ninguém ausente nos próximos 30 dias.') }}</p>

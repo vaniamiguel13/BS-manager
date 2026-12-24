@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ person.name }} · Management{% endblock %}
+{% block content %}
+{% macro none_yet() %}—{% endmacro %}
+<a class="back-link" href="{{ url_for('people.index') }}">{{ icon('back') }}{{ _('Equipa') }}</a>
+<div class="page-header record-header">
+  <div class="person-title"><span class="user-avatar" aria-hidden="true">{{ person.name[:1]|upper }}<span style="background: {{ person.color }}"></span></span>
+    <div><h1>{{ person.name }}</h1>{% if record and record.job_title or not person.active %}<p class="record-facts">{{ record.job_title if record }}{% if not person.active %} <span class="badge badge-quiet">{{ _('Sem conta ativa') }}</span>{% endif %}</p>{% endif %}</div></div>
+  <div class="actions">
+    {% if own %}<a class="btn btn-primary" href="{{ url_for('people.edit_own') }}">{{ _('Os meus dados') }}</a>{% endif %}
+    {% if can_edit %}<a class="btn {{ 'btn-light' if own else 'btn-primary' }}" href="{{ url_for('people.edit', user_id=person.id) }}">{{ _('Editar ficha') }}</a>{% endif %}
+    {% if can_edit or leads or current_user.is_admin %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      {% if leads or current_user.is_admin %}<a href="{{ url_for('leave.index', user=person.id) }}">{{ _('Férias e ausências') }}</a><a href="{{ url_for('attendance.index', user=person.id) }}">{{ _('Picagens') }}</a>{% endif %}
+      {% if can_edit %}<a href="{{ url_for('people.new_checklist', user_id=person.id, kind='entrada') }}">{{ _('Preparar a entrada') }}</a><a href="{{ url_for('people.new_checklist', user_id=person.id, kind='saida') }}">{{ _('Preparar a saída') }}</a>{% endif %}
+      {% if current_user.is_admin %}<a href="{{ url_for('admin.edit_user', user_id=person.id) }}">{{ _('Conta e acessos') }}</a>{% endif %}
+    </div></details>
+    {% endif %}
+  </div>
+</div>
+
+<dl class="card fact-list">
+  <div class="fact-half"><dt>{{ _('Email') }}</dt><dd><a href="mailto:{{ person.email }}">{{ person.email }}</a></dd></div>
+  <div><dt>{{ _('Telefone') }}</dt><dd>{% if record and record.phone %}<a href="tel:{{ record.phone|replace(' ', '') }}">{{ record.phone }}</a>{% else %}{{ none_yet() }}{% endif %}</dd></div>
+  <div><dt>{{ _('Departamento') }}</dt><dd>{{ record.department if record and record.department else none_yet() }}</dd></div>
+  <div class="fact-half"><dt>{{ _('Responde a') }}</dt><dd>{% if record and record.manager %}<a href="{{ url_for('people.show', user_id=record.manager_id) }}">{{ record.manager.name }}</a>{% else %}{{ none_yet() }}{% endif %}</dd></div>
+  {% if team %}<div class="fact-half"><dt>{{ _('Equipa direta') }}</dt><dd>{% for item in team %}<a href="{{ url_for('people.show', user_id=item.id) }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd></div>{% endif %}
+</dl>
+
+{% if private %}
+<p class="form-help private-note">{{ _('O resto desta página só é visível para si e para quem trata de Pessoas.') if own else _('O resto desta página só é visível para {name} e para quem trata de Pessoas.', name=person.name) }}</p>
+<div class="record-layout">
+<div class="record-main">
+  {% if lists %}
+  <section class="card" id="listas">
+    <div class="card-header"><h2>{{ _('Entrada e saída') }}</h2></div>
+    {% for list in lists %}
+    <details class="form-details staff-list"{% if list.left %} open{% endif %}>
+      <summary>{{ _(list_kinds[list.kind]) }} · {{ list.due_on|d }} <span class="count-pill">{{ list.steps|length - list.left }}/{{ list.steps|length }}</span></summary>
+      <ul class="plain check-list">
+        {% for step in list.steps %}
+        <li class="{{ 'is-done' if step.done_at }}">
+          {% if can_edit %}<form method="post" action="{{ url_for('people.tick', step_id=step.id) }}">{{ csrf() }}<input type="hidden" name="done" value="{{ '' if step.done_at else '1' }}"><button class="check-button" aria-pressed="{{ 'true' if step.done_at else 'false' }}"><span class="check-box" aria-hidden="true">{% if step.done_at %}{{ icon('check') }}{% endif %}</span>{{ step.title }}</button></form>
+          {% else %}<span class="check-button"><span class="check-box" aria-hidden="true">{% if step.done_at %}{{ icon('check') }}{% endif %}</span>{{ step.title }}<span class="visually-hidden"> {{ _('(feito)') if step.done_at else _('(por fazer)') }}</span></span>{% endif %}
+          {% if step.done_at %}<span class="entry-note">{{ step.done_by.name }} · {{ step.done_at|attendance_local|d }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if can_edit %}<p class="entry-actions">{{ f.post(url_for('people.delete_checklist', checklist_id=list.id), _('Apagar lista'), class='link danger', confirm=_('Apagar esta lista e os seus passos?')) }}</p>{% endif %}
+    </details>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <section class="card" id="formacao">
+    <div class="card-header"><h2>{{ _('Formação e certificados') }}</h2>{% if own or can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('people.edit_training', user_id=person.id) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('formação') }}</span></a>{% endif %}</div>
+    {% if training %}
+    <ul class="plain entry-list">{% for item in training %}<li class="entry-row">
+      <div><strong>{{ item.title }}</strong><span class="entry-note">{% if item.provider %}{{ item.provider }} · {% endif %}{{ item.done_on|d }}{% if item.expires_on %} · <span class="{{ 'is-late' if item.expires_on < day }}">{{ _('Expirou em {date}', date=item.expires_on|d) if item.expires_on < day else _('Válido até {date}', date=item.expires_on|d) }}</span>{% endif %}</span></div>
+      <div class="entry-side entry-actions staff-entry">{% if item.file_id %}<a href="{{ url_for('people.training_file', training_id=item.id) }}">{{ _('Certificado') }}<span class="visually-hidden"> {{ item.title }}</span></a>{% endif %}
+        {% if own or can_edit %}<a href="{{ url_for('people.edit_training', training_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.title }}</span></a>{{ f.post(url_for('people.delete_training', training_id=item.id), _('Apagar'), item.version, about=item.title, class='link danger', confirm=_('Apagar esta formação e o certificado?')) }}{% endif %}</div>
+    </li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Nada registado. O aviso de validade aparece 60 dias antes.') }}</p>{% endif %}
+  </section>
+  {% include "_history.html" %}
+</div>
+<div class="record-side">
+  <section class="card" id="contrato">
+    <div class="card-header"><h2>{{ _('Contrato') }}</h2></div>
+    <dl class="result-list">
+      <div><dt>{{ _('Tipo') }}</dt><dd>{{ _(contracts[record.contract]) if record and record.contract else none_yet() }}</dd></div>
+      <div><dt>{{ _('Início') }}</dt><dd>{{ record.starts_on|d if record and record.starts_on else none_yet() }}</dd></div>
+      {% if record and record.contract_ends_on %}<div><dt>{{ _('Fim') }}</dt><dd{% if record.contract_ends_on < day %} class="is-late"{% endif %}>{{ record.contract_ends_on|d }}</dd></div>{% endif %}
+      {% if record and record.probation_ends_on %}<div><dt>{{ _('Período experimental até') }}</dt><dd>{{ record.probation_ends_on|d }}</dd></div>{% endif %}
+    </dl>
+  </section>
+  <section class="card" id="emergencia">
+    <div class="card-header"><h2>{{ _('Contacto de emergência') }}</h2></div>
+    {% if record and record.emergency_phone %}<p><strong>{{ record.emergency_name or _('Sem nome') }}</strong>{% if record.emergency_relation %} · {{ record.emergency_relation }}{% endif %}<br><a href="tel:{{ record.emergency_phone|replace(' ', '') }}">{{ record.emergency_phone }}</a></p>
+    {% else %}<p class="muted">{{ _('Por indicar.') }}</p>{% if own %}<p class="entry-actions"><a href="{{ url_for('people.edit_own') }}">{{ _('Indicar agora') }}</a></p>{% endif %}{% endif %}
+  </section>
+  <section class="card" id="equipamento">
+    <div class="card-header"><h2>{{ _('Equipamento') }}</h2></div>
+    {% if loans %}<ul class="plain entry-list">{% for loan in loans %}<li class="entry-row"><div>{% if current_user.can('pessoas') %}<a href="{{ url_for('equipment.show', equipment_id=loan.equipment_id) }}"><strong>{{ loan.equipment.name }}</strong></a>{% else %}<strong>{{ loan.equipment.name }}</strong>{% endif %}<span class="entry-note">{{ _('Desde {date}', date=loan.from_on|d) }}{% if loan.equipment.serial %} · {{ loan.equipment.serial }}{% endif %}</span></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Nenhum.') }}</p>{% endif %}
+  </section>
+  {% if documents or can_edit %}
+  <section class="card" id="documentos">
+    <div class="card-header"><h2>{{ _('Documentos pessoais') }}</h2>{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('documents.edit', pessoa=person.id) }}">{{ _('+ Novo') }}<span class="visually-hidden"> {{ _('documento') }}</span></a>{% endif %}</div>
+    {% if documents %}<ul class="plain entry-list">{% for item in documents %}<li><a href="{{ url_for('documents.show', document_id=item.id) }}"><strong>{{ item.title }}</strong></a></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Nenhum.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+</div>
+</div>
+{% endif %}
+{% endblock %}

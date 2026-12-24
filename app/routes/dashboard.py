@@ -4,8 +4,8 @@ from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import AttendanceRequest, Event, LeaveRequest, Task, TaskEntry
-from ..services import customers, finance, projects, subscriptions, todo
+from ..models import Event, LeaveRequest, Task, TaskEntry, User
+from ..services import attendance_requests, customers, finance, leave, people, projects, subscriptions, todo
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -26,15 +26,15 @@ def index():
             LeaveRequest.end_date >= d,
             LeaveRequest.start_date <= d + timedelta(days=30),
         )
+        .options(db.joinedload(LeaveRequest.user).joinedload(User.record))
         .order_by(LeaveRequest.start_date)
         .all()
     )
     out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
     absent = {item.user_id for item in out_today}
-    pending_leave = pending_corrections = 0
-    if current_user.is_admin:
-        pending_leave = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count()
-        pending_corrections = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count()
+    decides = current_user.is_admin or bool(people.team(current_user))
+    pending_leave = sum(leave.may_decide(current_user, item) for item in leave.waiting(current_user)) if decides else 0
+    pending_corrections = len(attendance_requests.waiting(current_user)) if decides else 0
     today_tasks = TaskEntry.query.filter_by(user_id=current_user.id, date=d).options(db.joinedload(TaskEntry.project)).all()
     week_rows = slices_between(current_user.id, week_start.date(), week_start.date() + timedelta(days=7))
     per_day = {}
@@ -68,11 +68,17 @@ def index():
         out_today=out_today,
         remote_today=[item for item in upcoming if item.start_date <= d and item.is_remote and item.user_id not in absent],
         out_soon=[item for item in upcoming if item.start_date > d and not item.is_remote],
+        decides=decides,
         pending_leave=pending_leave,
         pending_corrections=pending_corrections,
         today_tasks=today_tasks,
         events=events,
         projects=projects.choices(),
+        announcements=people.announcements(d),
+        unread=people.unread(current_user),
+        expiring_training=people.expiring_training(d, current_user),
+        staff_alerts=people.alerts(d) if current_user.can("pessoas") else [],
+        celebrations=people.celebrations(d, d + timedelta(days=people.CELEBRATION_DAYS)),
         assigned=todo.due(current_user, d),
         mentions=todo.unseen(current_user),
         states=Task.STATES,

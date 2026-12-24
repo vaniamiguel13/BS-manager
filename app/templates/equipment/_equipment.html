@@ -1,0 +1,10 @@
+<div class="grid grid-2">
+  {{ f.select(form, 'kind', _('Tipo'), kinds) }}
+  {{ f.text(form, 'name', _('Nome'), required=true, limit=120, placeholder=_('ex.: MacBook Air 13')) }}
+</div>
+{{ f.text(form, 'serial', _('Número de série'), limit=80) }}
+<div class="grid grid-2">
+  {{ f.date(form, 'bought_on', _('Comprado em')) }}
+  {{ f.date(form, 'warranty_until', _('Garantia até')) }}
+</div>
+{{ f.area(form, 'note', _('Notas'), 1000) }}

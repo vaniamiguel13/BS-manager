@@ -164,7 +164,6 @@
   "Ausência registada e aprovada para {name} ({days} dia de trabalho).": "Absence recorded and approved for {name} ({days} working day).",
   "Ausência registada e aprovada para {name} ({days} dias de trabalho).": "Absence recorded and approved for {name} ({days} working days).",
   "Saída registada agora. Se saiu mais cedo, indique aqui a hora certa.": "Clocked out now. If you left earlier, enter the correct time here.",
-  "Pedido enviado. A picagem só muda depois de aprovada por um administrador.": "Request sent. The record only changes once an administrator approves it.",
   "Pedido cancelado.": "Request cancelled.",
   "Pedido aprovado e picagem atualizada.": "Request approved and record updated.",
   "Pedido rejeitado.": "Request rejected.",

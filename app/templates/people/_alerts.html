@@ -1,0 +1,1 @@
+<ul class="plain entry-list">{% for item in alerts %}<li class="entry-row"><div><a href="{{ item.url }}"><strong>{{ item.person.name }}</strong></a><span class="entry-note">{{ item.text }}</span></div>{% if item.on %}<div class="entry-side"><span class="{{ 'is-late' if item.late }}">{{ item.on|d }}</span></div>{% endif %}</li>{% endfor %}</ul>

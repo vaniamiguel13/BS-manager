@@ -8,9 +8,9 @@ from app.countries import COUNTRIES
 from app.i18n import CATALOG
 from app.models.finance import CATEGORIES, VAT_RATES
 from app.models.subscriptions import INTERVALS
-from app.routes import expenses, invoices, opportunities, projects, subscriptions
+from app.routes import equipment, expenses, invoices, opportunities, projects, subscriptions
 from app.routes.releases import RELEASES
-from app.services import finance, todo
+from app.services import finance, people, todo
 from app.services.customers import COLUMNS
 
 APP = Path(__file__).parent.parent / "app"
@@ -40,7 +40,7 @@ def listed_in_data():
             if name.isupper() and isinstance(value, dict):
                 yield from ((label, model.__name__) for label in value.values())
     for source in (COUNTRIES, history.KINDS, history.ACTIONS, history.FIELDS, opportunities.STATES, subscriptions.STATES, subscriptions.CHARGES, subscriptions.OUTCOMES,
-                   subscriptions.PER, subscriptions.STEP_DONE, INTERVALS, CATEGORIES, VAT_RATES, expenses.STATES, invoices.STATES, projects.STATES):
+                   subscriptions.PER, subscriptions.STEP_DONE, INTERVALS, CATEGORIES, VAT_RATES, expenses.STATES, invoices.STATES, projects.STATES, equipment.STATES, people.EXPECTED):
         yield from ((label, "list") for label in source.values())
     yield from ((name, "CSV column") for name in (
         *COLUMNS, *subscriptions.CHARGE_COLUMNS, *expenses.EXPORT_COLUMNS, *invoices.EXPORT_COLUMNS, *finance.INVOICE_COLUMNS, *finance.EXPENSE_COLUMNS, *finance.VAT_COLUMNS))
@@ -50,6 +50,7 @@ def listed_in_data():
     for pages in ((*navigation.DAILY, navigation.CALENDAR, *navigation.ADMINISTRATION), *((*area[2], *area[3]) for area in navigation.AREAS)):
         yield from ((page[2], "menu") for page in pages)
     yield from ((name, "groups") for name in todo.GROUPS)
+    yield from ((step, "people.py") for steps in people.STEPS.values() for step in steps)
     for release in RELEASES:
         for title, text, *_ in release["items"]:
             yield title, "release"

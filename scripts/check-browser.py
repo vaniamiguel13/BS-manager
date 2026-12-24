@@ -33,12 +33,12 @@ def main():
         app=create_app({'TESTING':True,'SECRET_KEY':os.urandom(32).hex(),'SQLALCHEMY_DATABASE_URI':'sqlite:///'+str(Path(folder)/'test.db')})
         with app.app_context():
             upgrade()
-            # Each project flow of the business check has its own person, because everyone has only one timer.
-            members=[f'member-{engine}-{size}' for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
-            for name in ('admin','worker','colleague','availability','seller','finance',*members):
+            # Each project and staff flow of the business check has its own person, because everyone has only one timer and record.
+            members=[f'{role}-{engine}-{size}' for role in ('member','hire') for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
+            for name in ('admin','worker','colleague','availability','seller','finance','people',*members):
                 user=User(name='Synthetic '+name,email=name+'@example.invalid',is_admin=name=='admin')
                 user.set_password('browser-synthetic-password')
-                area={'seller':'comercial','finance':'financas'}.get(name)
+                area={'seller':'comercial','finance':'financas','people':'pessoas'}.get(name)
                 if area:user.areas=[AreaAccess(area=area,level='editar')]
                 db.session.add(user)
             db.session.commit()

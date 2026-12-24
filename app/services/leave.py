@@ -4,7 +4,7 @@ from datetime import date
 from .. import db
 from ..i18n import gettext as _
 from ..attendance_time import utc_now
-from ..models import LeaveAudit, LeaveRequest, User
+from ..models import LeaveAudit, LeaveRequest, StaffRecord, User
 from ..utils import today, now
 from .attendance import lock_users
 
@@ -81,10 +81,23 @@ def create(user_id, kind, start, end, reason, actor=None):
     return transition(actor, record, 'aprovar') if on_behalf else record
 
 
+def may_decide(actor, record):
+    """Administrators decide everything. A team lead decides for their own team, except medical leave."""
+    return actor.is_admin or (record.kind != LeaveRequest.MEDICAL and actor.leads(record.user))
+
+
+def waiting(actor):
+    """Pending requests this person decides or, for the medical leave of their team, only needs to know about."""
+    found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).order_by(LeaveRequest.start_date, LeaveRequest.id)
+    if not actor.is_admin:
+        found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id)
+    return found.all()
+
+
 def transition(actor, record, action, note='', version=None):
     if action not in ('aprovar', 'rejeitar', 'cancelar') or len(note) > 500:
         raise LeaveError('Decisão ou nota inválida.')
-    if action != 'cancelar' and not actor.is_admin:
+    if action != 'cancelar' and not may_decide(actor, record):
         raise LeaveError('Não tem permissão para rever pedidos.', 403)
     if action == 'cancelar' and record.user_id != actor.id and not actor.is_admin:
         raise LeaveError('Não tem permissão para cancelar este pedido.', 403)

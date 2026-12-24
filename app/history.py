@@ -6,7 +6,7 @@ from flask_login import current_user
 from . import db
 from .countries import COUNTRIES
 from .i18n import gettext as _
-from .models import Opportunity, Organisation, OrganisationFile, Pilot, RecordChange
+from .models import Equipment, Opportunity, Organisation, OrganisationFile, Pilot, RecordChange, StaffRecord
 from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
 from .models.projects import Project, Task
 from .models.subscriptions import INTERVALS
@@ -20,6 +20,7 @@ KINDS = {
     "expense": "Despesa", "invoice": "Fatura", "budget": "Orçamento", "recurring_cost": "Despesa recorrente", "travel_rate": "Valor de deslocação",
     "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
     "project": "Projeto", "milestone": "Marco", "task": "Tarefa",
+    "staff_record": "Ficha", "equipment": "Equipamento", "document": "Documento", "training": "Formação", "announcement": "Aviso",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
@@ -27,7 +28,7 @@ ACTIONS = {
     "importou": "{person} importou", "corrigiu": "{person} corrigiu", "desfez": "{person} desfez uma alteração",
     "aprovou": "{person} aprovou", "rejeitou": "{person} rejeitou", "recebeu": "{person} registou um pagamento",
     "creditou": "{person} registou uma nota de crédito", "retirou": "{person} apagou um pagamento",
-    "uniu": "{person} juntou outro projeto",
+    "uniu": "{person} juntou outro projeto", "entregou": "{person} entregou", "recolheu": "{person} recebeu de volta",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -48,9 +49,14 @@ FIELDS = {
     "funder": "Entidade financiadora", "reference": "Referência", "done_on": "Cumprido em",
     "lead": "Responsável", "members": "Pessoas", "budget_hours": "Horas previstas", "milestone": "Marco", "priority": "Prioridade", "repeats": "Repetição",
     "estimate_hours": "Horas previstas",
+    "job_title": "Função", "department": "Departamento", "manager": "Responde a", "contract": "Contrato", "contract_ends_on": "Fim do contrato", "probation_ends_on": "Fim do período experimental",
+    "emergency_name": "Contacto de emergência", "emergency_relation": "Relação do contacto de emergência", "emergency_phone": "Telefone de emergência", "birthday": "Aniversário",
+    "shares_anniversary": "Mostrar os anos de trabalho", "holder": "Com quem", "serial": "Número de série", "bought_on": "Comprado em", "warranty_until": "Garantia até", "retired_on": "Abatido em",
+    "edition": "Edição", "needs_reading": "Pede confirmação de leitura", "user": "Para quem", "provider": "Entidade", "body": "Texto",
     # The same field may have another name on one kind of record.
     ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
     ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar", ("project", "merged"): "Projeto junto", ("project", "value_cents"): "Valor acordado",
+    ("training", "done_on"): "Data",
 }
 # Fields whose stored code stands for a label.
 CHOICES = {
@@ -61,6 +67,7 @@ CHOICES = {
     ("travel_rate", "unit"): TravelRate.UNITS, **{(kind, "category"): CATEGORIES for kind in ("expense", "recurring_cost", "budget")},
     **{(kind, "vat_rate"): VAT_RATES for kind in ("expense", "recurring_cost", "invoice")},
     ("project", "status"): Project.STATES, ("task", "status"): Task.STATES, ("task", "priority"): Task.PRIORITIES, ("task", "repeats"): Task.REPEATS,
+    ("staff_record", "contract"): StaffRecord.CONTRACTS, ("equipment", "kind"): Equipment.KINDS,
 }
 
 

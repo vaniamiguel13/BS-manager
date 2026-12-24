@@ -1,8 +1,20 @@
-"""Attendance corrections proposed by employees and applied by an administrator's approval."""
+"""Attendance corrections proposed by employees and applied when their team lead or an administrator approves."""
 from .. import db
 from ..attendance_time import utc_now
-from ..models import AttendanceRequest, WorkSession
+from ..models import AttendanceRequest, StaffRecord, WorkSession
 from .attendance import AttendanceError, correct, lock_users
+
+
+def may_decide(actor, proposal):
+    return actor.is_admin or actor.leads(proposal.user)
+
+
+def waiting(actor):
+    """Requests this person decides."""
+    found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).order_by(AttendanceRequest.id)
+    if not actor.is_admin:
+        found = found.join(StaffRecord, StaffRecord.user_id == AttendanceRequest.user_id).filter(StaffRecord.manager_id == actor.id)
+    return found.all()
 
 
 def _check_free(user_id, start, end, session_id):
@@ -65,7 +77,7 @@ def review(actor_id, proposal, decision, note, version):
         if proposal.is_stale:
             raise AttendanceError('A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.')
         _check_free(proposal.user_id, proposal.start, proposal.end, proposal.session_id)
-        # Same path, checks and immutable history as a correction made by the administrator.
+        # Same path, checks and immutable history as a correction made directly.
         record = correct(actor_id, proposal.user_id, proposal.start, proposal.end, proposal.note,
                          'Pedido do colaborador: ' + proposal.reason,
                          session_id=proposal.session_id, version=proposal.session_version)

@@ -1,0 +1,11 @@
+{{ f.text(form, 'phone', _('Telefone de trabalho'), 'tel', limit=40, help=_('Visível para toda a equipa.')) }}
+{% include "people/_emergency.html" %}
+<p class="form-help">{{ _('Só é usado numa emergência. Avise essa pessoa de que deu o contacto dela.') }}</p>
+<fieldset><legend>{{ _('Datas a celebrar') }}</legend>
+<p class="form-help">{{ _('Só preencha se quiser que a equipa as veja na página inicial e no calendário. O ano de nascimento não é pedido.') }}</p>
+<div class="grid grid-2">
+  {{ f.text(form, 'birth_day', _('Dia de aniversário'), limit=2, mode='numeric') }}
+  {{ f.select(form, 'birth_month', _('Mês'), months, required=false, optional=false) }}
+</div>
+{{ f.check(form, 'shares_anniversary', _('Mostrar os anos de trabalho na equipa')) }}
+</fieldset>

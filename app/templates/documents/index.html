@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Documentos') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Documentos') }}</h1>{% if can_edit %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('documents.edit') }}">{{ _('+ Novo documento') }}</a></div>{% endif %}</div>
+{% if manages %}
+<form method="get" class="filters list-filters"><label>{{ _('Estado') }} <select name="estado"><option value="">{{ _('Em vigor') }}</option><option value="arquivado" {{ 'selected' if archived }}>{{ _('Arquivados') }}</option></select></label><button class="btn btn-light">{{ _('Filtrar') }}</button></form>
+{% endif %}
+<section class="card">
+{% if rows %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Documento') }}</th><th>{{ _('Edição') }}</th><th>{{ _('A minha leitura') }}</th>{% if manages %}<th>{{ _('Leituras') }}</th>{% endif %}</tr></thead>
+    <tbody>{% for item, mine, readers in rows %}{% set concerned = item.user_id in (none, current_user.id) %}<tr>
+      <td class="data-main"><a href="{{ url_for('documents.show', document_id=item.id) }}">{{ item.title }}</a>{% if item.user %}<span class="entry-note">{{ _('Só para {name}', name=item.user.name) }}</span>{% endif %}</td>
+      <td data-label="{{ _('Edição') }}">{{ item.edition }}<span class="entry-note">{{ item.current.published_at|attendance_local|d }}</span></td>
+      <td data-label="{{ _('A minha leitura') }}">{% if mine %}{{ _('Confirmada em {date}', date=mine.read_at|attendance_local|d) }}{% elif item.needs_reading and concerned and not archived %}<span class="badge badge-pendente">{{ _('Por ler') }}</span>{% else %}—{% endif %}</td>
+      {% if manages %}<td data-label="{{ _('Leituras') }}">{% if readers %}{{ _('{done} de {total}', done=readers|map('last')|select|list|length, total=readers|length) }}{% else %}—{% endif %}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('file') }}</span><h3>{{ _('Sem documentos') }}</h3><p>{{ _('As políticas e os guias da empresa aparecem aqui. Alguns pedem que confirme a leitura.') }}</p></div>{% endif %}
+</section>
+{% endblock %}

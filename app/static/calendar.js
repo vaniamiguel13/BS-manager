@@ -30,6 +30,8 @@
     initialView: window.innerWidth < 700 ? 'listMonth' : 'dayGridMonth',
     headerToolbar: { left: 'title', center: '', right: 'prev,next today dayGridMonth,timeGridWeek,listMonth' },
     dayMaxEvents: 3,
+    // The link opens a list of that day, so it is announced as a button.
+    moreLinkDidMount: ({ el }) => el.setAttribute('role', 'button'),
     fixedWeekCount: false,
     eventTimeFormat: { hour: '2-digit', minute: '2-digit', hour12: false },
     slotLabelFormat: { hour: '2-digit', minute: '2-digit', hour12: false },

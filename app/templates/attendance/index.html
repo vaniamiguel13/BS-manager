@@ -10,11 +10,11 @@
   <h1>{{ _('Picagens') }}{% if user.id != current_user.id %} · {{ user.name }}{% endif %}</h1>
   <div class="actions report-actions">
     {% if current_user.is_admin %}<a class="btn btn-light" href="{{ url_for('attendance.edit', user=user.id) }}">{{ _('+ Picagem manual') }}</a>
-    {% else %}<a class="btn btn-light" href="{{ url_for('attendance.propose') }}">{{ _('+ Picagem em falta') }}</a>{% endif %}
+    {% elif own %}<a class="btn btn-light" href="{{ url_for('attendance.propose') }}">{{ _('+ Picagem em falta') }}</a>{% endif %}
   </div>
 </div>
 <div class="report-toolbar">
-  {% if current_user.is_admin %}
+  {% if users %}
   <form method="get" class="filters report-filters">
     <input type="hidden" name="mes" value="{{ first.strftime('%Y-%m') }}">
     <label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>

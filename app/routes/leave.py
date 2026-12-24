@@ -6,8 +6,8 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from .. import db
 from ..models import LeaveAudit, LeaveRequest, User
-from ..services import leave as operations
-from ..utils import admin_required, parse_date, today
+from ..services import leave as operations, people
+from ..utils import parse_date, today
 
 bp = Blueprint('leave', __name__, url_prefix='/ferias')
 
@@ -21,13 +21,14 @@ def page(status=200, user=None):
     year = request.args.get('ano', type=int) or today().year
     if not 1900 <= year <= 9998:
         abort(400)
-    user = user or _employee(request.args.get('user', type=int))
+    user = user or people.viewed(current_user, request.args.get('user', type=int))
     requests_ = LeaveRequest.query.filter(LeaveRequest.user_id == user.id,
         LeaveRequest.start_date <= parse_date(f'{year}-12-31'), LeaveRequest.end_date >= parse_date(f'{year}-01-01')).order_by(LeaveRequest.start_date.desc()).all()
-    pending = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).order_by(LeaveRequest.start_date).all() if current_user.is_admin else []
+    chosen = people.reviewable(current_user)
+    pending = operations.waiting(current_user) if chosen else []
     return render_template('leave/index.html', year=year, user=user,
-        users=User.query.order_by(User.name).all() if current_user.is_admin else [],
-        requests=requests_, pending=pending, used_approved=user.vacation_used(year, False),
+        users=chosen, may_register=current_user.is_admin or user.id == current_user.id,
+        requests=requests_, pending=[(item, operations.may_decide(current_user, item)) for item in pending], used_approved=user.vacation_used(year, False),
         used_total=user.vacation_used(year), kinds=LeaveRequest.KINDS), status
 
 
@@ -106,9 +107,10 @@ def cancel(leave_id):
 
 @bp.route('/<int:leave_id>/rever', methods=['POST'])
 @login_required
-@admin_required
 def review(leave_id):
     record = db.get_or_404(LeaveRequest, leave_id)
+    if not operations.may_decide(current_user, record):
+        abort(403)
     try:
         operations.transition(current_user, record, request.form.get('decision'), request.form.get('review_note', '').strip(),
                               request.form.get('version', type=int))

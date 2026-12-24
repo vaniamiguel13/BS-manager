@@ -355,6 +355,111 @@ async function projects(browser,page,name,phone) {
   await capture(page,label+'-workload');
 }
 
+async function staff(browser,page,name,phone) {
+  const label=name+(phone?'-phone':'-desktop'),hire='hire-'+label,person='Synthetic '+hire,laptop='Portátil '+label,policy='Política '+label;
+  await page.locator('.nav-more > summary').click();
+  await page.locator('details[open]').getByRole('link',{name:'Equipa',exact:true}).click();
+  await page.locator('main [name=q]').fill(hire);
+  await page.getByRole('button',{name:'Filtrar'}).click();
+  await page.locator('main').getByRole('link',{name:person,exact:true}).click();
+  const record=page.url();
+  await page.getByRole('link',{name:'Editar ficha'}).click();
+  await page.locator('#job_title').fill('Engenharia '+label);
+  await page.locator('#manager_id').selectOption({label:'Synthetic worker'});
+  await page.locator('#contract').selectOption('semtermo');
+  await page.locator('#starts_on').fill(day(-10));
+  await page.locator('#contract_ends_on').fill(day(40));
+  await save(page);
+  await page.getByText('Um contrato sem termo não tem data de fim.').waitFor();
+  await page.locator('#contract').selectOption('certo');
+  await save(page);
+  await told(page,'Ficha guardada.');
+  await page.locator('.more-actions summary').click();
+  await page.getByRole('link',{name:'Preparar a entrada',exact:true}).click();
+  await page.locator('#steps').fill('Assinar o contrato\nEntregar o equipamento');
+  await page.getByRole('button',{name:'Criar lista'}).click();
+  await told(page,'Lista criada.');
+  await page.locator('#listas').getByRole('button',{name:'Assinar o contrato'}).click();
+  await page.locator('#listas .count-pill').getByText('1/2').waitFor();
+  await page.goto(base+'/equipamento/novo');
+  await page.locator('#name').fill(laptop);
+  await page.locator('#serial').fill('SN-'+label);
+  await save(page);
+  await page.locator('#user_id').selectOption({label:person});
+  await page.getByRole('button',{name:'Entregar',exact:true}).click();
+  await told(page,'Entregue a '+person);
+  const equipment=page.url();
+  await capture(page,label+'-equipment');
+  await page.goto(base+'/documentos/novo');
+  await page.locator('#title').fill(policy);
+  await page.locator('#body').fill('Peça as férias com antecedência.');
+  await page.locator('#file').setInputFiles(pdf);
+  await save(page);
+  await told(page,'Documento guardado.');
+  const document=page.url();
+  await page.goto(base+'/equipa/avisos/novo');
+  await page.locator('#title').fill('Aviso '+label);
+  await save(page);
+  await told(page,'Aviso guardado.');
+  await page.goto(base+'/equipa/prazos');
+  await page.locator('.card').filter({hasText:'A tratar'}).getByText(person).first().waitFor();
+  await capture(page,label+'-dates');
+
+  // The new colleague reads, confirms and writes their own details.
+  const viewport=page.viewportSize(),monday=(8-new Date().getDay())%7+14,other=await open(browser,{viewport},hire);
+  try {
+    await other.page.locator('.notice-board').getByText('Aviso').first().waitFor();
+    await other.page.locator('main').getByRole('link',{name:policy}).click();
+    await other.page.getByRole('button',{name:'Li e compreendi'}).click();
+    await told(other.page,'Leitura confirmada.');
+    await other.page.goto(record);
+    await other.page.locator('#equipamento').getByText(laptop).waitFor();
+    assert.equal(await other.page.getByRole('link',{name:'Editar ficha'}).count(),0);
+    await other.page.getByRole('link',{name:'Os meus dados'}).click();
+    await other.page.locator('#emergency_name').fill('Pessoa próxima');
+    await other.page.locator('#birth_day').fill('31');
+    await save(other.page);
+    await other.page.getByText('Indique o telefone deste contacto.').waitFor();
+    await other.page.locator('#emergency_phone').fill('910 000 000');
+    await other.page.locator('#birth_day').fill('');
+    await save(other.page);
+    await told(other.page,'Os seus dados foram guardados.');
+    await other.page.locator('#emergencia').getByText('Pessoa próxima').waitFor();
+    await capture(other.page,label+'-record');
+    assert.equal((await other.page.goto(base+'/equipa/prazos')).status(),403);
+    for(const [kind,offset] of [['ferias',monday],['baixa',monday+7]]) {
+      await other.page.goto(base+'/ferias/');
+      await other.page.locator('#leave-request [name=kind]').selectOption(kind);
+      await other.page.locator('#leave-request [name=start_date]').fill(day(offset));
+      await other.page.locator('#leave-request [name=end_date]').fill(day(offset+4));
+      await other.page.locator('#leave-request [name=reason]').fill('Motivo '+kind+' '+label);
+      await other.page.getByRole('button',{name:'Submeter pedido'}).click();
+      await told(other.page,'Aguarda aprovação.');
+    }
+    assert.deepEqual(other.failures.filter(text=>!text.includes('403')),[],name+' script errors');
+  } finally {await other.context.close();}
+
+  // The person they answer to decides the holiday, and of the medical leave only learns the dates.
+  const lead=await open(browser,{viewport},'worker');
+  try {
+    await lead.page.goto(base+'/ferias/');
+    const requests=lead.page.locator('.review-item').filter({hasText:person});
+    await requests.filter({hasText:'Indisponível'}).getByText('Só um administrador vê os detalhes').waitFor();
+    assert.equal(await lead.page.getByText('Motivo baixa '+label).count(),0,'A team lead must not read medical details');
+    await capture(lead.page,label+'-lead');
+    await requests.filter({hasText:'Motivo ferias '+label}).getByRole('button',{name:'Aprovar'}).click();
+    await told(lead.page,'Decisão guardada com histórico.');
+    assert.equal((await lead.page.goto(equipment)).status(),403);
+  } finally {await lead.context.close();}
+  await page.goto(document);
+  await page.locator('.entry-row').filter({hasText:person}).getByText(new Date().toLocaleDateString('pt-PT',{timeZone:'Europe/Lisbon'})).waitFor();
+  await capture(page,label+'-document');
+  await page.goto(equipment);
+  await page.locator('#note').fill('Em bom estado');
+  await page.getByRole('button',{name:'Receber',exact:true}).click();
+  await told(page,'Equipamento recebido.');
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -395,11 +500,22 @@ async function withoutScript(browser,name) {
     await page.locator('.week-grid tbody tr').filter({hasText:'Tarefa '+name}).locator('.week-cell input:not([type=hidden])').first().fill('2');
     await page.getByRole('button',{name:'Guardar semana'}).click();
     await told(page,'Semana guardada.');
+    await page.goto(base+'/equipa/os-meus-dados');
+    await page.locator('#emergency_name').fill('Contacto '+name);
+    await page.locator('#emergency_phone').fill('910 000 000');
+    await save(page);
+    await told(page,'Os seus dados foram guardados.');
+    await page.getByRole('link',{name:'+ Nova formação'}).click();
+    await page.locator('#title').fill('Curso '+name);
+    await page.locator('#file').setInputFiles(pdf);
+    await save(page);
+    await told(page,'Formação guardada.');
+    await page.locator('#formacao').getByRole('link',{name:'Certificado Curso '+name}).waitFor();
   } finally {await context.close();}
 }
 
 // Who signs in, what they do, and the themes on a computer and on a phone.
-const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light']];
+const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark']];
 async function run(engine,name) {
   const browser=await engine.launch({headless:true});
   const jobs=flows.flatMap(([person,flow,...themes])=>[{width:1440,height:1000},{width:390,height:844}].map((viewport,index)=>async()=>{
@@ -421,6 +537,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, import, projects and timesheet without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, import, projects, timesheet and own details without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

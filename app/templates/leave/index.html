@@ -7,7 +7,7 @@
 {% set form_title = _('Registar ausência') if viewed else _('Novo pedido') %}
 <div class="page-intro leave-intro">
   <div><h1>{{ _('Férias e ausências') }}</h1></div>
-  <a class="btn btn-primary" href="#leave-request">{{ icon('plus') }} {{ form_title }}</a>
+  {% if may_register %}<a class="btn btn-primary" href="#leave-request">{{ icon('plus') }} {{ form_title }}</a>{% endif %}
 </div>
 <div class="leave-scope">
 <div class="month-nav">
@@ -16,7 +16,7 @@
   <a class="btn btn-light btn-icon" href="{{ url_for('leave.index', ano=year + 1, user=viewed) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
   {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.index', user=viewed) }}">{{ _('Ano atual') }}</a>{% endif %}
 </div>
-{% if current_user.is_admin %}
+{% if users %}
 <form method="get" class="filters leave-filters">
   <input type="hidden" name="ano" value="{{ year }}">
   <label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>
@@ -42,15 +42,16 @@
   </dl>
 </section>
 
-{% if current_user.is_admin %}
+{% if users %}
 <section class="card leave-review" aria-labelledby="review-title">
   <div class="card-header"><div><h2 id="review-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div><span class="section-icon">{{ icon('users') }}</span></div>
   {% if pending %}
   <div class="review-list">
-    {% for r in pending %}
+    {% for r, may_decide in pending %}
     {% set request_days = r.working_days() %}
     <article class="review-item">
-      <div class="request-heading"><div><strong>{{ r.user.name }}</strong><p>{{ _(r.kind_label) }} · {{ r.start_date|d }} – {{ r.end_date|d }}</p></div><span class="request-days">{{ request_days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span></div>
+      <div class="request-heading"><div><strong>{{ r.user.name }}</strong><p>{{ _(r.label_for(current_user)) }} · {{ r.start_date|d }} – {{ r.end_date|d }}</p></div><span class="request-days">{{ request_days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span></div>
+      {% if not may_decide %}<p class="muted small">{{ _('Só um administrador vê os detalhes e decide este pedido.') }}</p>{% else %}
       {% if r.reason %}<p class="request-note">{{ r.reason }}</p>{% endif %}
       {% if r.kind == 'ferias' %}<p class="muted small">{{ _('Saldo disponível em {year}: {balance} dias, com este pedido já reservado.', year=r.start_date.year, balance=r.user.vacation_balance(r.start_date.year)) }}</p>{% endif %}
       <form method="post" action="{{ url_for('leave.review', leave_id=r.id) }}" class="review-form">
@@ -60,6 +61,7 @@
         <button name="decision" value="aprovar" class="btn btn-success btn-sm">{{ _('Aprovar') }}</button>
         <button name="decision" value="rejeitar" class="btn btn-danger btn-sm">{{ _('Rejeitar') }}</button>
       </form>
+      {% endif %}
     </article>
     {% endfor %}
   </div>
@@ -67,8 +69,8 @@
 </section>
 {% endif %}
 
-<div class="leave-layout">
-  <form method="post" action="{{ url_for('leave.create') }}" class="card leave-request" id="leave-request" data-preview-url="{{ url_for('leave.preview') }}">
+<div class="leave-layout{{ '' if may_register else ' is-single' }}">
+  {% if may_register %}<form method="post" action="{{ url_for('leave.create') }}" class="card leave-request" id="leave-request" data-preview-url="{{ url_for('leave.preview') }}">
     {{ csrf() }}<input type="hidden" name="user_id" value="{{ user.id }}">
     <div class="card-header"><div><h2>{{ form_title }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
     <p class="form-help">{{ _('Para {name}.', name=user.name) }}{% if viewed %} {{ _('Fica logo aprovada e com o seu nome no histórico.') }}{% elif current_user.is_admin %} {{ _('Para registar a ausência de outra pessoa, escolha-a primeiro em Colaborador.') }}{% endif %}</p>
@@ -84,11 +86,11 @@
       <p id="estimate-detail">{{ _('Vamos contar os dias de trabalho e mostrar o efeito no saldo.') }}</p>
     </div>
     <label>{{ _('Motivo / observações') }} <span class="optional">{{ _('opcional') }}</span><textarea name="reason" rows="3" maxlength="500" aria-describedby="leave-privacy">{{ request.form.get('reason', '') }}</textarea></label>
-    <p class="form-help" id="leave-privacy">{{ _('O motivo só é visível para {name} e para os administradores.', name=user.name) if viewed else _('O motivo só é visível para si e para os administradores.') }} {{ _('Depois da aprovação, a equipa vê «Teletrabalho» ou, nos outros tipos, apenas «Indisponível».') }}</p>
+    <p class="form-help" id="leave-privacy">{% if viewed %}{{ _('O motivo só é visível para {name} e para os administradores.', name=user.name) }}{% elif user.record and user.record.manager %}{{ _('O motivo só é visível para si, para os administradores e, enquanto o pedido espera, para {name}. Numa baixa médica, {name} só vê as datas.', name=user.record.manager.name) }}{% else %}{{ _('O motivo só é visível para si e para os administradores.') }}{% endif %} {{ _('Depois da aprovação, a equipa vê «Teletrabalho» ou, nos outros tipos, apenas «Indisponível».') }}</p>
     <button class="btn btn-primary btn-block">{{ _('Registar e aprovar') if viewed else _('Submeter pedido') }}</button>
     <p class="form-help request-disclaimer">{{ _('A estimativa não reserva dias. O saldo e as datas são verificados de novo ao submeter.') }}</p>
     <noscript><p class="form-help">{{ _('O resumo automático precisa de JavaScript. Pode submeter o pedido; as datas e o saldo serão verificados.') }}</p></noscript>
-  </form>
+  </form>{% endif %}
 
   <section class="card leave-history" aria-labelledby="history-title">
     <div class="card-header"><div><p class="card-context">{{ user.name }} · {{ year }}</p><h2 id="history-title">{{ _('Pedidos de ausência') }}</h2></div><span class="count-pill">{{ requests|length }}</span></div>
@@ -96,24 +98,25 @@
     <div class="request-list">
       {% for r in requests %}
       {% set request_days = r.working_days() %}
+      {% set label = _(r.label_for(current_user)) %}
       <article class="request-item">
-        <div class="request-heading"><div><strong>{{ _(r.kind_label) }}</strong><p>{{ r.start_date|d }} – {{ r.end_date|d }}</p></div>{{ status_badge(r.status) }}</div>
-        <div class="request-meta"><span>{{ request_days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span><div class="request-actions">
-          <a href="{{ url_for('leave.history', leave_id=r.id) }}">{{ _('Histórico') }}<span class="visually-hidden"> {{ _('de {kind} de {date}', kind=_(r.kind_label), date=r.start_date|d) }}</span></a>
+        <div class="request-heading"><div><strong>{{ label }}</strong><p>{{ r.start_date|d }} – {{ r.end_date|d }}</p></div>{{ status_badge(r.status) }}</div>
+        <div class="request-meta"><span>{{ request_days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span>{% if may_register %}<div class="request-actions">
+          <a href="{{ url_for('leave.history', leave_id=r.id) }}">{{ _('Histórico') }}<span class="visually-hidden"> {{ _('de {kind} de {date}', kind=label, date=r.start_date|d) }}</span></a>
           {% if r.status in ('pendente', 'aprovado') and (r.start_date > today or r.status == 'pendente' or current_user.is_admin) %}
           <form method="post" action="{{ url_for('leave.cancel', leave_id=r.id) }}" data-confirm="{{ _('Cancelar este pedido?') }}">
             {{ csrf() }}<input type="hidden" name="version" value="{{ r.version }}"><button class="link danger">{{ _('Cancelar') }}<span class="visually-hidden"> {{ _('pedido de {date}', date=r.start_date|d) }}</span></button>
           </form>
           {% endif %}
-        </div></div>
-        {% if r.review_note %}<p class="request-note">{{ r.review_note }}</p>{% endif %}
+        </div>{% endif %}</div>
+        {% if r.review_note and may_register %}<p class="request-note">{{ r.review_note }}</p>{% endif %}
       </article>
       {% endfor %}
     </div>
     {% else %}
-    <div class="empty-state"><span class="balance-symbol">{{ icon('leave') }}</span><h3>{{ _('Sem pedidos neste ano') }}</h3><p>{{ _('Os pedidos e as decisões aparecem aqui. Para planear uma ausência, comece pelas datas.') }}</p><a href="#leave-request">{{ _('Criar um pedido') }} {{ icon('arrow') }}</a></div>
+    <div class="empty-state"><span class="balance-symbol">{{ icon('leave') }}</span><h3>{{ _('Sem pedidos neste ano') }}</h3><p>{{ _('Os pedidos e as decisões aparecem aqui. Para planear uma ausência, comece pelas datas.') if may_register else _('Os pedidos e as decisões aparecem aqui.') }}</p>{% if may_register %}<a href="#leave-request">{{ _('Criar um pedido') }} {{ icon('arrow') }}</a>{% endif %}</div>
     {% endif %}
   </section>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ asset('leave-preview.js') }}" defer></script>{% endblock %}
+{% block scripts %}{% if may_register %}<script src="{{ asset('leave-preview.js') }}" defer></script>{% endif %}{% endblock %}

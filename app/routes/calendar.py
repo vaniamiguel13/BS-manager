@@ -6,8 +6,8 @@ from flask_login import current_user, login_required
 
 from .. import db
 from ..holidays import holidays
-from ..models import Event, LeaveRequest, Milestone, Organisation, Project
-from ..services import projects
+from ..models import Event, LeaveRequest, Milestone, Organisation, Project, User
+from ..services import people, projects
 from ..utils import parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -75,11 +75,11 @@ def events():
         LeaveRequest.user.has(active=True),
         LeaveRequest.start_date < end,
         LeaveRequest.end_date >= start,
-    ).all()
+    ).options(db.joinedload(LeaveRequest.user).joinedload(User.record)).all()
     for leave in leaves:
         pending = leave.status == LeaveRequest.PENDING
-        # Pedidos pendentes só são visíveis para o próprio e para administradores.
-        if pending and leave.user_id != current_user.id and not current_user.is_admin:
+        # Pedidos pendentes só são visíveis para o próprio, para quem lidera a sua equipa e para administradores.
+        if pending and leave.user_id != current_user.id and not current_user.is_admin and not current_user.leads(leave.user):
             continue
         label = _(leave.label_for(current_user))
         result.append({
@@ -130,7 +130,16 @@ def events():
             "description": _("Marco concluído.") if item.done_on else "", "link": _("Abrir o projeto"), "linkUrl": url_for("projects.show", project_id=item.project_id),
         })
 
+    for item in people.celebrations(start, end - timedelta(days=1)):
+        result.append({"title": _celebration(item), "start": item.on.isoformat(), "allDay": True, "color": "#a21caf", "textColor": "#ffffff", "kind": "celebracao"})
+
     return jsonify(result)
+
+
+def _celebration(item):
+    if item.years is None:
+        return _("Aniversário de {name}", name=item.person.name)
+    return _("{name}: 1 ano na equipa" if item.years == 1 else "{name}: {years} anos na equipa", name=item.person.name, years=item.years)
 
 
 @bp.route("/evento", methods=["POST"])

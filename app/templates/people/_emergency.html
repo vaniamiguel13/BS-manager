@@ -1,0 +1,7 @@
+<fieldset><legend>{{ _('Contacto de emergência') }}</legend>
+<div class="grid grid-2">
+  {{ f.text(form, 'emergency_name', _('Nome'), limit=120) }}
+  {{ f.text(form, 'emergency_relation', _('Relação'), limit=60, placeholder=_('ex.: irmã')) }}
+</div>
+{{ f.text(form, 'emergency_phone', _('Telefone'), 'tel', limit=40) }}
+</fieldset>

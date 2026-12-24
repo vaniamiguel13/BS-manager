@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ item.title }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('documents.index') }}">{{ icon('back') }}{{ _('Documentos') }}</a>
+<div class="page-header record-header">
+  <div><h1>{{ item.title }}</h1><p class="record-facts">{{ _('Edição {number} de {date}', number=edition.number, date=edition.published_at|attendance_local|d) }}{% if item.user %} · {{ _('Só para {name}', name=item.user.name) }}{% endif %}</p></div>
+  {% if can_edit %}<div class="actions">{% if not item.archived_at %}<a class="btn btn-light" href="{{ url_for('documents.edit', document_id=item.id) }}">{{ _('Editar') }}</a>{% endif %}{{ f.post(url_for('documents.archive', document_id=item.id), _('Reativar') if item.archived_at else _('Arquivar'), item.version, class='btn btn-light') }}</div>{% endif %}
+</div>
+{% if item.archived_at %}<p class="notice">{{ _('Documento arquivado. Só quem trata de Pessoas o vê.') }}</p>{% endif %}
+<div class="{{ 'record-layout' if manages }}">
+<div class="record-main">
+  <section class="card document-text">
+    {% if edition.body %}<p class="pre-line">{{ edition.body }}</p>{% endif %}
+    {% if edition.file %}<p><a class="btn btn-light" href="{{ url_for('documents.download', document_id=item.id, number=edition.number) }}">{{ icon('file') }}{{ edition.file.name }} <span class="muted">({{ edition.file.size|file_size }})</span></a></p>{% endif %}
+    {% if asks %}<form method="post" action="{{ url_for('documents.confirm', document_id=item.id) }}" class="confirm-reading">{{ csrf() }}<input type="hidden" name="edition" value="{{ edition.number }}"><button class="btn btn-primary">{{ _('Li e compreendi') }}</button></form>
+    {% elif confirmed %}<p class="empty-inline">{{ icon('check') }} {{ _('Confirmou a leitura em {date}.', date=confirmed.read_at|attendance_local|d) }}</p>{% endif %}
+  </section>
+  {% if item.editions|length > 1 %}
+  <details class="card form-details"><summary>{{ _('Edições anteriores') }}</summary>
+    <ul class="plain entry-list">{% for old in item.editions if old.number != edition.number %}<li><strong>{{ _('Edição {number} de {date}', number=old.number, date=old.published_at|attendance_local|d) }}</strong><span class="entry-note">{{ old.published_by.name }}</span>{% if old.body %}<p class="pre-line">{{ old.body }}</p>{% endif %}{% if old.file %}<a href="{{ url_for('documents.download', document_id=item.id, number=old.number) }}">{{ old.file.name }}</a>{% endif %}</li>{% endfor %}</ul></details>
+  {% endif %}
+  {% include "_history.html" %}
+</div>
+{% if manages %}
+<div class="record-side">
+  <section class="card"><div class="card-header"><h2>{{ _('Quem leu') }}</h2>{% if readers %}<span class="count-pill">{{ readers|map('last')|select|list|length }}/{{ readers|length }}</span>{% endif %}</div>
+    {% if readers %}<ul class="plain entry-list">{% for person, reading in readers if not reading %}<li class="entry-row"><strong>{{ person.name }}</strong><span class="entry-side is-late">{{ _('Por ler') }}</span></li>{% endfor %}{% for person, reading in readers if reading %}<li class="entry-row"><strong>{{ person.name }}</strong><span class="entry-side">{{ reading.read_at|attendance_local|d }}</span></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Este documento não pede confirmação de leitura.') }}</p>{% endif %}</section>
+</div>
+{% endif %}
+</div>
+{% endblock %}

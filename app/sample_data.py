@@ -8,11 +8,12 @@ from . import db, history
 from .attendance_time import local_to_utc, to_local, utc_now
 from .holidays import holidays
 from .models.customers import search_key
-from .models import (Activity, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, Contact, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline,
-                     GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, OrganisationFile, OrganisationTag, Payment, Pilot, Plan,
-                     Project, RecurringCost, StoredFile, Subscription, SubscriptionChange, Task, TaskEntry, TravelRate, User, WorkSession)
+from .models import (Activity, Announcement, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, Contact, Document, DocumentEdition, DocumentReading, Equipment,
+                     EquipmentLoan, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation,
+                     OrganisationFile, OrganisationTag, Payment, Pilot, Plan, Project, RecurringCost, StaffChecklist, StaffRecord, StaffStep, StoredFile, Subscription,
+                     SubscriptionChange, Task, TaskEntry, Training, TravelRate, User, WorkSession)
 from .money import edit_money, vat_added, vat_within
-from .services import attendance, attendance_requests, bank, expenses, invoices, leave, projects, subscriptions, todo
+from .services import attendance, attendance_requests, bank, expenses, invoices, leave, people as staff, projects, subscriptions, todo
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -161,6 +162,46 @@ MILESTONES = ((4, "Arranque", -20, True), (4, "Primeiros exames recebidos", 6, F
 # Task, person, text.
 COMMENTS = ((2, "rui", "O firewall do hospital só abre à quinta-feira. @Marta, consegues falar com a informática?"), (2, "marta", "Falei com a Clara. Abrem amanhã às 9h."),
             (1, "andre", "Faltam dois nomes na lista. @Inês, pedes à coordenação?"))
+
+# Person, role, department, who they answer to (None: the administrator), contract, days since the start, days until the contract and the trial period end.
+RECORDS = (
+    ("ines", "Comunicação e clientes", "Comercial", None, "semtermo", 725, None, None),
+    ("rui", "Engenharia de software", "Engenharia", None, "semtermo", 1290, None, None),
+    ("marta", "Engenharia de interface", "Engenharia", "rui", "certo", 320, 45, None),
+    ("tiago", "Ciência de dados", "Investigação", "sofia", "bolsa", 200, 165, None),
+    ("sofia", "Investigação e pessoas", "Investigação", None, "semtermo", 940, None, None),
+    ("andre", "Infraestrutura", "Engenharia", "rui", "certo", 70, 295, 20),
+)
+# Who wrote an emergency contact, and who shares a birthday, so many days from today.
+EMERGENCY = {"ines": ("Helena Falcão", "mãe"), "rui": ("Carla Tavares", "irmã"), "marta": ("Jorge Quintela", "pai"), "sofia": ("Miguel Abrantes", "marido")}
+BIRTHDAYS = {"rui": 4, "tiago": 40}
+# Type, name, serial number, bought and end of warranty in days from today, loans (person, from and until in days from today).
+EQUIPMENT = (
+    ("portatil", "MacBook Air 13", "DEMO-0001", -500, 230, (("ines", -495, None),)),
+    ("portatil", "ThinkPad T14", "DEMO-0002", -900, -170, (("rui", -890, None),)),
+    ("portatil", "Portátil para desenvolvimento", "DEMO-0003", -64, 1031, (("marta", -60, None),)),
+    ("telemovel", "Telemóvel de serviço", "DEMO-0004", -240, 490, (("sofia", -230, -72), ("andre", -70, None))),
+    ("monitor", "Monitor de 27 polegadas", "DEMO-0005", -300, 430, (("tiago", -190, -30),)),
+    ("chave", "Cartão de acesso ao escritório", "", None, None, (("tiago", -200, None),)),
+)
+# Title, person it is for, asks for a confirmation, text, attached as a file, who already read it.
+DOCUMENTS = (
+    ("Política de teletrabalho", None, True, "O teletrabalho é combinado com a pessoa a quem responde e pedido em Férias.\n\nNos dias em teletrabalho, registe as picagens como no escritório e "
+     "mantenha o horário combinado. Não trabalhe em locais públicos com o ecrã à vista de outras pessoas.", False, ("rui", "marta", "sofia", "ines")),
+    ("Utilização dos equipamentos", None, True, "Bloqueie o ecrã quando se afasta e avise logo se perder um equipamento. O documento completo está em anexo.", True, ("rui", "sofia", "ines", "tiago")),
+    ("Guia de acolhimento", None, False, "Onde fica cada coisa, a quem perguntar e o que esperar no primeiro mês.", False, ()),
+    ("Contrato de trabalho", "marta", False, "", True, ()),
+)
+# Person, course, provider, done and valid until in days from today.
+TRAININGS = (
+    ("rui", "Segurança da informação", "Academia do Cais", -330, 35), ("sofia", "Boas práticas clínicas", "Instituto da Colina", -740, -9),
+    ("tiago", "Estatística aplicada", "Universidade do Vale", -400, None), ("andre", "Administração de redes", "Academia do Cais", -120, 610),
+)
+# Title, text, first and last day on the home page.
+ANNOUNCEMENTS = (
+    ("Escritório fechado na sexta à tarde", "Vai haver obras no edifício. Quem puder fica em teletrabalho a partir das 13h.", -1, 9),
+    ("Novo seguro de saúde", "A partir do próximo mês. A Sofia explica as mudanças na reunião de equipa.", 12, 30),
+)
 
 
 class SampleDataError(RuntimeError):
@@ -487,6 +528,41 @@ def _money(admin, people, named, day):
     return Expense.query.count() + Invoice.query.count()
 
 
+def _staff(admin, people, day):
+    """Records, equipment, documents, training, a list for whoever joined last and announcements. Added once."""
+    if StaffRecord.query.filter(StaffRecord.user_id.in_([person.id for person in people.values()])).first():
+        return 0
+
+    def on(offset):
+        return None if offset is None else day + timedelta(offset)
+
+    for number, (key, title, department, manager, contract, since, ends, trial) in enumerate(RECORDS, 1):
+        name, relation = EMERGENCY.get(key, ("", ""))
+        birthday = on(BIRTHDAYS.get(key))
+        history.save(StaffRecord(user_id=people[key].id), job_title=title, department=department, phone=f"+351 900 000 {100 + number}", manager=people.get(manager, admin), starts_on=on(-since),
+                     contract=contract, contract_ends_on=on(ends), probation_ends_on=on(trial), emergency_name=name, emergency_relation=relation,
+                     emergency_phone=f"+351 900 000 {200 + number}" if name else "", birthday=staff.anniversary(birthday, 2000) if birthday else None, shares_anniversary=key == "ines")
+    for kind, name, serial, bought, warranty, loans in EQUIPMENT:
+        item = Equipment()
+        history.save(item, kind=kind, name=name, serial=serial, bought_on=on(bought), warranty_until=on(warranty))
+        db.session.add_all([EquipmentLoan(equipment_id=item.id, user_id=people[key].id, from_on=on(first), until_on=on(last)) for key, first, last in loans])
+    for title, person, asks, body, attached, read in DOCUMENTS:
+        item = Document()
+        history.save(item, title=title, user=people.get(person), needs_reading=asks, edition=1)
+        db.session.add(DocumentEdition(document_id=item.id, number=1, body=body, published_by_id=people["sofia"].id, file=_paper(admin, "documento.pdf", title) if attached else None))
+        db.session.add_all([DocumentReading(document_id=item.id, user_id=people[key].id, edition=1) for key in read])
+    for key, title, provider, done, valid in TRAININGS:
+        history.save(Training(user_id=people[key].id), title=title, provider=provider, done_on=on(done), expires_on=on(valid))
+    steps = staff.starting_steps(StaffChecklist.JOINING, people["andre"])
+    finished = local_to_utc(datetime.combine(on(-69), time(10)), fold=0)
+    db.session.add(StaffChecklist(user_id=people["andre"].id, kind=StaffChecklist.JOINING, due_on=on(-70), created_by_id=people["sofia"].id, steps=[
+        StaffStep(title=step, done_at=finished if position < len(steps) - 2 else None, done_by_id=people["sofia"].id if position < len(steps) - 2 else None) for position, step in enumerate(steps)]))
+    for title, body, first, last in ANNOUNCEMENTS:
+        history.save(Announcement(created_by_id=people["sofia"].id), title=title, body=body, starts_on=on(first), ends_on=on(last))
+    db.session.flush()
+    return StaffRecord.query.count()
+
+
 def fill():
     admin = User.query.filter_by(is_admin=True, active=True).order_by(User.id).first()
     if admin is None:
@@ -505,6 +581,7 @@ def fill():
     counts["subscriptions"] = _subscriptions(day)
     counts["invoices and expenses"] = _money(admin, people, named, day)
     counts["tasks"] = _tasks(people, named, day)
+    counts["staff records"] = _staff(admin, people, day)
 
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0

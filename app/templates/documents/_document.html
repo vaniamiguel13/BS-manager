@@ -1,0 +1,6 @@
+{{ f.text(form, 'title', _('Título'), required=true, limit=200) }}
+{% if not item %}{{ f.select(form, 'user_id', _('Para quem'), people, required=false, empty=_('Toda a equipa'), optional=false, help=_('Um documento de uma só pessoa, como o contrato, só é visível para ela e para quem trata de Pessoas.')) }}{% endif %}
+{{ f.area(form, 'body', _('Texto'), 20000, rows=10) }}
+{{ f.file(form, 'file', _('Ficheiro'), '.pdf,.png,.jpg,.jpeg', 10485760, required=false, help=_('PDF, PNG ou JPEG até 10 MB. Um novo ficheiro substitui «{name}» na nova edição.', name=latest.file.name) if latest and latest.file else _('PDF, PNG ou JPEG até 10 MB. Pode juntar um ficheiro, escrever o texto, ou os dois.')) }}
+{{ f.check(form, 'needs_reading', _('Pedir confirmação de leitura')) }}
+{% if item %}{{ f.check(form, 'again', _('Pedir que todos voltem a ler'), help=_('Mudar o texto ou o ficheiro cria uma nova edição. As anteriores ficam guardadas.')) }}{% endif %}

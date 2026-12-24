@@ -1,0 +1,7 @@
+{{ f.text(form, 'title', _('Formação ou certificado'), required=true, limit=200) }}
+{{ f.text(form, 'provider', _('Entidade'), limit=120) }}
+<div class="grid grid-2">
+  {{ f.date(form, 'done_on', _('Data'), required=true) }}
+  {{ f.date(form, 'expires_on', _('Válido até'), help=_('O aviso aparece 60 dias antes. Para renovar, registe uma nova formação com o mesmo nome.')) }}
+</div>
+{{ f.file(form, 'file', _('Certificado'), '.pdf,.png,.jpg,.jpeg', 10485760, required=false, help=_('PDF, PNG ou JPEG até 10 MB. Um novo ficheiro substitui «{name}».', name=item.file.name) if item and item.file else _('PDF, PNG ou JPEG até 10 MB.')) }}

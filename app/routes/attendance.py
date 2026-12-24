@@ -12,15 +12,14 @@ from ..csv_files import csv_response, csv_text
 from ..models import AttendanceAudit, AttendanceRequest, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
                                split_sessions, to_local, utc_now)
-from ..services import attendance as operations, attendance_requests as proposals
+from ..services import attendance as operations, attendance_requests as proposals, people
 from ..utils import admin_required, parse_month
 
 bp = Blueprint('attendance', __name__, url_prefix='/picagens')
 
 
 def _selected_user():
-    user_id = request.values.get('user', type=int)
-    return db.get_or_404(User, user_id) if current_user.is_admin and user_id else current_user
+    return people.viewed(current_user, request.values.get('user', type=int))
 
 
 def sessions_between(user_id, first, following, voided=False):
@@ -80,20 +79,20 @@ def page(status=200, user=None):
     first, following = parse_month(request.args.get('mes'))
     month_start, month_end = period_bounds(first, following)
     rows = slices_between(user.id, first, following)
-    # The employee also sees what is still waiting from other months; administrators have that in the review list.
+    # People also see what they are still waiting for from other months; whoever decides has that in the review list.
     is_pending = AttendanceRequest.status == AttendanceRequest.PENDING
     in_month = db.and_(AttendanceRequest.start < month_end, AttendanceRequest.end > month_start)
-    listed = db.and_(in_month, ~is_pending) if current_user.is_admin else db.or_(in_month, is_pending)
+    listed = db.or_(in_month, is_pending) if user.id == current_user.id and not current_user.is_admin else db.and_(in_month, ~is_pending)
     days = OrderedDict()
     for row in rows:
         days.setdefault(row.day, []).append(row)
     return render_template('attendance/index.html', user=user,
-        users=User.query.order_by(User.name).all() if current_user.is_admin else [], first=first,
+        users=people.reviewable(current_user), first=first,
         prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
         days=days, total=sum((row.duration for row in rows), timedelta()),
         voided=sessions_between(user.id, first, following, voided=True) if current_user.is_admin else [],
         requests=AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, listed).order_by(AttendanceRequest.id.desc()).all(),
-        to_review=AttendanceRequest.query.filter(is_pending).order_by(AttendanceRequest.id).all() if current_user.is_admin else []), status
+        to_review=proposals.waiting(current_user)), status
 
 
 @bp.route('/')
@@ -192,7 +191,7 @@ def edit(session_id=None):
 @bp.route('/<int:session_id>/pedir', methods=['GET', 'POST'])
 @login_required
 def propose(session_id=None):
-    """An employee's request to correct a record or add a missing one; an administrator decides."""
+    """An employee's request to correct a record or add a missing one; their team lead or an administrator decides."""
     record = db.get_or_404(WorkSession, session_id) if session_id else None
     if record and record.user_id != current_user.id:
         abort(403)
@@ -204,7 +203,7 @@ def propose(session_id=None):
     if request.method == 'POST':
         saved, status, clock_change = _submit(record, lambda **values: proposals.propose(current_user.id, **values))
         if saved:
-            flash('Pedido enviado. A picagem só muda depois de aprovada por um administrador.', 'success')
+            flash('Pedido enviado. A picagem só muda depois de aprovada.', 'success')
             return redirect(url_for('attendance.index', mes=to_local(saved.start).strftime('%Y-%m')))
     return render_template('attendance/request.html', session=record, clock_change=clock_change), status
 
@@ -226,9 +225,10 @@ def withdraw(request_id):
 
 @bp.route('/pedidos/<int:request_id>/rever', methods=['POST'])
 @login_required
-@admin_required
 def review(request_id):
     proposal = db.get_or_404(AttendanceRequest, request_id)
+    if not proposals.may_decide(current_user, proposal):
+        abort(403)
     try:
         proposals.review(current_user.id, proposal, request.form.get('decision'),
                          request.form.get('review_note', '').strip(), request.form.get('version', type=int))

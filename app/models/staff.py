@@ -45,6 +45,7 @@ class User(UserMixin, db.Model):
     )
 
     areas = db.relationship("AreaAccess", cascade="all, delete-orphan")
+    record = db.relationship("StaffRecord", uselist=False, back_populates="user", foreign_keys="StaffRecord.user_id")
 
     def can(self, area, edit=False):
         """Whether this person may open a business area, or change it when edit is set."""
@@ -57,6 +58,10 @@ class User(UserMixin, db.Model):
     def with_area(cls, area):
         """Active people who may open a business area, by name."""
         return cls.query.filter(cls.active, db.or_(cls.is_admin, cls.areas.any(AreaAccess.area == area))).order_by(cls.name).all()
+
+    def leads(self, person):
+        """Whether that person answers directly to this one, who then reviews their leave and corrections."""
+        return person.record is not None and person.record.manager_id == self.id
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -239,6 +244,8 @@ class LeaveRequest(db.Model):
         "outro": "Outro",
     }
     REMOTE = "teletrabalho"
+    # Health data: a team lead only learns the dates, and never decides.
+    MEDICAL = "baixa"
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
@@ -268,8 +275,9 @@ class LeaveRequest(db.Model):
         return self.kind == self.REMOTE
 
     def label_for(self, viewer):
-        """Colleagues learn who works remotely, but only that someone else is unavailable."""
-        if self.is_remote or viewer.is_admin or viewer.id == self.user_id:
+        """Colleagues learn who works remotely, but only that someone else is unavailable. A team lead also
+        learns the type, except for medical leave."""
+        if self.is_remote or viewer.is_admin or viewer.id == self.user_id or (self.kind != self.MEDICAL and viewer.leads(self.user)):
             return self.kind_label
         return "Indisponível"
 

@@ -1200,3 +1200,32 @@ th.data-number, .revenue-table .data-number { text-align: right; }
   .week-grid td[data-label]::before { content: attr(data-label); }
   .week-cell input { min-height: 44px; }
 }
+
+/* People: directory, records, documents and announcements. */
+.person-title { display: flex; align-items: center; gap: 16px; }
+.person-title .user-avatar { width: 52px; height: 52px; font-size: 19px; }
+.person-title h1 { margin-bottom: 2px; }
+.private-note { margin: 0 0 14px; }
+.staff-list + .staff-list { margin-top: 12px; }
+.staff-list .check-list li { flex-wrap: wrap; }
+.staff-list .check-list .entry-note { margin: 0; }
+.staff-list .check-list form, .staff-list span.check-button { flex: 1 1 260px; }
+.staff-list span.check-button { cursor: default; }
+.document-text .pre-line { max-width: 72ch; line-height: 1.7; overflow-wrap: anywhere; }
+.confirm-reading { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border); }
+.notice-list .pre-line, .notice-board .pre-line { max-width: 72ch; margin: 6px 0; overflow-wrap: anywhere; }
+.notice-board article + article { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.notice-board .entry-note { margin-bottom: 0; }
+.notice-board .pre-line { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+.notice-board h3 { margin: 0; font: 700 16px var(--body); overflow-wrap: anywhere; }
+.dot.celebration-dot { background: #a21caf; }
+.user-identity a { font-weight: 700; }
+.staff-entry { flex-direction: row; gap: 0 18px; }
+.staff-overview { margin-bottom: 24px; }
+.record-side .card > p:last-child, .record-side .result-list:last-child { margin-bottom: 0; }
+@media (min-width: 1000px) {
+  /* Four cards read better in pairs than as three and one. */
+  .dashboard-sales:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) { .staff-list .check-list .entry-note { margin: 0 0 8px 31px; } .staff-list .check-list li { gap: 0 12px; } }
+.leave-layout.is-single { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'history'; }

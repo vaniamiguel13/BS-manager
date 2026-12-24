@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Equipa') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Equipa') }}</h1><div class="actions"><a class="btn btn-light" href="{{ url_for('people.show', user_id=current_user.id) }}">{{ _('A minha ficha') }}</a></div></div>
+<form method="get" class="filters list-filters">
+  <label>{{ _('Procurar') }} <input type="search" name="q" value="{{ text }}" maxlength="200" placeholder="{{ _('Nome, função ou email') }}"></label>
+  {% if departments %}<label>{{ _('Departamento') }} <select name="departamento"><option value="">{{ _('Todos') }}</option>{% for name in departments %}<option value="{{ name }}" {{ 'selected' if name == department }}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+<section class="card">
+{% if people %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Nome') }}</th><th>{{ _('Email') }}</th><th>{{ _('Telefone') }}</th><th>{{ _('Departamento') }}</th><th>{{ _('Responde a') }}</th></tr></thead>
+    <tbody>{% for person in people %}{% set record = person.record %}<tr>
+      <td class="data-main"><div class="user-identity"><span class="user-avatar" aria-hidden="true">{{ person.name[:1]|upper }}<span style="background: {{ person.color }}"></span></span><div><a href="{{ url_for('people.show', user_id=person.id) }}">{{ person.name }}</a>{% if record and record.job_title %}<span class="entry-note">{{ record.job_title }}</span>{% endif %}</div></div></td>
+      <td data-label="{{ _('Email') }}" class="data-wide"><a href="mailto:{{ person.email }}">{{ person.email }}</a></td>
+      <td data-label="{{ _('Telefone') }}">{% if record and record.phone %}<a href="tel:{{ record.phone|replace(' ', '') }}">{{ record.phone }}</a>{% else %}—{% endif %}</td>
+      <td data-label="{{ _('Departamento') }}">{{ record.department if record and record.department else '—' }}</td>
+      <td data-label="{{ _('Responde a') }}">{{ record.manager.name if record and record.manager else '—' }}</td></tr>{% endfor %}</tbody>
+  </table>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('users') }}</span><h3>{{ _('Ninguém corresponde à procura') }}</h3><p>{{ _('Experimente só o primeiro nome ou retire o departamento.') }}</p></div>{% endif %}
+</section>
+{% endblock %}

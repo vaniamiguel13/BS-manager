@@ -72,6 +72,7 @@
       <div class="account-dropdown">
         <div class="account-identity"><strong>{{ current_user.name }}</strong><span>{{ _('Administrador') if current_user.is_admin else _('Colaborador') }}</span></div>
         <a href="{{ url_for('auth.profile') }}" {% if ep == 'auth.profile' %}aria-current="page"{% endif %}>{{ icon('user') }}{{ _('O meu perfil') }}</a>
+        <a href="{{ url_for('people.show', user_id=current_user.id) }}" {% if ep == 'people.show' and request.view_args.user_id == current_user.id %}aria-current="page"{% endif %}>{{ icon('briefcase') }}{{ _('A minha ficha') }}</a>
         <a href="{{ url_for('releases.index') }}" {% if ep == 'releases.index' %}aria-current="page"{% endif %}>{{ icon('spark') }}{{ _('Novidades') }}</a>
         <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button>{{ icon('logout') }}{{ _('Terminar sessão') }}</button></form>
       </div>
