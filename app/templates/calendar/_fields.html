@@ -12,3 +12,7 @@
   <label>{{ _('Até') }} <span class="optional">{{ _('opcional') }}</span> <input type="date" name="end_date" value="{{ values.get('end_date', (event.end or event.start).date().isoformat() if event else '') }}" id="ev-end-date"></label>
 </div>
 <label>{{ _('Descrição') }} <textarea name="description" rows="3" maxlength="10000">{{ values.get('description', event.description if event else '') }}</textarea></label>
+{% if organisations %}
+{% set linked = values.get('organisation_id', chosen_organisation or '')|string %}
+<label>{{ _('Organização') }} <span class="optional">{{ _('opcional') }}</span> <select name="organisation_id"><option value="">{{ _('Nenhuma') }}</option>{% for item in organisations %}<option value="{{ item.id }}" {{ 'selected' if linked == item.id|string }}>{{ item.name }}</option>{% endfor %}</select><span class="field-help">{{ _('Só a equipa comercial vê esta ligação. O título e a descrição são visíveis para todos.') }}</span></label>
+{% endif %}

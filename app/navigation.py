@@ -11,6 +11,14 @@ DAILY = (
 )
 # Beside the daily pages on a computer, inside "Mais" on a phone.
 CALENDAR = ("calendar", "calendar", "Calendário", "calendar.index")
+# Pages of each business area, shown to the people given that area.
+AREAS = (
+    ("comercial", "Comercial", "briefcase", (
+        ("customers", "building", "Organizações", "customers.index"),
+        ("opportunities", "target", "Oportunidades", "opportunities.index"),
+        ("sales_report", "chart", "Relatório comercial", "opportunities.report"),
+    )),
+)
 ADMINISTRATION = (
     ("admin", "users", "Utilizadores", "admin.users"),
     ("feedback", "message", "Comentários", "feedback.index"),
@@ -18,8 +26,15 @@ ADMINISTRATION = (
 
 
 def groups():
-    """Named groups of pages this person may open. A new module adds its group here."""
-    return [("Gestão", "users", ADMINISTRATION)] if current_user.is_admin else []
+    """Named groups of pages this person may open."""
+    shown = [(title, icon, pages) for area, title, icon, pages in AREAS if current_user.can(area)]
+    return shown + [("Gestão", "users", ADMINISTRATION)] if current_user.is_admin else shown
+
+
+def current():
+    """The menu entry of this page: its own endpoint when listed, otherwise its blueprint."""
+    own = {page[3]: page[0] for _area, _title, _icon, pages in AREAS for page in pages}
+    return own.get(request.endpoint, request.blueprint)
 
 
 def init_app(app):
@@ -27,4 +42,4 @@ def init_app(app):
     def navigation():
         if not current_user.is_authenticated:
             return {}
-        return {"nav_daily": DAILY, "nav_calendar": CALENDAR, "nav_groups": groups(), "nav_current": request.blueprint}
+        return {"nav_daily": DAILY, "nav_calendar": CALENDAR, "nav_groups": groups(), "nav_current": current()}

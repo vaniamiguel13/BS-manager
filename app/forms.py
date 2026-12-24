@@ -1,0 +1,144 @@
+"""Read a submitted form once: clean each value and keep every problem next to its field."""
+from datetime import date, timedelta
+import re
+
+from .attendance_time import local_to_utc
+from .i18n import flash, gettext as _
+from .money import MAXIMUM, edit_money, parse_money
+from .utils import now, parse_date, parse_datetime
+
+EMAIL = re.compile(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+")
+
+
+def shown(value):
+    """How a stored value looks inside a form control."""
+    if value is None or value is False:
+        return ""
+    if value is True:
+        return "1"
+    if isinstance(value, date):
+        return value.isoformat()
+    return str(value)
+
+
+class Form:
+    """The values, errors and concurrent changes of one form.
+
+    Without submitted data it shows the initial values. After a rejected request it shows
+    exactly what was typed.
+    """
+
+    def __init__(self, initial=None, submitted=None, version=None):
+        self.initial = {name: shown(value) for name, value in (initial or {}).items()}
+        self.submitted, self.version = submitted, version
+        self.errors, self.current, self.stale = {}, {}, False
+
+    # ── Shown by the templates ──
+
+    def value(self, name):
+        source = self.initial if self.submitted is None else self.submitted
+        return source.get(name, "")
+
+    def is_first_error(self, name):
+        return next(iter(self.errors), None) == name
+
+    # ── Read by the routes. Each returns the clean value, or None after recording an error. ──
+
+    def fail(self, name, message, **values):
+        self.errors.setdefault(name, _(message, **values))
+
+    def raw(self, name):
+        return self.submitted.get(name, "").replace("\r\n", "\n").strip()
+
+    def text(self, name, limit, required=False):
+        value = self.raw(name)
+        if required and not value:
+            self.fail(name, "Preencha este campo.")
+        elif len(value) > limit:
+            self.fail(name, "Use no máximo {limit} caracteres.", limit=limit)
+        return value
+
+    def email(self, name):
+        value = self.text(name, 255).lower()
+        if value and not EMAIL.fullmatch(value):
+            self.fail(name, "Indique um email válido.")
+        return value
+
+    def checked(self, name):
+        return bool(self.submitted.get(name))
+
+    def choice(self, name, options, required=True):
+        value = self.raw(name)
+        if value in options:
+            return value
+        if value or required:
+            self.fail(name, "Escolha uma opção da lista.")
+        return None
+
+    def record(self, name, records, required=False):
+        """The chosen record out of those offered."""
+        value = self.raw(name)
+        found = next((item for item in records if str(item.id) == value), None)
+        if found is None and (value or required):
+            self.fail(name, "Escolha uma opção da lista.")
+        return found
+
+    def date(self, name, required=False):
+        raw = self.raw(name)
+        value = parse_date(raw)
+        if raw and (value is None or not 1900 <= value.year <= 9998):
+            self.fail(name, "Indique uma data válida.")
+            return None
+        if required and not raw:
+            self.fail(name, "Indique a data.")
+        return value
+
+    def money(self, name, required=False):
+        """An amount in cents."""
+        raw = self.raw(name)
+        if not raw:
+            if required:
+                self.fail(name, "Indique o valor.")
+            return None
+        try:
+            value = parse_money(raw)
+        except ValueError:
+            self.fail(name, "Indique um valor como {example}.", example=edit_money(125050))
+            return None
+        if value > MAXIMUM:
+            self.fail(name, "O valor é demasiado alto.")
+            return None
+        return value
+
+    def moment(self, name, required=True):
+        """A local date and time that has already passed, as a UTC instant."""
+        value = parse_datetime(self.raw(name))
+        if value is None or not 1900 <= value.year <= 9998:
+            if required or self.raw(name):
+                self.fail(name, "Indique a data e a hora.")
+            return None
+        if value > now() + timedelta(minutes=5):
+            self.fail(name, "A data não pode ser no futuro.")
+            return None
+        return local_to_utc(value, fold=0)
+
+    def accepted(self, version=None):
+        """Whether the values can be saved. Pass the record's version when changing one.
+
+        If someone else saved first, what was typed stays in the form with the saved value under
+        each field that differs. The person decides, instead of losing work or overwriting it.
+        """
+        self.stale = version is not None and self.submitted.get("version") != str(version)
+        if self.stale:
+            self.current = {name: value for name, value in self.initial.items() if value != self.raw(name)}
+            flash("Alguém alterou este registo depois de o ter aberto. Compare os valores guardados e guarde de novo.", "error")
+        elif self.errors:
+            flash("Reveja os campos assinalados.", "error")
+        return not self.errors and not self.stale
+
+    @property
+    def status(self):
+        """The HTTP status of the page that shows this form."""
+        if self.submitted is None:
+            return 200
+        return 409 if self.stale else 400

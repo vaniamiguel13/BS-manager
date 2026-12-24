@@ -2,7 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. CRM, subscriptions, and accounting are outside this release.
+administration. Customers and sales opportunities were added next. Subscriptions,
+finance and the other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 
@@ -248,6 +249,8 @@ browsers in a separate test-tools directory, make the package available through
 
 ```bash
 python scripts/check-browser.py
+python scripts/check-browser.py --responsive
+python scripts/check-browser.py --business
 ```
 
 What it does: serves a disposable CSRF-enabled fixture only on loopback and checks

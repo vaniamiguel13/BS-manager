@@ -81,8 +81,8 @@ def main():
         result = {}
         for table in record['after']:
             query = ("SET TIME ZONE 'UTC'; SELECT count(*)::text || ':' || "
-                     "md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'')) "
-                     'FROM "' + table + '" t;')
+                     "md5(COALESCE(string_agg(digest,E'\\n' ORDER BY digest),'')) "
+                     'FROM (SELECT md5(row_to_json(t)::text) AS digest FROM "' + table + '" t) d;')
             result[table] = run([DOCKER, 'exec', database, 'psql', '-U', 'bsmanager_owner', '-d', 'bsmanager',
                                  '-At', '-v', 'ON_ERROR_STOP=1', '-c', query]).splitlines()[-1]
         return result

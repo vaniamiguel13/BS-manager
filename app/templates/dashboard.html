@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
 {% from "_icons.html" import icon %}
+{% from "customers/_steps.html" import step_item with context %}
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
@@ -79,6 +80,19 @@
   </section>
 </div>
 </div>
+
+{% if steps or expiring %}
+<div class="grid{{ ' grid-2' if steps and expiring }} dashboard-sales">
+{% if steps %}<section class="card">
+  <div class="card-header"><h2>{{ _('Os meus próximos passos') }}</h2><span class="section-icon">{{ icon('target') }}</span></div>
+  <ul class="plain step-list">{% for step in steps %}{{ step_item(step, day, url_for('dashboard.index'), can_sell, show_organisation=true) }}{% endfor %}</ul>
+</section>{% endif %}
+{% if expiring %}<section class="card">
+  <div class="card-header"><h2>{{ _('Documentos a expirar') }}</h2><span class="section-icon">{{ icon('file') }}</span></div>
+  <ul class="plain entry-list">{% for item in expiring %}<li><a href="{{ url_for('customers.show', organisation_id=item.organisation_id) }}#ficheiros"><strong>{{ item.file.name }}</strong></a><span class="entry-note">{{ item.organisation.name }} · <span class="is-late">{{ _('Expirou em {date}', date=item.expires_on|d) if item.expires_on < day else _('Válido até {date}', date=item.expires_on|d) }}</span></span></li>{% endfor %}</ul>
+</section>{% endif %}
+</div>
+{% endif %}
 
 {% if events %}
 <section class="card upcoming-events">

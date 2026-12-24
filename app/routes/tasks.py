@@ -1,14 +1,13 @@
-import csv
-import io
 import math
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
-from flask import Blueprint, Response, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from ..i18n import flash, gettext as _, local_target
 from flask_login import current_user, login_required
 
 from .. import db
+from ..csv_files import csv_response, csv_text
 from ..models import TaskEntry, User
 from ..utils import parse_date, parse_month, today
 
@@ -157,21 +156,7 @@ def delete(task_id):
 @login_required
 def export():
     first, _following, query = _filtered_query()
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=";")
-    writer.writerow([_(label) for label in ["Colaborador", "Data", "Projeto", "Tarefa", "Descrição", "Horas"]])
-    for e in query.all():
-        writer.writerow([
-            _csv_text(e.user.name), e.date.isoformat(), _csv_text(e.project), _csv_text(e.title), _csv_text(e.description),
-            f"{e.hours:.2f}".replace(".", ","),
-        ])
-    return Response(
-        "﻿" + out.getvalue(),
-        mimetype="text/csv",
-        headers={"Content-Disposition": f"attachment; filename=tarefas-{first:%Y-%m}.csv", "Cache-Control": "no-store"},
-    )
-
-
-def _csv_text(value):
-    value = value or ""
-    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r", "\n")) else value
+    header = [_(label) for label in ["Colaborador", "Data", "Projeto", "Tarefa", "Descrição", "Horas"]]
+    return csv_response(f"tarefas-{first:%Y-%m}", header, (
+        [csv_text(e.user.name), e.date.isoformat(), csv_text(e.project), csv_text(e.title), csv_text(e.description),
+         f"{e.hours:.2f}".replace(".", ",")] for e in query))

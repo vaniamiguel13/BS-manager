@@ -65,6 +65,10 @@
       field('detail-author').hidden = !details.author;
       field('detail-author').textContent = details.author ? `${config.createdBy} ${details.author}` : '';
       field('detail-desc').textContent = details.description || '';
+      const link = field('detail-organisation').querySelector('a');
+      link.parentElement.hidden = !details.organisation;
+      link.textContent = details.organisation || '';
+      if (details.organisation) link.href = details.organisationUrl;
       const editable = details.kind === 'evento' && details.canEdit;
       const remove = field('detail-delete');
       const edit = field('detail-edit');

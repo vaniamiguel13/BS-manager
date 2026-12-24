@@ -1,0 +1,5 @@
+{{ f.file(form, 'file', _('Ficheiro'), '.pdf,.png,.jpg,.jpeg', 10485760, help=_('PDF, PNG ou JPEG até 10 MB. Não inclua dados de doentes.')) }}
+<div class="grid grid-2">
+  {{ f.select(form, 'kind', _('Tipo'), kinds) }}
+  {{ f.date(form, 'expires_on', _('Válido até'), help=_('Aparece na página inicial 30 dias antes.')) }}
+</div>

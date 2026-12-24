@@ -4,11 +4,11 @@ import secrets
 from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import db, login_manager
-from .holidays import is_working_day
-from .utils import now
-from .db_types import UTCDateTime
-from .attendance_time import utc_now
+from .. import db, login_manager
+from ..holidays import is_working_day
+from ..utils import now
+from ..db_types import UTCDateTime
+from ..attendance_time import utc_now
 
 
 class User(UserMixin, db.Model):
@@ -51,6 +51,11 @@ class User(UserMixin, db.Model):
             raise ValueError(f"Unknown area: {area}")
         level = AreaAccess.EDIT if self.is_admin else next((a.level for a in self.areas if a.area == area), None)
         return level == AreaAccess.EDIT or (level == AreaAccess.VIEW and not edit)
+
+    @classmethod
+    def with_area(cls, area):
+        """Active people who may open a business area, by name."""
+        return cls.query.filter(cls.active, db.or_(cls.is_admin, cls.areas.any(AreaAccess.area == area))).order_by(cls.name).all()
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -271,7 +276,7 @@ class LeaveRequest(db.Model):
 
     def working_days(self, year=None):
         weekdays = {int(day) for day in (self.working_weekdays or "0,1,2,3,4").split(',')}
-        from .holidays import holidays
+        from ..holidays import holidays
         return sum(1 for d in self.dates() if d.weekday() in weekdays and d not in holidays(d.year)
                    and (year is None or d.year == year))
 
@@ -290,8 +295,10 @@ class Event(db.Model):
     all_day = db.Column(db.Boolean, default=False, nullable=False)
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     created_at = db.Column(db.DateTime, default=now, nullable=False)
+    organisation_id = db.Column(db.Integer, db.ForeignKey("organisation.id", name="fk_event_organisation"), index=True)
 
     created_by = db.relationship("User")
+    organisation = db.relationship("Organisation")
 
 
 class LeaveAudit(db.Model):

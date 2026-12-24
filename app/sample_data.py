@@ -3,10 +3,11 @@ from datetime import datetime, time, timedelta
 import random
 import secrets
 
-from . import db
+from . import db, history
 from .attendance_time import local_to_utc, to_local
 from .holidays import holidays
-from .models import AreaAccess, AttendanceRequest, Event, Feedback, LeaveRequest, TaskEntry, User, WorkSession
+from .models import (Activity, AreaAccess, AttendanceRequest, Contact, Event, Feedback, FollowUp, LeaveRequest, Opportunity,
+                     Organisation, OrganisationFile, OrganisationTag, Pilot, StoredFile, TaskEntry, User, WorkSession)
 from .services import attendance, attendance_requests, leave
 from .utils import today
 
@@ -39,6 +40,48 @@ FEEDBACK = (
     ("marta", "problema", "/picagens/", "No telemóvel demorei a encontrar o botão para pedir uma correção."),
     ("tiago", "ideia", "/tarefas/", "Gostava de repetir as tarefas da semana passada com um só clique."),
 )
+
+# Name, type, country, address, tags, responsible person, contacts (name, role), created how many days ago.
+ORGANISATIONS = (
+    ("Hospital da Serra Alta", "cliente", "PT", "Avenida do Mirante, 12, Serra Alta", ("hospital público", "norte"), "ines",
+     (("Teresa Valadão", "Direção de Radiologia"), ("Hugo Penedo", "Compras")), 420),
+    ("Centro de Diagnóstico Marés Vivas", "potencial", "PT", "Rua da Foz, 3, Marés Vivas", ("clínica privada",), "ines",
+     (("Leonor Sardinha", "Direção clínica"),), 95),
+    ("Clínica do Vale Novo", "potencial", "PT", "Largo do Chafariz, 8, Vale Novo", ("clínica privada", "centro"), "ines",
+     (("Duarte Meireles", "Gerência"),), 80),
+    ("Hospital Santa Aurélia", "potencial", "PT", "Estrada Nova, 210, Santa Aurélia", ("hospital público", "sul"), None,
+     (("Clara Bettencourt", "Informática"), ("Nuno Alvarenga", "Radiologia")), 60),
+    ("Radiología Monte Azul", "potencial", "ES", "Calle del Faro, 41, Monte Azul", ("internacional",), "ines",
+     (("Elena Rubial", "Dirección"),), 50),
+    ("Unidade de Saúde Ribeira Clara", "cliente", "PT", "Praça da Ribeira, 1, Ribeira Clara", ("centro",), None,
+     (("Sílvia Rebordão", "Coordenação"),), 300),
+    ("Fundação Passo Largo", "parceiro", "PT", "Rua das Tílias, 55, Passo Largo", ("investigação",), "ines",
+     (("Óscar Tavira", "Projetos"),), 200),
+    ("Nuvem Costeira, Lda.", "fornecedor", "PT", "Parque Tecnológico, Lote 9, Costeira", (), None, (), 150),
+)
+# Organisation, title, stage, value in euros, expected or closed days from today, reason lost.
+OPPORTUNITIES = (
+    (0, "Renovação anual", "ganho", 18000, -40, None),
+    (0, "Mais dois postos de leitura", "proposta", 7500, 25, None),
+    (1, "Rastreio na unidade central", "demonstracao", 12000, 45, None),
+    (2, "Leitura assistida", "contactado", 6400, 70, None),
+    (3, "Piloto com a Radiologia", "piloto", 24000, 100, None),
+    (4, "Entrada em Espanha", "novo", 30000, 150, None),
+    (5, "Contrato inicial", "ganho", 9600, -200, None),
+    (5, "Integração com o arquivo de imagem", "perdido", 5000, -75, "orcamento"),
+    (2, "Formação da equipa", "perdido", 1800, -20, "momento"),
+)
+# Organisation, type, days ago, what was said.
+ACTIVITIES = (
+    (0, "reuniao", 6, "Reunião de acompanhamento. Pediram uma proposta para mais dois postos."),
+    (0, "email", 20, "Enviado o resumo da utilização do trimestre."),
+    (1, "chamada", 3, "Querem ver uma demonstração com a equipa clínica."),
+    (1, "nota", 2, "Preferem reuniões à quinta-feira de manhã."),
+    (3, "reuniao", 12, "Definidos os critérios de sucesso do piloto."),
+    (4, "email", 9, "Primeiro contacto. Pediram informação em espanhol."),
+    (5, "chamada", 41, "Tudo a funcionar. Voltar a falar antes da renovação."),
+)
+STEPS = ((0, "Enviar a proposta dos dois postos", 1, "ines"), (1, "Marcar a demonstração", -2, "ines"), (3, "Rever os resultados intermédios", 5, "ines"))
 
 
 class SampleDataError(RuntimeError):
@@ -125,6 +168,68 @@ def _correction(user):
     return 1
 
 
+def _document(text):
+    """A one-page PDF, so the sample document opens like a real one."""
+    page = f"BT /F1 20 Tf 60 760 Td ({text}) Tj ET".encode("latin-1", "replace")
+    parts = (b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n%s\nendstream" % (len(page), page),
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    data, offsets = b"%PDF-1.4\n", []
+    for number, part in enumerate(parts, 1):
+        offsets.append(len(data))
+        data += b"%d 0 obj\n%s\nendobj\n" % (number, part)
+    table = b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return data + b"xref\n0 %d\n0000000000 65535 f \n%strailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(parts) + 1, table, len(parts) + 1, len(data))
+
+
+def _customers(admin, people, day):
+    """Organisations with everything a sale goes through. Repeating only plans new steps when none are left."""
+    created, by_index = 0, {}
+
+    def moment(days_ago, hour=11):
+        return local_to_utc(datetime.combine(day - timedelta(days_ago), time(hour)), fold=0)
+
+    for index, (name, kind, country, address, tags, owner, contacts, age) in enumerate(ORGANISATIONS):
+        organisation = Organisation.query.filter_by(name=name).first()
+        if organisation is None:
+            organisation = Organisation(created_at=moment(age), tag_rows=[OrganisationTag(tag=tag) for tag in tags])
+            history.save(organisation, name=name, kind=kind, country=country, address=address, owner=people.get(owner))
+            for number, (person, role) in enumerate(contacts):
+                db.session.add(Contact(organisation_id=organisation.id, name=person, role=role, phone="",
+                                       email=f"contacto{number + 1}@organizacao{index + 1}.invalid", do_not_contact=number == 1))
+            by_index[index] = organisation
+            created += 1
+    if created == len(ORGANISATIONS):
+        for index, title, stage, euros, offset, reason in OPPORTUNITIES:
+            closed = stage in (Opportunity.WON, Opportunity.LOST)
+            when = day + timedelta(offset)
+            history.save(Opportunity(organisation_id=by_index[index].id, created_at=moment(max(1, 30 - offset))),
+                         title=title, stage=stage, value_cents=euros * 100, owner=by_index[index].owner, lost_reason=reason,
+                         closed_on=when if closed else None, expected_on=None if closed else when)
+        for index, kind, days_ago, body in ACTIVITIES:
+            db.session.add(Activity(organisation_id=by_index[index].id, kind=kind, happened_at=moment(days_ago), body=body, author_id=people["ines"].id))
+        history.save(Pilot(organisation_id=by_index[3].id), title="Piloto na Radiologia", sites="Edifício principal\nUnidade de rastreio",
+                     starts_on=day - timedelta(20), ends_on=day + timedelta(40), status="curso",
+                     criteria="Leitura em menos de 24 horas em 90% dos dias e avaliação positiva da equipa.")
+        for index, name, kind, days in ((0, "contrato-exemplo.pdf", "contrato", 21), (5, "confidencialidade-exemplo.pdf", "confidencialidade", 200)):
+            data = _document("Documento de exemplo")
+            stored = StoredFile(name=name, content_type="application/pdf", size=len(data), data=data, uploaded_by_id=people["ines"].id)
+            db.session.add(OrganisationFile(organisation_id=by_index[index].id, file=stored, kind=kind, expires_on=day + timedelta(days)))
+        start = datetime.combine(day + timedelta(4), time(11))
+        db.session.add(Event(title="Demonstração a um possível cliente", start=start, end=start + timedelta(hours=1),
+                             created_by_id=people["ines"].id, organisation_id=by_index[1].id))
+    organisations = {item.name: item for item in Organisation.query}
+    for index, title, days, person in (*STEPS, (4, "Responder ao pedido de informação", 0, "admin")):
+        organisation = organisations.get(ORGANISATIONS[index][0])
+        assignee = admin if person == "admin" else people[person]
+        if organisation and not organisation.archived_at and not FollowUp.query.filter(
+                FollowUp.organisation_id == organisation.id, FollowUp.assignee_id == assignee.id, FollowUp.done_at.is_(None)).first():
+            db.session.add(FollowUp(organisation_id=organisation.id, title=title, due_on=day + timedelta(days), assignee_id=assignee.id))
+    return created
+
+
 def fill():
     admin = User.query.filter_by(is_admin=True, active=True).order_by(User.id).first()
     if admin is None:
@@ -138,9 +243,11 @@ def fill():
         counts["work logs"] += tasks
     counts["correction requests"] = _correction(people["rui"])
 
+    counts["organisations"] = _customers(admin, people, day)
+
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0
-    if not Event.query.filter(Event.created_by_id.in_(ids), Event.start >= datetime.combine(day, time.min)).first():
+    if not Event.query.filter(Event.created_by_id.in_(ids), Event.organisation_id.is_(None), Event.start >= datetime.combine(day, time.min)).first():
         for title, offset, hour, length in EVENTS:
             start = datetime.combine(day + timedelta(offset), time(hour))
             db.session.add(Event(title=title, start=start, end=start + timedelta(hours=length), created_by_id=people["ines"].id))

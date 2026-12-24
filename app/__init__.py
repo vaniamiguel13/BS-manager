@@ -88,6 +88,8 @@ def create_app(config_overrides=None):
     ZoneInfo(app.config["APP_TIMEZONE"])
     db.init_app(app)
     migrate.init_app(app, db, directory=str(Path(app.root_path).parent / "migrations"))
+    from . import files
+    files.init_app(app)
     csrf.init_app(app)
     from . import assets, i18n
     app.session_interface = assets.SessionInterface()
@@ -102,9 +104,9 @@ def create_app(config_overrides=None):
     login_manager.unauthorized_handler(_request_login)
 
     from . import models  # noqa: F401
-    from .routes import admin, attendance, auth, calendar, dashboard, feedback, leave, releases, tasks
+    from .routes import admin, attendance, auth, calendar, customers, dashboard, feedback, leave, opportunities, releases, tasks
 
-    for module in (auth, dashboard, attendance, tasks, leave, calendar, admin, feedback, releases):
+    for module in (auth, dashboard, attendance, tasks, leave, calendar, customers, opportunities, admin, feedback, releases):
         app.register_blueprint(module.bp)
 
     from . import navigation
@@ -189,8 +191,10 @@ def _register_error_handlers(app):
     from flask_login import AnonymousUserMixin, current_user
     from flask_wtf.csrf import CSRFError
     from sqlalchemy.exc import DataError, OperationalError
-    from werkzeug.exceptions import BadRequest, HTTPException
+    from sqlalchemy.orm.exc import StaleDataError
+    from werkzeug.exceptions import BadRequest, Conflict, HTTPException
 
+    from . import files
     from .i18n import gettext, language_return_url
 
     messages = {
@@ -212,6 +216,8 @@ def _register_error_handlers(app):
             code = 503
         if code >= 500:
             db.session.rollback()
+        if code == 413 and files.upload_limit():
+            message = "O ficheiro é demasiado grande. O registo não foi guardado."
         message = message or messages.get(code, messages[500] if code >= 500 else messages[400])
         headers = [(key, value) for key, value in error.get_headers() if key == "Allow"] if isinstance(error, HTTPException) else []
         try:
@@ -229,6 +235,11 @@ def _register_error_handlers(app):
         app.logger.warning("Rejected unusable input at %s: %s", request.endpoint, type(getattr(error, "orig", error)).__name__)
         return render_error(BadRequest())
 
+    def lost_race(error):
+        # Someone else saved the same record between the version check and this commit.
+        db.session.rollback()
+        return render_error(Conflict())
+
     def expired_form(error):
         if request.endpoint == "auth.login":
             flash(gettext("A página de início de sessão expirou. Tente novamente."), "error")
@@ -240,6 +251,7 @@ def _register_error_handlers(app):
 
     app.register_error_handler(HTTPException, render_error)
     app.register_error_handler(CSRFError, expired_form)
+    app.register_error_handler(StaleDataError, lost_race)
     app.register_error_handler(DataError, reject_value)
     app.register_error_handler(OverflowError, reject_value)
 

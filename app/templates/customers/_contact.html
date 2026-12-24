@@ -1,0 +1,7 @@
+{{ f.text(form, 'name', _('Nome'), required=true, limit=120) }}
+{{ f.text(form, 'role', _('Função'), limit=120, placeholder=_('ex.: Direção de Radiologia')) }}
+<div class="grid grid-2">
+  {{ f.text(form, 'email', _('Email'), type='email', limit=255) }}
+  {{ f.text(form, 'phone', _('Telefone'), type='tel', limit=40) }}
+</div>
+{{ f.check(form, 'do_not_contact', _('Não contactar'), help=_('Fica visível junto ao nome para toda a equipa comercial.')) }}

@@ -1,0 +1,72 @@
+{# Form controls that show their own error, help and any value a colleague saved meanwhile. #}
+{% from "_macros.html" import csrf %}
+
+{% macro notes(form, name, help=none, options=none) %}
+{% if help %}<span class="field-help" id="{{ name }}-help">{{ help }}</span>{% endif %}
+{% if form.errors[name] %}<span class="field-error" id="{{ name }}-error">{{ form.errors[name] }}</span>{% endif %}
+{% if name in form.current %}{% set saved = form.current[name] %}<span class="field-current" id="{{ name }}-current">{{ _('Valor guardado:') }} <strong>{{ (dict(option_pairs(options)).get(saved, saved) if options else saved|recorded) or _('vazio') }}</strong></span>{% endif %}
+{% endmacro %}
+
+{% macro attributes(form, name, required=false, help=none) -%}
+id="{{ name }}" name="{{ name }}"{% if required %} required{% endif %}{% if form.errors[name] %} aria-invalid="true"{% endif %}{% if form.is_first_error(name) %} autofocus{% endif %}
+{%- if help or form.errors[name] or name in form.current %} aria-describedby="{% if help %}{{ name }}-help {% endif %}{% if form.errors[name] %}{{ name }}-error {% endif %}{% if name in form.current %}{{ name }}-current{% endif %}"{% endif %}
+{%- endmacro %}
+
+{% macro caption(name, label, required, optional=true) %}<label for="{{ name }}">{{ label }}{% if not required and optional %} <span class="optional">{{ _('opcional') }}</span>{% endif %}</label>{% endmacro %}
+
+{% macro text(form, name, label, type='text', required=false, limit=none, help=none, suggestions=none, mode=none, placeholder=none, autocomplete='off') %}
+<div class="field">{{ caption(name, label, required) }}
+<input type="{{ type }}" {{ attributes(form, name, required, help) }} value="{{ form.value(name) }}"{% if limit %} maxlength="{{ limit }}"{% endif %}{% if suggestions is not none %} list="{{ name }}-list"{% endif %}{% if mode %} inputmode="{{ mode }}"{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if autocomplete %} autocomplete="{{ autocomplete }}"{% endif %}>
+{% if suggestions is not none %}<datalist id="{{ name }}-list">{% for item in suggestions %}<option value="{{ item }}">{% endfor %}</datalist>{% endif %}
+{{ notes(form, name, help) }}</div>
+{% endmacro %}
+
+{% macro date(form, name, label, required=false, help=none) %}{{ text(form, name, label, 'date', required, help=help, autocomplete=none) }}{% endmacro %}
+
+{% macro money(form, name, label, required=false, help=none) %}{{ text(form, name, label ~ ' (€)', required=required, limit=20, help=help, mode='decimal', placeholder='0.00' if language == 'en' else '0,00') }}{% endmacro %}
+
+{% macro area(form, name, label, limit, rows=3, required=false, help=none) %}
+<div class="field">{{ caption(name, label, required) }}
+<textarea {{ attributes(form, name, required, help) }} rows="{{ rows }}" maxlength="{{ limit }}">{{ form.value(name) }}</textarea>
+{{ notes(form, name, help) }}</div>
+{% endmacro %}
+
+{# options maps codes to labels, or lists records with an id and a name. #}
+{% macro select(form, name, label, options, required=true, empty=none, help=none, optional=true) %}
+<div class="field">{{ caption(name, label, required, optional) }}
+<select {{ attributes(form, name, required, help) }}>
+{% if empty is not none or not required %}<option value="">{{ empty or '—' }}</option>{% endif %}
+{% for value, text in option_pairs(options) %}<option value="{{ value }}"{{ ' selected' if form.value(name) == value }}>{{ text }}</option>{% endfor %}
+</select>
+{{ notes(form, name, help, options) }}</div>
+{% endmacro %}
+
+{% macro check(form, name, label, help=none) %}
+<div class="field"><label class="check"><input type="checkbox" value="1" {{ attributes(form, name, false, help) }}{{ ' checked' if form.value(name) }}> {{ label }}</label>{{ notes(form, name, help) }}</div>
+{% endmacro %}
+
+{% macro file(form, name, label, accept, size, required=true, help=none) %}
+<div class="field">{{ caption(name, label, required) }}
+<input type="file" {{ attributes(form, name, required, help) }} accept="{{ accept }}" data-max-size="{{ size }}" data-too-large="{{ _('O ficheiro é demasiado grande.') }}">
+{{ notes(form, name, help) }}</div>
+{% endmacro %}
+
+{% macro hidden(form, back=none) %}{{ csrf() }}{% if form.version %}<input type="hidden" name="version" value="{{ form.version }}">{% endif %}{% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}{% endmacro %}
+
+{% macro buttons(back, label=none) %}<div class="actions"><button class="btn btn-primary">{{ label or _('Guardar') }}</button><a class="btn btn-light" href="{{ back }}">{{ _('Cancelar') }}</a></div>{% endmacro %}
+
+{# A button that posts on its own, for actions beside a record. #}
+{% macro post(url, label, version=none, about='', confirm=none, class='link', next=none) %}
+<form method="post" action="{{ url }}" class="inline"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf() }}{% if version %}<input type="hidden" name="version" value="{{ version }}">{% endif %}{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}<button class="{{ class }}">{{ label }}{% if about %}<span class="visually-hidden"> {{ about }}</span>{% endif %}</button></form>
+{% endmacro %}
+
+{% macro pager(page) %}
+{% if page.pages > 1 %}
+{% set args = request.args.to_dict() %}
+<nav class="pager" aria-label="{{ _('Páginas') }}">
+  {% if page.has_prev %}<a class="btn btn-light" href="{{ url_for(request.endpoint, **dict(args, page=page.prev_num)) }}">{{ _('Anterior') }}</a>{% endif %}
+  <span>{{ _('Página {page} de {total}', page=page.page, total=page.pages) }}</span>
+  {% if page.has_next %}<a class="btn btn-light" href="{{ url_for(request.endpoint, **dict(args, page=page.next_num)) }}">{{ _('Seguinte') }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}

@@ -91,10 +91,12 @@ def migration_target(current, revisions):
 
 
 def fingerprint_query(table, columns):
-    """Count and digest the chosen columns, so records can be compared across an added column."""
+    """Count and digest the chosen columns, so records can be compared across an added column.
+
+    Each row is digested on its own first: stored documents would not fit in one text."""
     names=','.join('"'+column+'"' for column in columns)
-    return ("SET TIME ZONE 'UTC'; SELECT count(*)::text || ':' || md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' "
-            "ORDER BY row_to_json(t)::text),'')) FROM (SELECT "+names+' FROM "'+table+'") t;')
+    return ("SET TIME ZONE 'UTC'; SELECT count(*)::text || ':' || md5(COALESCE(string_agg(digest,E'\\n' ORDER BY digest),'')) "
+            "FROM (SELECT md5(row_to_json(t)::text) AS digest FROM (SELECT "+names+' FROM "'+table+'") t) d;')
 
 
 def main():

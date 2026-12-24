@@ -23,7 +23,7 @@
   <label class="check"><input type="checkbox" name="is_admin" value="1" {{ 'checked' if (request.form.get('is_admin') if request.method == 'POST' else user and user.is_admin) }}> {{ _('Administrador (aprova férias, gere utilizadores e picagens)') }}</label>
   <fieldset><legend>{{ _('Acesso por área') }}</legend><input type="hidden" name="areas_present" value="1">
     <div class="grid grid-3">{% for area, label in areas.items() %}{% set level = request.form.get('area_' ~ area, '') if request.method == 'POST' else levels.get(area, '') %}<label>{{ _(label) }} <select name="area_{{ area }}">{% for value, text in [('', _('Sem acesso')), ('ver', _('Ver')), ('editar', _('Ver e editar'))] %}<option value="{{ value }}" {{ 'selected' if level == value }}>{{ text }}</option>{% endfor %}</select></label>{% endfor %}</div>
-    <p class="form-help">{{ _('As páginas destas áreas chegam nas próximas versões; o acesso escolhido já fica guardado. Os administradores têm sempre acesso a tudo.') }}</p></fieldset>
+    <p class="form-help">{{ _('Comercial já tem páginas. Finanças e Pessoas chegam nas próximas versões; o acesso escolhido fica guardado. Os administradores têm sempre acesso a tudo.') }}</p></fieldset>
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if (request.form.get('active') if request.method == 'POST' else not user or user.active) }}> {{ _('Conta ativa') }}</label>
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') }}</button>

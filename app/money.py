@@ -1,0 +1,37 @@
+"""Amounts are whole cents; people read and type them in their own notation."""
+import re
+
+from .i18n import get_language
+
+MAXIMUM = 99_999_999_999  # €999,999,999.99
+# Thousands may be separated by a dot, a comma or spaces, and decimals by the other sign.
+AMOUNT = re.compile(r"(\d{1,3}(?:([.,])\d{3})(?:\2\d{3})*|\d+)(?:([.,])(\d{1,2}))?", re.ASCII)
+
+
+def parse_money(text):
+    match = AMOUNT.fullmatch(re.sub(r"[\s€]", "", text))
+    if not match or (match[2] and match[2] == match[3]):
+        raise ValueError("Not an amount")
+    return int(re.sub(r"\D", "", match[1])) * 100 + int((match[4] or "0").ljust(2, "0"))
+
+
+def format_money(cents, decimals=2):
+    """1 250,50 € in Portuguese and €1,250.50 in English."""
+    if cents is None:
+        return ""
+    english = get_language() == "en"
+    if not decimals:
+        cents = round(cents / 100) * 100
+    whole, rest = divmod(abs(cents), 100)
+    text = f"{whole:,}" if english else f"{whole:,}".replace(",", "\N{NO-BREAK SPACE}")
+    if decimals:
+        text += ("." if english else ",") + f"{rest:02d}"
+    sign = "-" if cents < 0 else ""
+    return f"{sign}€{text}" if english else f"{sign}{text}\N{NO-BREAK SPACE}€"
+
+
+def edit_money(cents):
+    """The amount as shown inside a form field, without a symbol or separators."""
+    if cents is None:
+        return ""
+    return f"{cents // 100}{'.' if get_language() == 'en' else ','}{cents % 100:02d}"

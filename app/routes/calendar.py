@@ -6,7 +6,7 @@ from flask_login import current_user, login_required
 
 from .. import db
 from ..holidays import holidays
-from ..models import Event, LeaveRequest
+from ..models import Event, LeaveRequest, Organisation
 from ..utils import parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -15,7 +15,21 @@ bp = Blueprint("calendar", __name__, url_prefix="/calendario")
 @bp.route("/")
 @login_required
 def index():
-    return render_template("calendar/index.html")
+    return render_template("calendar/index.html", organisations=_organisations())
+
+
+def _organisations(event=None):
+    """Organisations a meeting can be linked to, or None for people without access to them."""
+    if not current_user.can("comercial"):
+        return None
+    linked = event.organisation_id if event else None
+    return Organisation.query.filter(db.or_(Organisation.archived_at.is_(None), Organisation.id == linked)) \
+        .order_by(Organisation.name_key).with_entities(Organisation.id, Organisation.name).all()
+
+
+def _edit_page(event):
+    return render_template("calendar/edit.html", event=event, organisations=_organisations(event),
+                           chosen_organisation=event.organisation_id if event else request.args.get("organizacao", type=int))
 
 
 def _event_ink(color):
@@ -81,7 +95,8 @@ def events():
     team_events = Event.query.filter(
         Event.start < parse_datetime(f"{end} 00:00"),
         db.or_(Event.end >= parse_datetime(f"{start} 00:00"), Event.start >= parse_datetime(f"{start} 00:00")),
-    ).all()
+    ).options(db.joinedload(Event.organisation)).all()
+    sells = current_user.can("comercial")
     for ev in team_events:
         item = {
             "id": ev.id,
@@ -94,6 +109,9 @@ def events():
             "author": ev.created_by.name,
             "canEdit": current_user.is_admin or ev.created_by_id == current_user.id,
         }
+        if ev.organisation and sells:
+            item["organisation"] = ev.organisation.name
+            item["organisationUrl"] = url_for("customers.show", organisation_id=ev.organisation_id)
         if ev.all_day:
             item["start"] = ev.start.date().isoformat()
             item["end"] = ((ev.end or ev.start).date() + timedelta(days=1)).isoformat()
@@ -117,7 +135,7 @@ def create_event(event_id=None):
     # The calendar page submits its dialog here; rejected input comes back as this full page,
     # because a message behind an open dialog would go unnoticed.
     if request.method == "GET":
-        return render_template("calendar/edit.html", event=event)
+        return _edit_page(event)
     title = request.form.get("title", "").strip()
     all_day = bool(request.form.get("all_day"))
     if all_day:
@@ -131,7 +149,12 @@ def create_event(event_id=None):
 
     if len(title) > 200 or len(request.form.get("description", "")) > 10000:
         flash("Título ou descrição demasiado longos.", "error")
-        return render_template("calendar/edit.html", event=event), 400
+        return _edit_page(event), 400
+    organisations = _organisations(event)
+    organisation_id = request.form.get("organisation_id", type=int)
+    if organisation_id and organisation_id not in [item.id for item in organisations or []]:
+        flash("Escolha uma organização da lista.", "error")
+        return _edit_page(event), 400
     if not title or not start or (not all_day and request.form.get("end") and end is None) or (all_day and request.form.get("end_date") and end_d is None):
         flash("Indique o título e o início do evento.", "error")
     elif end and (end < start or (not all_day and end == start)):
@@ -145,10 +168,12 @@ def create_event(event_id=None):
         event.title = title
         event.description = request.form.get("description", "").strip()
         event.start, event.end, event.all_day = start, end, all_day
+        if "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
+            event.organisation_id = organisation_id
         db.session.commit()
         flash("Evento guardado." if event_id else "Evento criado.", "success")
         return redirect(url_for("calendar.index"))
-    return render_template("calendar/edit.html", event=event), 400
+    return _edit_page(event), 400
 
 
 @bp.route("/evento/<int:event_id>/apagar", methods=["POST"])

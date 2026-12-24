@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_forms.html" import pager %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Organizações') }} · Management{% endblock %}
+{% block content %}
+{% set used = request.args.to_dict() %}
+{% set filtered = filters.text or filters.kind or filters.tag or filters.owner_id or filters.state %}
+<div class="page-header">
+  <h1>{{ _('Organizações') }}</h1>
+  <div class="actions">
+    {% if can_edit %}<a class="btn btn-primary" href="{{ url_for('customers.edit') }}">{{ _('+ Nova organização') }}</a>
+    <a class="btn btn-light" href="{{ url_for('customers.import_file') }}">{{ _('Importar CSV') }}</a>{% endif %}
+    {% if page.total %}<a class="btn btn-light" href="{{ url_for('customers.export', **used) }}">{{ _('Exportar CSV') }}</a>{% endif %}
+  </div>
+</div>
+
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label class="filter-search">{{ _('Procurar') }} <input type="search" name="q" value="{{ filters.text }}" maxlength="200" placeholder="{{ _('Nome, NIF, contacto ou email') }}"></label>
+  <label>{{ _('Tipo') }} <select name="tipo"><option value="">{{ _('Todos') }}</option>{% for value, label in kinds.items() %}<option value="{{ value }}" {{ 'selected' if filters.kind == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Responsável') }} <select name="responsavel"><option value="">{{ _('Todas as pessoas') }}</option>{% for person in owners %}<option value="{{ person.id }}" {{ 'selected' if filters.owner_id == person.id }}>{{ person.name }}</option>{% endfor %}</select></label>
+  {% if tags %}<label>{{ _('Etiqueta') }} <select name="etiqueta"><option value="">{{ _('Todas') }}</option>{% for tag in tags %}<option {{ 'selected' if filters.tag == tag }}>{{ tag }}</option>{% endfor %}</select></label>{% endif %}
+  <label>{{ _('Situação') }} <select name="estado"><option value="">{{ _('Ativas') }}</option><option value="paradas" {{ 'selected' if filters.state == 'paradas' }}>{{ _('Sem contacto há {days} dias', days=quiet_days) }}</option><option value="arquivadas" {{ 'selected' if filters.state == 'arquivadas' }}>{{ _('Arquivadas') }}</option></select></label>
+  <div class="actions"><button class="btn btn-light">{{ _('Filtrar') }}</button>{% if filtered %}<a class="btn btn-light" href="{{ url_for('customers.index') }}">{{ _('Limpar filtros') }}</a>{% endif %}</div>
+</form>
+{% endif %}
+
+<section class="card">
+  {% if page.items %}
+  <p class="list-count">{{ _('1 organização') if page.total == 1 else _('{n} organizações', n=page.total) }}</p>
+  <table class="data-table">
+    <thead><tr><th>{{ _('Nome') }}</th><th>{{ _('Tipo') }}</th><th>{{ _('Responsável') }}</th><th>{{ _('Último contacto') }}</th></tr></thead>
+    <tbody>
+    {% for item in page.items %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('customers.show', organisation_id=item.id) }}">{{ item.name }}</a>{% if item.tags %}<span class="tags">{% for tag in item.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</span>{% endif %}</td>
+        <td data-label="{{ _('Tipo') }}"><span class="badge badge-kind-{{ item.kind }}">{{ _(kinds[item.kind]) }}</span></td>
+        <td data-label="{{ _('Responsável') }}">{{ item.owner.name if item.owner else _('Sem responsável') }}</td>
+        <td data-label="{{ _('Último contacto') }}">{{ last_contacts[item.id]|d if item.id in last_contacts else _('Nunca') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% elif any_items %}
+  <div class="empty-state"><h3>{{ _('Nenhuma organização com estes filtros') }}</h3><p><a href="{{ url_for('customers.index') }}">{{ _('Limpar filtros') }}</a></p></div>
+  {% else %}
+  <div class="empty-state"><span class="balance-symbol">{{ icon('building') }}</span><h3>{{ _('Ainda não há organizações') }}</h3><p>{{ _('Crie a primeira, ou importe uma lista em CSV com nomes e contactos.') if can_edit else _('As organizações criadas pela equipa comercial aparecem aqui.') }}</p></div>
+  {% endif %}
+</section>
+{{ pager(page) }}
+{% endblock %}

@@ -7,7 +7,7 @@
 <section class="card release">
   <div class="card-header"><h2>{{ _('Versão {number}', number=release.number) }}</h2><span class="muted">{{ release.date|d }}</span></div>
   <ul class="plain">
-    {% for title, text, endpoint, admin_only in release['items'] if not admin_only or current_user.is_admin %}
+    {% for title, text, endpoint, _audience in release['items'] %}
     <li><div><strong>{{ _(title) }}</strong><p>{{ _(text) }}</p></div>{% if endpoint %}<a class="btn btn-light" href="{{ url_for(endpoint) }}">{{ _('Experimentar') }}<span class="visually-hidden">: {{ _(title) }}</span></a>{% endif %}</li>
     {% endfor %}
   </ul>

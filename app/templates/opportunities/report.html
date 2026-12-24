@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Relatório comercial') }} · Management{% endblock %}
+{% block content %}
+{% macro bars(rows) %}
+{% set top = rows|map(attribute=2)|max if rows else 0 %}
+<table class="bar-table"><thead class="visually-hidden"><tr><th>{{ _('Grupo') }}</th><th>{{ _('Quantidade') }}</th><th>{{ _('Valor') }}</th></tr></thead><tbody>
+{% for label, count, value in rows %}<tr><th scope="row">{{ label }}</th><td class="bar-cell"><span class="project-bar" aria-hidden="true"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span><span class="bar-count">{{ count }}</span></td><td class="data-number">{{ value|money(0) }}</td></tr>{% endfor %}
+</tbody></table>
+{% endmacro %}
+<div class="page-header"><h1>{{ _('Relatório comercial') }}</h1></div>
+<section class="card">
+  <h2>{{ _('Em aberto') }}</h2>
+  <div class="summary-strip">
+    <p>{{ _('Oportunidades') }} <strong>{{ report.open[0] }}</strong></p>
+    <p>{{ _('Valor total') }} <strong>{{ report.open[1]|money(0) }}</strong></p>
+  </div>
+  <div class="grid grid-2 report-grid">
+    <div><h3 class="list-label">{{ _('Por fase') }}</h3>
+      {% set ns = namespace(rows=[]) %}{% for stage, count, value in report.stages %}{% set ns.rows = ns.rows + [(_(stages[stage]), count, value)] %}{% endfor %}{{ bars(ns.rows) }}</div>
+    <div><h3 class="list-label">{{ _('Valor por mês previsto') }}</h3>
+      {% if report.months %}{% set ns.rows = [] %}{% for day, count, value in report.months %}{% set ns.rows = ns.rows + [(day|month_label, count, value)] %}{% endfor %}{{ bars(ns.rows) }}
+      {% else %}<p class="muted">{{ _('Nenhuma oportunidade tem data prevista a partir deste mês.') }}</p>{% endif %}
+      {% if report.late or report.undated %}<p class="form-help report-note">{% if report.late %}{{ _('Com data já passada: {n}.', n=report.late) }}{% endif %} {% if report.undated %}{{ _('Sem data: {n}.', n=report.undated) }}{% endif %} <a href="{{ url_for('opportunities.index', vista='lista') }}">{{ _('Ver a lista') }}</a></p>{% endif %}
+    </div>
+  </div>
+</section>
+<section class="card">
+  <h2>{{ _('Fechadas') }}</h2>
+  <form method="get" class="filters">
+    <label>{{ _('De') }} <input type="date" name="de" value="{{ first.isoformat() }}" required></label>
+    <label>{{ _('Até') }} <input type="date" name="ate" value="{{ last.isoformat() }}" required></label>
+    <button class="btn btn-light">{{ _('Mostrar') }}</button>
+  </form>
+  <div class="summary-strip">
+    <p>{{ _('Ganhas') }} <strong>{{ report.won[0] }}</strong> {{ report.won[1]|money(0) }}</p>
+    <p>{{ _('Perdidas') }} <strong>{{ report.lost[0] }}</strong> {{ report.lost[1]|money(0) }}</p>
+    <p>{{ _('Taxa de sucesso') }} <strong>{{ report.win_rate ~ '%' if report.win_rate is not none else '—' }}</strong> {{ _('das fechadas') }}</p>
+  </div>
+  {% if report.reasons %}<h3 class="list-label">{{ _('Motivos das perdas') }}</h3>{% set ns = namespace(rows=[]) %}{% for reason, count, value in report.reasons %}{% set ns.rows = ns.rows + [(_(reasons[reason]), count, value)] %}{% endfor %}{{ bars(ns.rows) }}{% endif %}
+</section>
+{% endblock %}

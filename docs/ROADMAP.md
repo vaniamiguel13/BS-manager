@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Release 1 is built. The demo has not been updated yet. Releases 2
-to 9 are planned.
+Updated: 2026-12-24. Releases 1 and 2 are built. The demo has not been updated yet.
+Releases 3 to 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -57,6 +57,17 @@ reviewer's account as unconfirmed.
 
 ## Release 2: Customers (CRM)
 
+Built on 2026-12-24 with migration `0006_customers`. The pages are under Comercial, for
+people given that area.
+
+- Merging cannot be undone. The merged record is archived and its address leads to the
+  one that stays.
+- An imported file never changes an existing organisation; it only adds missing contacts.
+- The history shows that a contact's name, email or phone changed, without keeping the
+  values, so a person can be anonymised later.
+- Meetings appear in the team calendar for everyone, but only the commercial team sees
+  which organisation they belong to.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 2.1 | **Organisations.** One record for a customer, lead, partner or supplier: tax number with check-digit validation, type, country, address, owner and tags | M |
@@ -73,7 +84,8 @@ reviewer's account as unconfirmed.
 | 2.12 | **Quiet customers.** A list of organisations without contact for 30 days | S |
 | 2.13 | **Commercial report.** Pipeline by stage, win rate, reasons lost and expected value by month | M |
 
-Data: `organisation`, `contact`, `opportunity`, `activity`, `pilot`, `attachment`.
+Data: `organisation`, `contact`, `opportunity`, `activity`, `follow_up`, `pilot`,
+`stored_file`, `organisation_file`, `record_change`.
 
 ## Release 3: Subscriptions
 

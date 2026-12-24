@@ -1,0 +1,534 @@
+"""Organisations, contacts, next steps, pilots, files, import and merging."""
+import io
+import re
+import threading
+import time
+from datetime import datetime, timedelta
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+
+from app import db
+from app.attendance_time import utc_now
+from app.models import (Activity, AreaAccess, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile,
+                        Pilot, RecordChange, StoredFile, User)
+from app.services import customers
+from app.utils import now, today
+
+from test_resilience import login, protected, staff, token  # noqa: F401
+
+PDF = b"%PDF-1.4\n%%EOF\n"
+
+
+@pytest.fixture
+def sales(staff):  # noqa: F811
+    """worker may edit customers, other may only see them."""
+    app, ids = staff
+    with app.app_context():
+        db.session.add_all([AreaAccess(user_id=ids["worker"], area="comercial", level="editar"),
+                            AreaAccess(user_id=ids["other"], area="comercial", level="ver")])
+        db.session.commit()
+    return app, ids
+
+
+def organisation_form(**values):
+    return {"name": "Hospital Teste", "kind": "potencial", "country": "PT", "tax_number": "", "address": "", "owner_id": "", "tags": "", **values}
+
+
+def create(client, **values):
+    response = client.post("/organizacoes/nova", data=organisation_form(**values))
+    assert response.status_code == 302, response.text
+    return int(response.location.split("/")[-1].split("#")[0])
+
+
+def test_a_new_organisation_opens_after_saving(sales):
+    app, _ = sales
+    client = login(app)
+    main = client.get("/organizacoes/nova").text.split("<main")[1]
+    assert 'name="next"' not in main.split("</main>")[0]
+    page = client.get("/organizacoes/nova?next=/oportunidades/").text
+    assert '<input type="hidden" name="next" value="/oportunidades/">' in page
+    assert client.post("/organizacoes/nova", data=organisation_form(next="https://example.com/")).location.startswith("/organizacoes/")
+
+
+def version(app, model, item_id):
+    with app.app_context():
+        return db.session.get(model, item_id).version
+
+
+def add(app, *items):
+    with app.app_context():
+        db.session.add_all(items)
+        db.session.commit()
+        return [item.id for item in items]
+
+
+PAGES = ("/organizacoes/", "/organizacoes/{id}", "/organizacoes/exportar", "/oportunidades/", "/oportunidades/relatorio")
+EDIT_PAGES = ("/organizacoes/nova", "/organizacoes/{id}/editar", "/organizacoes/{id}/contactos/novo", "/organizacoes/{id}/registos",
+              "/organizacoes/{id}/passos/novo", "/organizacoes/{id}/pilotos/novo", "/organizacoes/{id}/ficheiros/novo",
+              "/organizacoes/{id}/juntar", "/organizacoes/importar", "/oportunidades/nova")
+
+
+def test_pages_follow_the_commercial_access(sales):
+    app, ids = sales
+    organisation_id = create(login(app))
+    with app.app_context():
+        db.session.add(User(name="Nobody", email="nobody@example.invalid", password_hash=db.session.get(User, ids["other"]).password_hash))
+        db.session.commit()
+    expected = {"admin": (200, 200), "worker": (200, 200), "other": (200, 403), "nobody": (403, 403)}
+    for name, (view, edit) in expected.items():
+        client = login(app, name)
+        assert {client.get(path.format(id=organisation_id)).status_code for path in PAGES} == {view}, name
+        assert {client.get(path.format(id=organisation_id)).status_code for path in EDIT_PAGES} == {edit}, name
+        assert ("/organizacoes/" in client.get("/").text) == (view == 200)
+    assert app.test_client().get("/organizacoes/").status_code == 302
+
+
+def test_viewers_cannot_change_anything(sales):
+    app, _ = sales
+    editor, viewer = login(app), login(app, "other")
+    organisation_id = create(editor)
+    contact_id, = add(app, Contact(organisation_id=organisation_id, name="Ana"))
+    posts = {"/organizacoes/nova": organisation_form(), f"/organizacoes/{organisation_id}/editar": organisation_form(version="1"),
+             f"/organizacoes/{organisation_id}/arquivar": {"version": "1"}, f"/organizacoes/contactos/{contact_id}/apagar": {},
+             f"/organizacoes/{organisation_id}/juntar": {}, "/organizacoes/importar": {}, "/oportunidades/nova": {}}
+    assert {viewer.post(path, data=data).status_code for path, data in posts.items()} == {403}
+    page = viewer.get(f"/organizacoes/{organisation_id}").text
+    assert "Ana" in page and "/editar" not in page and "Arquivar" not in page and "+ Nov" not in page
+
+
+def test_organisation_is_checked_and_what_was_typed_stays(sales):
+    app, _ = sales
+    client = login(app)
+    response = client.post("/organizacoes/nova", data=organisation_form(name="", tax_number="123456780", kind="hospital", owner_id="999", address="Rua A"))
+    assert response.status_code == 400
+    assert "Preencha este campo." in response.text and "Este NIF não é válido" in response.text
+    assert response.text.count("Escolha uma opção da lista.") == 2 and "Rua A" in response.text
+    assert client.post("/organizacoes/nova", data=organisation_form(name="x" * 201)).status_code == 400
+    with app.app_context():
+        assert Organisation.query.count() == 0
+    # A foreign number is kept as written, since only Portuguese ones can be checked.
+    organisation_id = create(client, country="ES", tax_number="x-123 456", tags="Norte,  norte , Clínica  Privada")
+    with app.app_context():
+        item = db.session.get(Organisation, organisation_id)
+        assert item.tax_number == "X123456" and item.tags == ["clínica privada", "norte"]
+
+
+@pytest.mark.parametrize("number,valid", [("999999990", True), ("PT 999 999 990", True), ("999999991", False), ("99999999", False), ("099999990", False)])
+def test_portuguese_tax_number(sales, number, valid):
+    app, _ = sales
+    status = login(app).post("/organizacoes/nova", data=organisation_form(tax_number=number)).status_code
+    assert status == (302 if valid else 400)
+
+
+def test_possible_duplicate_needs_confirmation(sales):
+    app, _ = sales
+    client = login(app)
+    create(client, name="Hospital São João", tax_number="999999990")
+    for data in (organisation_form(name="HOSPITAL  SAO JOAO"), organisation_form(name="Outro", tax_number="999999990")):
+        response = client.post("/organizacoes/nova", data=data)
+        assert response.status_code == 400 and "Já existe um registo parecido." in response.text
+        assert client.post("/organizacoes/nova", data={**data, "confirmed": "1"}).status_code == 302
+    with app.app_context():
+        assert Organisation.query.count() == 3
+        first = Organisation.query.order_by(Organisation.id).first().id
+    # Editing something else does not ask again.
+    assert client.post(f"/organizacoes/{first}/editar", data=organisation_form(name="Hospital São João", tax_number="999999990", address="Nova", version="1")).status_code == 302
+
+
+def test_two_people_editing_the_same_organisation(sales):
+    app, _ = sales
+    first, second = login(app), login(app, "admin")
+    organisation_id = create(first, name="Antes")
+    path = f"/organizacoes/{organisation_id}/editar"
+    assert first.post(path, data=organisation_form(name="Primeiro", address="Rua A", version="1")).status_code == 302
+    late = second.post(path, data=organisation_form(name="Segundo", version="1"))
+    assert late.status_code == 409
+    assert "Alguém alterou este registo" in late.text and 'value="Segundo"' in late.text and "<strong>Primeiro</strong>" in late.text
+    with app.app_context():
+        assert db.session.get(Organisation, organisation_id).name == "Primeiro"
+    # Saving again after seeing the difference is a decision, not an accident.
+    current = re.search(r'name="version" value="(\d+)"', late.text)[1]
+    assert second.post(path, data=organisation_form(name="Segundo", version=current)).status_code == 302
+
+
+def test_history_keeps_changes_but_not_personal_details(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client, name="Antes")
+    client.post(f"/organizacoes/{organisation_id}/editar", data=organisation_form(name="Depois", version="1"))
+    path = f"/organizacoes/{organisation_id}/contactos/novo"
+    assert client.post(path, data={"name": "Ana Pessoa", "email": "ANA@example.invalid", "phone": "912", "role": "Compras"}).status_code == 302
+    with app.app_context():
+        contact = Contact.query.one()
+        contact_id = contact.id
+        assert contact.email == "ana@example.invalid"
+    client.post(f"/organizacoes/contactos/{contact_id}/editar", data={"name": "Ana Pessoa", "email": "nova@example.invalid", "phone": "912", "role": "Direção", "version": "1"})
+    client.post(f"/organizacoes/contactos/{contact_id}/apagar")
+    with app.app_context():
+        entries = RecordChange.query.order_by(RecordChange.id).all()
+        assert [(item.kind, item.action) for item in entries] == [
+            ("organisation", "criou"), ("organisation", "alterou"), ("contact", "criou"), ("contact", "alterou"), ("contact", "apagou")]
+        assert entries[1].changes == {"name": ["Antes", "Depois"]}
+        assert entries[3].changes == {"role": ["Compras", "Direção"], "email": None}
+        stored = " ".join(f"{item.title} {item.changes}" for item in entries)
+        assert "Ana" not in stored and "example.invalid" not in stored and Contact.query.count() == 0
+    page = client.get(f"/organizacoes/{organisation_id}").text
+    assert "Worker alterou" in page and "Antes" in page
+
+
+def test_contact_with_a_known_email_needs_confirmation(sales):
+    app, _ = sales
+    client = login(app)
+    one, two = create(client, name="Um"), create(client, name="Dois")
+    data = {"name": "Ana", "email": "ana@example.invalid"}
+    assert client.post(f"/organizacoes/{one}/contactos/novo", data=data).status_code == 302
+    again = client.post(f"/organizacoes/{two}/contactos/novo", data=data)
+    assert again.status_code == 400 and "Um</a>" in again.text
+    assert client.post(f"/organizacoes/{two}/contactos/novo", data={**data, "confirmed": "1"}).status_code == 302
+    assert client.post(f"/organizacoes/{two}/contactos/novo", data={"name": "Rui", "email": "nada"}).status_code == 400
+
+
+def test_do_not_contact_removes_the_links(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client)
+    add(app, Contact(organisation_id=organisation_id, name="Ana", email="ana@example.invalid", phone="912 000", do_not_contact=True),
+        Contact(organisation_id=organisation_id, name="Rui", email="rui@example.invalid", phone="913 000"))
+    page = client.get(f"/organizacoes/{organisation_id}").text
+    assert "mailto:rui@" in page and "tel:913000" in page and "mailto:ana@" not in page and "tel:912" not in page
+
+
+def test_search_and_filters(sales):
+    app, ids = sales
+    client = login(app)
+    create(client, name="Hospital São João", tax_number="999999990", tags="norte", kind="cliente")
+    second = create(client, name="Clínica 100%", owner_id=ids["worker"])
+    add(app, Contact(organisation_id=second, name="Zélia Órfão", email="zelia@example.invalid"))
+
+    def names(**query):
+        page = client.get("/organizacoes/", query_string=query).text
+        return [name for name in ("Hospital São João", "Clínica 100%") if f">{name}</a>" in page]
+
+    assert names(q="sao joao") == names(q="9999999") == names(tipo="cliente") == names(etiqueta="norte") == ["Hospital São João"]
+    assert names(q="zelia orfao") == names(q="ZELIA@example") == names(q="100%") == names(responsavel=ids["worker"]) == ["Clínica 100%"]
+    assert names(q="_") == names(tipo="parceiro") == names(estado="arquivadas") == []
+    assert len(names(tipo="", responsavel="")) == 2
+
+
+def test_quiet_organisations(sales):
+    app, ids = sales
+    old, soon = utc_now() - timedelta(days=60), utc_now() - timedelta(days=5)
+    quiet, note_only, called, met, supplier, recent = add(app, *(
+        Organisation(name=name, kind=kind, created_at=created) for name, kind, created in (
+            ("Quieta", "cliente", old), ("Só nota", "potencial", old), ("Chamada", "cliente", old), ("Reunida", "cliente", old),
+            ("Fornecedor", "fornecedor", old), ("Recente", "potencial", soon))))
+    add(app, Activity(organisation_id=note_only, kind="nota", happened_at=soon, body="x", author_id=ids["worker"]),
+        Activity(organisation_id=called, kind="chamada", happened_at=soon, body="x", author_id=ids["worker"]),
+        Activity(organisation_id=quiet, kind="email", happened_at=utc_now() - timedelta(days=45), body="x", author_id=ids["worker"]),
+        Event(organisation_id=met, title="Visita", start=now() - timedelta(days=3), created_by_id=ids["worker"]),
+        Event(organisation_id=quiet, title="Futura", start=now() + timedelta(days=3), created_by_id=ids["worker"]))
+    with app.app_context():
+        assert [item.name for item in customers.search(state="paradas")] == ["Quieta", "Só nota"]
+        assert customers.last_contacts([met]) == {met: (now() - timedelta(days=3)).date()}
+
+
+def test_activity_with_next_step(sales):
+    app, ids = sales
+    client = login(app)
+    organisation_id = create(client)
+    path = f"/organizacoes/{organisation_id}/registos"
+    data = {"kind": "chamada", "happened_at": now().strftime("%Y-%m-%dT%H:%M"), "body": "Falámos.\r\nBem.", "next_title": "Enviar proposta", "next_due": today().isoformat()}
+    for change, message in (({"body": ""}, "Preencha este campo."), ({"next_due": ""}, "Indique a data do próximo passo."),
+                            ({"next_title": ""}, "Indique o próximo passo."), ({"kind": "carta"}, "Escolha uma opção da lista."),
+                            ({"happened_at": (now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}, "A data não pode ser no futuro.")):
+        response = client.post(path, data={**data, **change})
+        assert response.status_code == 400 and message in response.text
+    assert client.post(path, data=data).status_code == 302
+    with app.app_context():
+        assert Activity.query.one().body == "Falámos.\nBem."
+        step = FollowUp.query.one()
+        assert (step.title, step.due_on, step.assignee_id) == ("Enviar proposta", today(), ids["worker"])
+    assert "Enviar proposta" in client.get("/").text
+    assert "Enviar proposta" not in login(app, "admin").get("/").text
+
+
+def test_only_the_author_or_an_administrator_deletes_an_entry(sales):
+    app, ids = sales
+    organisation_id = create(login(app))
+    mine, theirs = add(app, *(Activity(organisation_id=organisation_id, kind="nota", happened_at=utc_now(), body="x", author_id=ids[name]) for name in ("worker", "admin")))
+    assert login(app).post(f"/organizacoes/registos/{theirs}/apagar").status_code == 403
+    assert login(app).post(f"/organizacoes/registos/{mine}/apagar").status_code == 302
+    assert login(app, "admin").post(f"/organizacoes/registos/{theirs}/apagar").status_code == 302
+
+
+def test_next_step_is_completed_by_its_person_even_without_edit_access(sales):
+    app, ids = sales
+    organisation_id = create(login(app))
+    mine, theirs = add(app, FollowUp(organisation_id=organisation_id, title="Meu", due_on=today() - timedelta(days=2), assignee_id=ids["other"]),
+                       FollowUp(organisation_id=organisation_id, title="Alheio", due_on=today(), assignee_id=ids["worker"]))
+    viewer = login(app, "other")
+    page = viewer.get("/").text
+    assert "Em atraso desde" in page and "Alheio" not in page
+    assert viewer.post(f"/organizacoes/passos/{theirs}/concluir", data={"version": "1"}).status_code == 403
+    assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "1", "next": "/"}).location == "/"
+    assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "1"}).status_code == 409
+    with app.app_context():
+        assert db.session.get(FollowUp, mine).done_by_id == ids["other"]
+    assert "Meu" not in viewer.get("/").text
+    assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "2"}).status_code == 302
+    with app.app_context():
+        assert db.session.get(FollowUp, mine).done_at is None
+
+
+def test_next_step_needs_someone_with_access(sales):
+    app, ids = sales
+    client = login(app)
+    organisation_id = create(client)
+    add(app, User(name="Sem Acesso", email="none@example.invalid", password_hash="x"))
+    with app.app_context():
+        outsider = User.query.filter_by(name="Sem Acesso").one().id
+    path = f"/organizacoes/{organisation_id}/passos/novo"
+    assert "Sem Acesso" not in client.get(path).text
+    data = {"title": "Ligar", "due_on": today().isoformat(), "assignee_id": outsider}
+    assert client.post(path, data=data).status_code == 400
+    assert client.post(path, data={**data, "assignee_id": ids["other"]}).status_code == 302
+
+
+def test_pilot_rules(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client)
+    path = f"/organizacoes/{organisation_id}/pilotos/novo"
+    data = {"title": "Piloto", "starts_on": "2027-01-10", "ends_on": "2027-02-10", "status": "planeado", "sites": "A\nB", "criteria": "", "outcome": ""}
+    assert "O fim não pode ser anterior" in client.post(path, data={**data, "ends_on": "2027-01-09"}).text
+    assert "Resuma o resultado" in client.post(path, data={**data, "status": "sucesso"}).text
+    assert client.post(path, data=data).status_code == 302
+    with app.app_context():
+        pilot_id = Pilot.query.one().id
+    path = f"/organizacoes/pilotos/{pilot_id}/editar"
+    assert client.post(path, data={**data, "status": "sucesso", "outcome": "Correu bem", "version": "1"}).status_code == 302
+    assert client.post(path, data={**data, "version": "1"}).status_code == 409
+
+
+def upload(client, organisation_id, data=PDF, name="contrato.pdf", **values):
+    return client.post(f"/organizacoes/{organisation_id}/ficheiros/novo", content_type="multipart/form-data",
+                       data={"file": (io.BytesIO(data), name), "kind": "contrato", "expires_on": "", **values})
+
+
+def test_files_are_checked_by_content_and_downloaded_as_attachments(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client)
+    for data, name in ((b"<html><script>alert(1)</script>", "pagina.pdf"), (b"", "vazio.pdf"), (b"PK\x03\x04", "folha.xlsx")):
+        response = upload(client, organisation_id, data, name)
+        assert response.status_code == 400 and "Só são aceites ficheiros PDF, PNG ou JPEG." in response.text
+    assert upload(client, organisation_id, name="..\\pasta/con\u202etrato.html").status_code == 302
+    with app.app_context():
+        item = OrganisationFile.query.one()
+        item_id = item.id
+        assert (item.file.name, item.file.content_type, item.file.size) == ("contrato.html.pdf", "application/pdf", len(PDF))
+    response = login(app, "other").get(f"/organizacoes/ficheiros/{item_id}")
+    assert response.data == PDF and response.headers["Content-Disposition"].startswith("attachment") and response.headers["X-Content-Type-Options"] == "nosniff"
+    assert client.post(f"/organizacoes/ficheiros/{item_id}/apagar").status_code == 302
+    with app.app_context():
+        assert StoredFile.query.count() == OrganisationFile.query.count() == 0
+
+
+def test_upload_limit_applies_only_to_uploads_by_signed_in_people(protected):  # noqa: F811
+    app, _ = protected
+    admin = login(app, "admin")
+    page = admin.get("/organizacoes/nova")
+    organisation_id = int(admin.post("/organizacoes/nova", data=organisation_form(csrf_token=token(page))).location.split("/")[-1])
+    path, big = f"/organizacoes/{organisation_id}/ficheiros/novo", PDF + b"0" * 3_000_000
+
+    def send(client, target, data, **values):
+        return client.post(target, data={"file": (io.BytesIO(data), "a.pdf"), "kind": "contrato", **values}, content_type="multipart/form-data")
+
+    csrf = token(admin.get(path))
+    assert send(admin, path, big).status_code == 400  # Without the token.
+    assert send(admin, path, big, csrf_token=csrf).status_code == 302
+    too_large = send(admin, path, PDF + b"0" * 10_700_000, csrf_token=csrf)
+    assert too_large.status_code == 413 and "O ficheiro é demasiado grande" in too_large.text
+    slightly = send(admin, path, PDF + b"0" * 10_490_000, csrf_token=csrf)
+    assert slightly.status_code == 400 and "mais de 10 MB" in slightly.text
+    assert send(admin, "/comentarios/novo", big, csrf_token=csrf).status_code == 413
+    assert send(app.test_client(), path, big).status_code == 413
+
+
+def test_expiring_documents_reach_the_responsible_person(sales):
+    app, ids = sales
+    client = login(app)
+    mine, nobody, theirs = create(client, name="Minha", owner_id=ids["worker"]), create(client, name="De ninguém"), create(client, name="Alheia", owner_id=ids["admin"])
+    for organisation_id, days in ((mine, 10), (nobody, -3), (theirs, 5), (mine, 90)):
+        assert upload(client, organisation_id, name=f"doc{organisation_id}-{days}.pdf", expires_on=(today() + timedelta(days=days)).isoformat()).status_code == 302
+    page = client.get("/").text
+    assert f"doc{mine}-10.pdf" in page and f"doc{nobody}--3.pdf" in page
+    assert f"doc{theirs}-5.pdf" not in page and f"doc{mine}-90.pdf" not in page
+
+
+def test_archive_and_restore(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client)
+    assert client.post(f"/organizacoes/{organisation_id}/arquivar", data={"version": "9"}).status_code == 409
+    assert client.post(f"/organizacoes/{organisation_id}/arquivar", data={"version": "1"}).status_code == 302
+    assert client.get(f"/organizacoes/{organisation_id}/editar").status_code == 409
+    assert client.post(f"/organizacoes/{organisation_id}/contactos/novo", data={"name": "Ana"}).status_code == 409
+    page = client.get(f"/organizacoes/{organisation_id}").text
+    assert "Organização arquivada" in page and "Reativar" in page and "Registar contacto" not in page
+    assert client.post(f"/organizacoes/{organisation_id}/arquivar", data={"version": "2"}).status_code == 302
+    assert client.get(f"/organizacoes/{organisation_id}/editar").status_code == 200
+
+
+def test_merge_moves_everything(sales):
+    app, ids = sales
+    client = login(app)
+    keep, other = create(client, name="Fica", tags="norte"), create(client, name="Repetida", tax_number="999999990", kind="cliente", tags="sul", owner_id=ids["worker"])
+    earlier = create(client, name="Mais antiga")
+    client.post(f"/organizacoes/{other}/juntar", data={"other_id": earlier, "version": version(app, Organisation, other), "other_version": "1"})
+    add(app, Contact(organisation_id=other, name="Ana"), Opportunity(organisation_id=other, title="Venda"), Pilot(organisation_id=other, title="Piloto", starts_on=today()),
+        FollowUp(organisation_id=other, title="Ligar", due_on=today(), assignee_id=ids["worker"]),
+        Activity(organisation_id=other, kind="nota", happened_at=utc_now(), body="x", author_id=ids["worker"]),
+        Event(organisation_id=other, title="Reunião", start=datetime(2027, 1, 1, 10), created_by_id=ids["worker"]))
+    upload(client, other)
+    assert "Repetida" in client.get(f"/organizacoes/{keep}/juntar?outra={other}").text
+    data = {"other_id": other, "version": version(app, Organisation, keep), "other_version": version(app, Organisation, other)}
+    assert client.post(f"/organizacoes/{keep}/juntar", data={**data, "other_version": "99"}).status_code == 409
+    assert client.post(f"/organizacoes/{keep}/juntar", data={**data, "other_id": keep, "other_version": data["version"]}).status_code == 409
+    assert client.post(f"/organizacoes/{keep}/juntar", data=data).status_code == 302
+    with app.app_context():
+        item = db.session.get(Organisation, keep)
+        assert (item.name, item.tax_number, item.kind, item.owner_id, item.tags) == ("Fica", "999999990", "cliente", ids["worker"], ["norte", "sul"])
+        for model in (Contact, Opportunity, Pilot, FollowUp, Activity, Event, OrganisationFile):
+            assert model.query.one().organisation_id == keep
+        assert db.session.get(Organisation, other).archived_at
+    assert client.get(f"/organizacoes/{other}").location == client.get(f"/organizacoes/{earlier}").location == f"/organizacoes/{keep}"
+    assert client.post(f"/organizacoes/{keep}/juntar", data=data).status_code == 409
+    page = client.get(f"/organizacoes/{keep}").text
+    assert "juntou outra organização" in page and "Repetida" in page
+
+
+CSV = "Organização;Tipo;NIF;Etiquetas;Contacto;Email;Não contactar\n" \
+      "Hospital Novo;Cliente;999999990;Norte, Sul;Ana;ana@example.invalid;\n" \
+      "HOSPITAL NOVO;;;;Rui;;sim\n" \
+      "Existente;;;;Zé;ze@example.invalid;\n" \
+      "Existente;;;;Já Cá;;\n" \
+      ";;;;Sem Casa;;\n" \
+      "Errada;Planeta;123;;;;\n"
+
+
+def import_csv(client, text, **values):
+    data = text if isinstance(text, bytes) else text.encode()
+    return client.post("/organizacoes/importar", data={"file": (io.BytesIO(data), "lista.csv"), **values}, content_type="multipart/form-data")
+
+
+def test_import_shows_the_result_before_saving(sales):
+    app, ids = sales
+    client = login(app)
+    existing = create(client, name="Existente")
+    add(app, Contact(organisation_id=existing, name="Já cá"))
+    preview = import_csv(client, CSV)
+    assert preview.status_code == 200 and "Linha 6" in preview.text and "Tipo desconhecido." in preview.text and "NIF inválido." in preview.text
+    with app.app_context():
+        assert Organisation.query.count() == 1
+    done = client.post("/organizacoes/importar", data={"confirmed": "1", "text": CSV})
+    assert done.status_code == 302 and "1 organizações e 3 contactos" in client.get("/organizacoes/").text
+    with app.app_context():
+        new = Organisation.query.filter_by(name="Hospital Novo").one()
+        assert (new.kind, new.tax_number, new.tags, new.owner_id) == ("cliente", "999999990", ["norte", "sul"], ids["worker"])
+        assert {(item.name, item.do_not_contact) for item in new.contacts} == {("Ana", False), ("Rui", True)}
+        assert {item.name for item in db.session.get(Organisation, existing).contacts} == {"Já cá", "Zé"}
+    again = import_csv(client, CSV)
+    assert "Não há nada de novo neste ficheiro." in again.text
+
+
+def test_import_reads_common_files_and_refuses_the_rest(sales):
+    app, _ = sales
+    client = login(app)
+    assert "Clínica" in import_csv(client, "Organização;Tipo\nClínica;Cliente\n".encode("cp1252")).text
+    assert "Clinic" in import_csv(client, "Organisation,Type\nClinic,Lead\n").text
+    for text, message in (("", "Escolha um ficheiro CSV com dados."), ("Nome\nX\n", "Falta a coluna"), ('Organização\n"aberta\n', "Não foi possível ler"),
+                          ("Organização\n" + "x\n" * 2001, "mais de 2000 linhas"), ("Organização\n" + "x" * 1_100_000, "mais de 1 MB")):
+        response = import_csv(client, text)
+        assert response.status_code == 400 and message in response.text, message
+
+
+def test_export_can_be_imported_again(sales):
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client, name="=Hospital", tags="norte")
+    create(client, name="Sem contactos", kind="cliente")
+    add(app, Contact(organisation_id=organisation_id, name="Ana", phone="+351 912", do_not_contact=True))
+    text = client.get("/organizacoes/exportar").data.decode("utf-8-sig")
+    assert "'=Hospital" in text and "'+351 912" in text and text.count("\n") == 3
+    assert client.get("/organizacoes/exportar?tipo=cliente").data.decode("utf-8-sig").count("\n") == 2
+    with app.app_context():
+        for model in (RecordChange, Contact, db.metadata.tables["organisation_tag"], Organisation):
+            db.session.execute(db.delete(model))
+        db.session.commit()
+    client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    assert client.get("/organizacoes/exportar").data.decode("utf-8-sig") == text
+
+
+def test_calendar_link_is_visible_only_with_access(sales):
+    app, ids = sales
+    client = login(app)
+    organisation_id = create(client, name="Hospital Discreto")
+    assert f'value="{organisation_id}" selected' in client.get(f"/calendario/evento/novo?organizacao={organisation_id}").text
+    data = {"title": "Visita", "start": "2027-01-04T10:00", "end": "2027-01-04T11:00", "organisation_id": organisation_id}
+    assert client.post("/calendario/evento", data={**data, "organisation_id": "999"}).status_code == 400
+    assert client.post("/calendario/evento", data=data).status_code == 302
+    feed = "/calendario/eventos?start=2027-01-01&end=2027-02-01"
+    assert next(item for item in client.get(feed).json if item["kind"] == "evento")["organisation"] == "Hospital Discreto"
+    with app.app_context():
+        AreaAccess.query.filter_by(user_id=ids["worker"]).delete()
+        db.session.commit()
+        event_id = Event.query.one().id
+    assert "Hospital Discreto" not in client.get(feed).text and "Hospital Discreto" not in client.get(f"/calendario/evento/{event_id}/editar").text
+    # The author can still change the event, and the link stays as it was.
+    assert client.post(f"/calendario/evento/{event_id}/editar", data={key: value for key, value in data.items() if key != "organisation_id"} | {"title": "Nova"}).status_code == 302
+    with app.app_context():
+        assert (Event.query.one().title, Event.query.one().organisation_id) == ("Nova", organisation_id)
+    assert client.post("/calendario/evento", data=data).status_code == 400
+
+
+@pytest.mark.parametrize("item", [
+    lambda org, user: Organisation(name="x", kind="hospital"),
+    lambda org, user: Opportunity(organisation_id=org, title="x", stage="ganho"),
+    lambda org, user: Opportunity(organisation_id=org, title="x", stage="perdido", closed_on=today()),
+    lambda org, user: Opportunity(organisation_id=org, title="x", value_cents=-1),
+    lambda org, user: Pilot(organisation_id=org, title="x", starts_on=today(), ends_on=today() - timedelta(days=1)),
+    lambda org, user: Activity(organisation_id=org, kind="carta", happened_at=utc_now(), body="x", author_id=user),
+])
+def test_database_refuses_impossible_records(sales, item):
+    app, ids = sales
+    organisation_id = create(login(app))
+    with app.app_context():
+        db.session.add(item(organisation_id, ids["worker"]))
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+
+def test_adding_to_an_organisation_waits_for_a_merge_in_progress(sales):
+    """PostgreSQL: a contact saved during a merge would otherwise stay on the archived record."""
+    app, _ = sales
+    client = login(app)
+    organisation_id = create(client)
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("SQLite allows one writer at a time")
+        merging = db.engine.connect()
+    merging.execute(db.text("UPDATE organisation SET archived_at = now(), version = version + 1 WHERE id = :id"), {"id": organisation_id})
+    answers = []
+    saving = threading.Thread(target=lambda: answers.append(client.post(f"/organizacoes/{organisation_id}/contactos/novo", data={"name": "Ana"}).status_code))
+    saving.start()
+    time.sleep(0.5)
+    assert saving.is_alive() and not answers
+    merging.commit()
+    merging.close()
+    saving.join(10)
+    assert answers == [409]
+    with app.app_context():
+        assert Contact.query.count() == 0

@@ -1,0 +1,9 @@
+<div class="grid grid-2">
+  {{ f.select(form, 'kind', _('Tipo'), activity_kinds or kinds) }}
+  {{ f.text(form, 'happened_at', _('Quando'), type='datetime-local', required=true, autocomplete=none) }}
+</div>
+{{ f.area(form, 'body', _('O que foi dito ou decidido'), 4000, required=true, help=_('Não inclua dados de doentes.')) }}
+<div class="grid grid-2">
+  {{ f.text(form, 'next_title', _('Próximo passo'), limit=200, placeholder=_('ex.: Enviar proposta')) }}
+  {{ f.date(form, 'next_due', _('Data do próximo passo')) }}
+</div>

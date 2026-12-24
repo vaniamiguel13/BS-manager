@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% from "customers/_steps.html" import step_item with context %}
+{% block title %}{{ organisation.name }} · Management{% endblock %}
+{% block content %}
+{% set here = url_for('customers.show', organisation_id=organisation.id) %}
+{% macro add(endpoint, label, about) %}{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for(endpoint, organisation_id=organisation.id) }}">{{ label }}<span class="visually-hidden"> {{ about }}</span></a>{% endif %}{% endmacro %}
+<a class="back-link" href="{{ url_for('customers.index') }}">{{ icon('back') }}{{ _('Organizações') }}</a>
+<div class="page-header record-header">
+  <div>
+    <h1>{{ organisation.name }}</h1>
+    <p class="record-facts"><span class="badge badge-kind-{{ organisation.kind }}">{{ _(kinds[organisation.kind]) }}</span>{% for tag in organisation.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</p>
+  </div>
+  <div class="actions">
+    {% if can_edit %}
+    <a class="btn btn-primary" href="{{ url_for('customers.add_activity', organisation_id=organisation.id) }}">{{ _('Registar contacto') }}</a>
+    <a class="btn btn-light" href="{{ url_for('customers.edit', organisation_id=organisation.id) }}">{{ _('Editar') }}</a>
+    {% endif %}
+    {% if may_restore %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      {% if can_edit %}<a href="{{ url_for('calendar.new_event', organizacao=organisation.id) }}">{{ _('Marcar reunião') }}</a>
+      <a href="{{ url_for('customers.merge', organisation_id=organisation.id) }}">{{ _('Juntar um duplicado') }}</a>{% endif %}
+      {{ f.post(url_for('customers.archive', organisation_id=organisation.id), _('Reativar') if organisation.archived_at else _('Arquivar'), organisation.version, confirm=none if organisation.archived_at else _('Arquivar esta organização? O histórico fica guardado.')) }}
+    </div></details>
+    {% endif %}
+  </div>
+</div>
+{% if organisation.archived_at %}<p class="notice">{{ _('Organização arquivada. Reative-a para voltar a alterar.') }}</p>{% endif %}
+
+<dl class="card fact-list">
+  <div><dt>{{ _('Responsável') }}</dt><dd>{{ organisation.owner.name if organisation.owner else _('Sem responsável') }}</dd></div>
+  <div><dt>{{ _('Último contacto') }}</dt><dd>{{ last_contact|d if last_contact else _('Nunca') }}</dd></div>
+  <div><dt>{{ _('NIF') }}</dt><dd>{{ organisation.tax_number or '—' }}</dd></div>
+  <div><dt>{{ _('País') }}</dt><dd>{{ _(countries[organisation.country]) }}</dd></div>
+  <div class="fact-wide"><dt>{{ _('Morada') }}</dt><dd>{{ organisation.address or '—' }}</dd></div>
+</dl>
+
+<div class="record-layout">
+<div class="record-side">
+  <section class="card" id="passos">
+    <div class="card-header"><h2>{{ _('Próximos passos') }}</h2>{{ add('customers.edit_step', _('+ Novo'), _('próximo passo')) }}</div>
+    {% set open_steps = organisation.follow_ups|rejectattr('done_at')|list %}
+    {% set done_steps = organisation.follow_ups|selectattr('done_at')|list %}
+    {% if open_steps %}<ul class="plain step-list">{% for step in open_steps %}{{ step_item(step, today, here, can_edit) }}{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Nada marcado.') }}</p>{% endif %}
+    {% if done_steps %}<details class="form-details"><summary>{{ _('Concluídos') }} ({{ done_steps|length }})</summary><ul class="plain step-list">{% for step in done_steps|reverse %}{{ step_item(step, today, here, can_edit) }}{% endfor %}</ul></details>{% endif %}
+  </section>
+
+  <section class="card" id="contactos">
+    <div class="card-header"><h2>{{ _('Contactos') }}</h2>{{ add('customers.edit_contact', _('+ Novo'), _('contacto')) }}</div>
+    {% if organisation.contacts %}
+    <ul class="plain entry-list">
+      {% for contact in organisation.contacts %}
+      <li>
+        <strong>{{ contact.name }}</strong>{% if contact.do_not_contact %} <span class="badge badge-rejeitado">{{ _('Não contactar') }}</span>{% endif %}
+        {% if contact.role %}<span class="entry-note">{{ contact.role }}</span>{% endif %}
+        {% if contact.email %}<span class="entry-note">{% if contact.do_not_contact %}{{ contact.email }}{% else %}<a href="mailto:{{ contact.email }}">{{ contact.email }}</a>{% endif %}</span>{% endif %}
+        {% if contact.phone %}<span class="entry-note">{% if contact.do_not_contact %}{{ contact.phone }}{% else %}<a href="tel:{{ contact.phone|replace(' ', '') }}">{{ contact.phone }}</a>{% endif %}</span>{% endif %}
+        {% if can_edit %}<span class="entry-actions"><a href="{{ url_for('customers.edit_contact', contact_id=contact.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ contact.name }}</span></a>{{ f.post(url_for('customers.delete_contact', contact_id=contact.id), _('Apagar'), about=contact.name, class='link danger', confirm=_('Apagar este contacto?')) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('Sem contactos.') }}</p>{% endif %}
+  </section>
+
+  <section class="card" id="ficheiros">
+    <div class="card-header"><h2>{{ _('Ficheiros') }}</h2>{{ add('customers.add_file', _('+ Novo'), _('ficheiro')) }}</div>
+    {% if organisation.files %}
+    <ul class="plain entry-list">
+      {% for item in organisation.files %}
+      <li>
+        <a href="{{ url_for('customers.download', item_id=item.id) }}"><strong>{{ item.file.name }}</strong></a>
+        <span class="entry-note">{{ {'contrato': _('Contrato'), 'proposta': _('Proposta'), 'confidencialidade': _('Acordo de confidencialidade'), 'outro': _('Outro documento')}[item.kind] }} · {{ item.file.size|file_size }} · {{ item.file.uploaded_at|attendance_local|d }}</span>
+        {% if item.expires_on %}<span class="entry-note{{ ' is-late' if (item.expires_on - today).days <= 30 }}">{{ _('Expirou em {date}', date=item.expires_on|d) if item.expires_on < today else _('Válido até {date}', date=item.expires_on|d) }}</span>{% endif %}
+        {% if can_edit %}<span class="entry-actions">{{ f.post(url_for('customers.delete_file', item_id=item.id), _('Apagar'), about=item.file.name, class='link danger', confirm=_('Apagar este ficheiro? Não é possível recuperá-lo na aplicação.')) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('Sem ficheiros.') }}</p>{% endif %}
+  </section>
+</div>
+
+<div class="record-main">
+  <section class="card" id="oportunidades">
+    <div class="card-header"><h2>{{ _('Oportunidades') }}</h2>{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('opportunities.edit', organizacao=organisation.id, next=here) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('oportunidade') }}</span></a>{% endif %}</div>
+    {% if organisation.opportunities %}
+    <ul class="plain entry-list">
+      {% for item in organisation.opportunities %}
+      <li class="entry-row">
+        <div>{% if can_edit %}<a href="{{ url_for('opportunities.edit', opportunity_id=item.id, next=here) }}"><strong>{{ item.title }}</strong></a>{% else %}<strong>{{ item.title }}</strong>{% endif %}
+        <span class="entry-note">{% if item.closed_on %}{{ _('Fechada em {date}', date=item.closed_on|d) }}{% if item.lost_reason %} · {{ _(item.LOST_REASONS[item.lost_reason]) }}{% endif %}{% elif item.expected_on %}{{ _('Prevista para {date}', date=item.expected_on|d) }}{% else %}{{ _('Sem data prevista') }}{% endif %}</span></div>
+        <div class="entry-side"><strong>{{ item.value_cents|money(0) if item.value_cents is not none else _('Sem valor') }}</strong><span class="badge badge-stage-{{ item.stage }}">{{ _(item.STAGES[item.stage]) }}</span></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('Sem oportunidades.') }}</p>{% endif %}
+  </section>
+
+  {% if organisation.pilots or can_edit %}
+  <section class="card" id="pilotos">
+    <div class="card-header"><h2>{{ _('Pilotos') }}</h2>{{ add('customers.edit_pilot', _('+ Novo'), _('piloto')) }}</div>
+    {% if organisation.pilots %}
+    <ul class="plain entry-list">
+      {% for pilot in organisation.pilots %}
+      <li>
+        <div class="entry-row"><div>{% if can_edit %}<a href="{{ url_for('customers.edit_pilot', pilot_id=pilot.id) }}"><strong>{{ pilot.title }}</strong></a>{% else %}<strong>{{ pilot.title }}</strong>{% endif %}
+        <span class="entry-note">{{ pilot.starts_on|d }}{% if pilot.ends_on %} – {{ pilot.ends_on|d }}{% endif %}</span></div>
+        <div class="entry-side"><span class="badge badge-pilot-{{ pilot.status }}">{{ _(pilot.STATUSES[pilot.status]) }}</span></div></div>
+        {% if pilot.sites %}<p class="entry-text"><span>{{ _('Locais') }}</span> {{ pilot.sites }}</p>{% endif %}
+        {% if pilot.criteria %}<p class="entry-text"><span>{{ _('Critérios de sucesso') }}</span> {{ pilot.criteria }}</p>{% endif %}
+        {% if pilot.outcome %}<p class="entry-text"><span>{{ _('Resultado') }}</span> {{ pilot.outcome }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('Sem pilotos.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  <section class="card" id="registos">
+    <div class="card-header"><h2>{{ _('Cronologia') }}</h2></div>
+    {% if can_edit %}
+    <details class="form-details quick-form"><summary>{{ _('Registar contacto') }}</summary>
+      <form method="post" action="{{ url_for('customers.add_activity', organisation_id=organisation.id) }}">
+        {% with form = activity_form %}{{ f.hidden(form) }}{% include "customers/_activity.html" %}{% endwith %}
+        <button class="btn btn-primary">{{ _('Guardar') }}</button>
+      </form>
+    </details>
+    {% endif %}
+    {% if upcoming %}
+    <h3 class="list-label">{{ _('Marcado') }}</h3>
+    <ul class="plain entry-list">{% for event in upcoming %}<li><strong>{{ event.title }}</strong><span class="entry-note">{{ event.start|d if event.all_day else event.start|dt }} · {{ event.created_by.name }}</span></li>{% endfor %}</ul>
+    {% endif %}
+    {% if timeline %}
+    <ol class="plain history-line">
+      {% for item in timeline %}
+      <li>
+        <p class="history-meta"><strong>{{ _(item.kind) }}</strong> · {{ item.at|dt }} · {{ item.person.name }}</p>
+        <p class="history-body">{{ item.body }}</p>
+        {% if can_edit and item.activity and (item.activity.author_id == current_user.id or current_user.is_admin) %}<span class="entry-actions">{{ f.post(url_for('customers.delete_activity', activity_id=item.activity.id), _('Apagar'), about=_('registo de {date}', date=item.at|dt), class='link danger', confirm=_('Apagar este registo?')) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% if more %}<a class="btn btn-light" href="{{ url_for('customers.show', organisation_id=organisation.id, tudo=1) }}#registos">{{ _('Mostrar tudo') }}</a>{% endif %}
+    {% else %}<p class="muted">{{ _('Ainda não há conversas registadas.') }}</p>{% endif %}
+  </section>
+
+  {% include "_history.html" %}
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

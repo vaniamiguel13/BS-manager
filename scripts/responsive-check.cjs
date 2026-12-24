@@ -142,7 +142,7 @@ async function run(engine,name) {
           await geometry(page,width,role,label+'-dark');
           if(role==='admin' && [320,390,768,1440,1920].includes(width)) await capture(page,label+'-attendance-dark');
           if(width===390 || width===1440) {
-            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil']) {
+            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil',...(role==='admin'?['/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio']:[])]) {
               await page.goto(base+endpoint);
               assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
               assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)),label+endpoint+' dark overflow');
@@ -153,8 +153,8 @@ async function run(engine,name) {
             await page.keyboard.press('Escape');
             assert.equal(await page.locator('.account-menu').getAttribute('open'),null);
             if(width===1440) {
-              const group=page.locator('.nav-menu:not(.nav-more)');
-              assert.equal(await group.count(),role==='admin'?1:0);
+              const groups=page.locator('.nav-menu:not(.nav-more)'),group=groups.last();
+              assert.equal(await groups.count()>0,role==='admin');
               if(role==='admin') {
                 await group.locator('summary').click();
                 await group.getByRole('link',{name:language==='pt'?'Utilizadores':'Users',exact:true}).waitFor();
@@ -176,6 +176,13 @@ async function run(engine,name) {
               await page.locator('#workspace-nav a[href="/picagens/"]').click();
               await page.waitForURL(base+'/picagens/');
             }
+          }
+          if(width===761 || width===1024) {
+            // Tablets show the same "More" menu from the top bar.
+            await page.locator('.nav-more > summary').click();
+            const box=await page.locator('.nav-more > .account-dropdown').boundingBox();
+            assert(box.x>=0 && box.x+box.width<=width,label+' More menu leaves the viewport');
+            await page.keyboard.press('Escape');
           }
           await page.goto(base+'/picagens/?mes=2026-11');
           await page.locator('.theme-switch').click();
@@ -208,7 +215,7 @@ async function run(engine,name) {
   } finally { await browser.close(); }
 }
 (async()=>{
-  for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]) await run(engine,name);
+  await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]); // Read-only, so they cannot disturb each other.
   console.log('PASS: Chromium/WebKit stable page navigation with delayed fonts/theme, responsive navbar and report alignment at 320–1920px, PT/EN, admin/employee, light/dark, keyboard menus, theme persistence, OS preference, tab sync and unavailable storage.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

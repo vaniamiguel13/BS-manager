@@ -1,0 +1,104 @@
+"""The history of changes to business records: written by the services, shown on their pages."""
+from datetime import date, datetime
+
+from flask_login import current_user
+
+from . import db
+from .countries import COUNTRIES
+from .i18n import gettext as _
+from .models import Opportunity, Organisation, OrganisationFile, Pilot, RecordChange
+from .money import format_money
+from .utils import format_recorded
+
+KINDS = {
+    "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
+    "follow_up": "Próximo passo", "organisation_file": "Ficheiro", "activity": "Registo de contacto",
+}
+ACTIONS = {
+    "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
+    "arquivou": "{person} arquivou", "reativou": "{person} reativou", "juntou": "{person} juntou outra organização",
+    "importou": "{person} importou",
+}
+FIELDS = {
+    "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
+    "tags": "Etiquetas", "role": "Função", "email": "Email", "phone": "Telefone", "do_not_contact": "Não contactar",
+    "title": "Título", "stage": "Fase", "value_cents": "Valor", "expected_on": "Data prevista",
+    "lost_reason": "Motivo", "lost_note": "Detalhe do motivo", "sites": "Locais", "starts_on": "Início", "ends_on": "Fim",
+    "criteria": "Critérios de sucesso", "status": "Estado", "outcome": "Resultado", "due_on": "Data",
+    "assignee": "Pessoa", "done_at": "Concluído em", "expires_on": "Válido até", "merged": "Organização junta",
+}
+# Fields whose stored code stands for a label.
+CHOICES = {
+    ("organisation", "kind"): Organisation.KINDS, ("organisation", "country"): COUNTRIES,
+    ("opportunity", "stage"): Opportunity.STAGES, ("opportunity", "lost_reason"): Opportunity.LOST_REASONS,
+    ("pilot", "status"): Pilot.STATUSES, ("organisation_file", "kind"): OrganisationFile.KINDS,
+}
+
+
+EMPTY = (None, "")
+
+
+def _plain(value):
+    """A JSON value that still makes sense when the related record is gone."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    if isinstance(value, list):
+        return ", ".join(value)
+    return getattr(value, "name", value)
+
+
+def change(record, **values):
+    """Set the values that differ and return them as {field: [before, after]}."""
+    private = getattr(record, "PRIVATE", ())
+    changes = {}
+    for name, value in values.items():
+        before = getattr(record, name)
+        if before == value or (before in EMPTY and value in EMPTY):
+            continue
+        setattr(record, name, value)
+        changes[name] = None if name in private else [_plain(before), _plain(value)]
+    return changes
+
+
+def record(action, item, changes=None):
+    """Add one line to the history of a record that already has an id. Without a person, it was a command."""
+    kind = item.__tablename__
+    title = "" if getattr(item, "PRIVATE", None) else getattr(item, "title", None) or getattr(item, "name", "")
+    db.session.add(RecordChange(
+        kind=kind, record_id=item.id, title=title, action=action, changes=changes or {}, actor_id=getattr(current_user, "id", None),
+        organisation_id=item.id if kind == "organisation" else getattr(item, "organisation_id", None)))
+
+
+def save(item, extra=None, **values):
+    """Store new values on a new or existing record, with its history. extra holds changes made elsewhere."""
+    changes = change(item, **values) | (extra or {})
+    if item.id is None:
+        db.session.add(item)
+        db.session.flush()
+        record("criou", item)
+    elif changes:
+        record("alterou", item, changes)
+
+
+def _shown(kind, name, value):
+    if value is None or value == "" or value is False:
+        return "—"
+    if value is True:
+        return _("Sim")
+    if (kind, name) in CHOICES:
+        return _(CHOICES[kind, name].get(value, value))
+    if name.endswith("_cents"):
+        return format_money(value)
+    return format_recorded(value)
+
+
+def describe(entry):
+    """What the page shows for one entry: a sentence and the values before and after."""
+    person = entry.actor.name if entry.actor else _("Sistema")
+    fields = []
+    for name, values in entry.changes.items():
+        label = _(FIELDS.get(name, name))
+        # Personal details are never copied into the history, only the fact that they changed.
+        fields.append((label, None) if values is None else (label, [_shown(entry.kind, name, value) for value in values]))
+    return {"sentence": _(ACTIONS[entry.action], person=person), "kind": _(KINDS.get(entry.kind, entry.kind)),
+            "title": entry.title, "at": entry.recorded_at, "fields": fields}

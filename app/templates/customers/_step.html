@@ -1,0 +1,5 @@
+{{ f.text(form, 'title', _('O que falta fazer'), required=true, limit=200) }}
+<div class="grid grid-2">
+  {{ f.date(form, 'due_on', _('Data'), required=true) }}
+  {{ f.select(form, 'assignee_id', _('Pessoa'), assignees) }}
+</div>

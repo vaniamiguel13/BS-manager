@@ -1,0 +1,13 @@
+{% import "_forms.html" as f %}
+{% macro step_item(step, day, back, can_edit=false, show_organisation=false) %}
+{% set wait = (step.due_on - day).days %}
+<li class="{{ 'is-done' if step.done_at }}">
+  <div class="step-copy">
+    <strong>{{ step.title }}</strong>
+    <span class="entry-note">{% if show_organisation %}<a href="{{ url_for('customers.show', organisation_id=step.organisation_id) }}">{{ step.organisation.name }}</a>{% else %}{{ step.assignee.name }}{% endif %} · <span class="{{ 'is-late' if wait < 0 and not step.done_at }}">{% if step.done_at %}{{ _('Concluído em {date}', date=step.done_at|attendance_local|d) }}{% elif wait < 0 %}{{ _('Em atraso desde {date}', date=step.due_on|d) }}{% elif wait == 0 %}{{ _('Hoje') }}{% elif wait == 1 %}{{ _('Amanhã') }}{% else %}{{ step.due_on|d }}{% endif %}</span></span>
+  </div>
+  {% if can_edit or step.assignee_id == current_user.id %}
+  <span class="step-actions">{% if can_edit and not step.done_at %}<a href="{{ url_for('customers.edit_step', step_id=step.id, next=back) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ step.title }}</span></a>{% endif %}{{ f.post(url_for('customers.finish_step', step_id=step.id), _('Reabrir') if step.done_at else _('Concluir'), step.version, about=step.title, class='link' if step.done_at else 'btn btn-light btn-sm', next=back) }}</span>
+  {% endif %}
+</li>
+{% endmacro %}

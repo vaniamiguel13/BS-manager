@@ -12,7 +12,7 @@ from datetime import timedelta
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from app import create_app,db
-from app.models import User
+from app.models import AreaAccess, User
 from app.services import leave
 from app.utils import today
 from app.holidays import holidays
@@ -22,7 +22,9 @@ from werkzeug.serving import make_server
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('--responsive', action='store_true', help='Check responsive navigation, report alignment and themes')
+    scripts=parser.add_mutually_exclusive_group()
+    scripts.add_argument('--responsive', dest='script', action='store_const', const='responsive-check.cjs', help='Check responsive navigation, report alignment and themes')
+    scripts.add_argument('--business', dest='script', action='store_const', const='business-check.cjs', help='Check customers and the other business modules')
     options=parser.parse_args()
     # Do not inherit operator database/bootstrap settings.
     for key in ('DATABASE_URL','DATABASE_HOST','DATABASE_USER','DATABASE_PASSWORD','DATABASE_NAME','ADMIN_EMAIL','ADMIN_PASSWORD','ADMIN_NAME','SECRET_KEY'):
@@ -31,9 +33,10 @@ def main():
         app=create_app({'TESTING':True,'SECRET_KEY':os.urandom(32).hex(),'SQLALCHEMY_DATABASE_URI':'sqlite:///'+str(Path(folder)/'test.db')})
         with app.app_context():
             upgrade()
-            for name in ('admin','worker','colleague','availability'):
+            for name in ('admin','worker','colleague','availability','seller'):
                 user=User(name='Synthetic '+name,email=name+'@example.invalid',is_admin=name=='admin')
                 user.set_password('browser-synthetic-password')
+                if name=='seller':user.areas=[AreaAccess(area='comercial',level='editar')]
                 db.session.add(user)
             db.session.commit()
             availability_user=User.query.filter_by(email='availability@example.invalid').one()
@@ -51,7 +54,7 @@ def main():
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
             env={**os.environ,'BS_BROWSER_BASE':f'http://127.0.0.1:{server.server_port}'}
-            result=subprocess.run(['node',str(ROOT/('scripts/responsive-check.cjs' if options.responsive else 'scripts/browser-check.cjs'))],env=env,cwd=ROOT)
+            result=subprocess.run(['node',str(ROOT/'scripts'/(options.script or 'browser-check.cjs'))],env=env,cwd=ROOT)
             return result.returncode
         finally:
             server.shutdown();thread.join(timeout=10)

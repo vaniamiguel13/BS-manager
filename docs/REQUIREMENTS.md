@@ -30,6 +30,7 @@ outside this MVP. This is local implementation acceptance, not deployment approv
 | Account recovery/security | Interactive operator reset, admin employee reset, revocable sessions and shared database login limits | Password/deactivation/remember-session tests, cross-app throttle and concurrent login tests |
 | Docker portability | Explicit migrations/admin initialization; restricted web DB role; loopback web and private PostgreSQL | Isolated Compose fresh init, CSRF login, schema consistency and container replacement |
 | Recoverable records | Encrypted custom dump; atomic publication; dump failure cleanup; separate clean restore with full schema/history/login | Actual disposable Docker backup/restore, corrupt/wrong-key rejection and permission checks |
+| Customers and sales | Organisations, contacts, next steps, pilots, files, opportunities, CSV import/export, merging and a report, limited to people given the Comercial area | `tests/test_customers.py`, `tests/test_opportunities.py`; `scripts/check-browser.py --business` in Chromium/WebKit on desktop and phone |
 | HTTPS pilot preparation | Secure-cookie/read-only web overlay, independent host tunnel and operator runbook | Local overlay acceptance; exact demo runtime/hardening/restart verified on 2026-11-01 |
 
 ## Selected internal defaults

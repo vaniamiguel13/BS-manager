@@ -1,5 +1,3 @@
-import csv
-import io
 from collections import OrderedDict
 from datetime import datetime, timedelta
 
@@ -10,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
 from .. import db
+from ..csv_files import csv_response, csv_text
 from ..models import AttendanceAudit, AttendanceRequest, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
                                split_sessions, to_local, utc_now)
@@ -103,26 +102,17 @@ def index():
     return page()
 
 
-def _csv_text(value):
-    value = value or ''
-    return "'" + value if value.lstrip().startswith(('=', '+', '-', '@', '\t', '\r', '\n')) else value
-
-
 @bp.route('/exportar')
 @login_required
 def export():
     first, following = parse_month(request.args.get('mes'))
     users = User.query.order_by(User.name).all() if current_user.is_admin and request.args.get('todos') else [_selected_user()]
     at = utc_now()
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=';')
-    writer.writerow([_(label) for label in ['Colaborador', 'Data', 'Entrada', 'Saída', 'Horas', 'Nota']])
-    for user in users:
-        for row in slices_between(user.id, first, following, at=at):
-            writer.writerow([_csv_text(user.name), row.day.isoformat(), to_local(row.start).isoformat(),
-                             to_local(row.end).isoformat(), f'{row.hours:.6f}'.replace('.', ','), _csv_text(row.session.note)])
-    return Response('\ufeff'+out.getvalue(), mimetype='text/csv', headers={
-        'Content-Disposition': f'attachment; filename=picagens-{first:%Y-%m}.csv', 'Cache-Control': 'no-store'})
+    header = [_(label) for label in ['Colaborador', 'Data', 'Entrada', 'Saída', 'Horas', 'Nota']]
+    return csv_response(f'picagens-{first:%Y-%m}', header, (
+        [csv_text(user.name), row.day.isoformat(), to_local(row.start).isoformat(), to_local(row.end).isoformat(),
+         f'{row.hours:.6f}'.replace('.', ','), csv_text(row.session.note)]
+        for user in users for row in slices_between(user.id, first, following, at=at)))
 
 
 class ClockChangeChoice(ValueError):

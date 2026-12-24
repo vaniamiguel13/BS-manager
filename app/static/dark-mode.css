@@ -198,6 +198,11 @@ html[data-theme="dark"] {
   --dock-active-ink: #173f38;
   --bar: #3f5c50;
   --bar-today: #bfe5ce;
+  --info-soft: #25354a; --info-ink: #c5d9fa;
+  --good-soft: #203a2d; --good-ink: #a9e3bf;
+  --wait-soft: #49391f; --wait-ink: #f0cf91;
+  --bad-soft: #482b35; --bad-ink: #f2afbf;
+  --quiet-soft: #2b3739; --quiet-ink: #c1d0d1;
 }
 html[data-theme="dark"] .account-dropdown a[aria-current="page"] { background: #2c3c35; }
 @media (max-width: 760px) {
@@ -215,3 +220,4 @@ html[data-theme="dark"] .balance-bar span { background: #3a5246; }
 html[data-theme="dark"] .balance-bar .is-approved { background: #8fd3aa; }
 html[data-theme="dark"] .balance-key.is-approved { background: #8fd3aa; }
 html[data-theme="dark"] .balance-bar .is-pending, html[data-theme="dark"] .balance-key.is-pending { background: #e0b25a; }
+html[data-theme="dark"] .more-list a, html[data-theme="dark"] .more-list button.link, html[data-theme="dark"] a.board-title { color: var(--text); }

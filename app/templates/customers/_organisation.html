@@ -1,0 +1,9 @@
+{{ f.text(form, 'name', _('Nome'), required=true, limit=200) }}
+<div class="grid grid-2">
+  {{ f.select(form, 'kind', _('Tipo'), kinds) }}
+  {{ f.select(form, 'owner_id', _('Responsável'), owners, required=false, empty=_('Sem responsável')) }}
+  {{ f.select(form, 'country', _('País'), countries) }}
+  {{ f.text(form, 'tax_number', _('NIF'), limit=20) }}
+</div>
+{{ f.area(form, 'address', _('Morada'), 500, rows=2) }}
+{{ f.text(form, 'tags', _('Etiquetas'), limit=400, help=_('Separe com vírgulas. Já usadas: {tags}', tags=all_tags|join(', ')) if all_tags else _('Separe com vírgulas, por exemplo: norte, hospital público.')) }}

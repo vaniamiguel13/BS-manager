@@ -5,6 +5,7 @@ from flask_login import current_user, login_required
 
 from .. import db
 from ..models import AttendanceRequest, Event, LeaveRequest, TaskEntry
+from ..services import customers
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -53,6 +54,7 @@ def index():
         db.or_(Event.start >= day_start, Event.end > day_start, db.and_(Event.all_day, Event.end == day_start)),
     ).order_by(Event.start, Event.id).all()
     projects = sorted(p for (p,) in db.session.query(TaskEntry.project).filter_by(user_id=current_user.id).distinct() if p)
+    sells = current_user.can("comercial")
 
     return render_template(
         "dashboard.html",
@@ -71,4 +73,7 @@ def index():
         today_tasks=today_tasks,
         events=events,
         projects=projects,
+        steps=customers.due_follow_ups(current_user) if sells else [],
+        expiring=customers.expiring_files(current_user) if sells else [],
+        can_sell=current_user.can("comercial", edit=True),
     )

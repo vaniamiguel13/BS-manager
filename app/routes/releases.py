@@ -2,20 +2,30 @@
 from datetime import date
 
 from flask import Blueprint, render_template
-from flask_login import login_required
+from flask_login import current_user, login_required
 
 bp = Blueprint("releases", __name__)
 
-# Newest first. Each item: title, explanation, page to open, only for administrators.
+# Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
+# area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 2, "date": date(2026, 12, 24), "items": (
+        ("Organizações", "Hospitais, clínicas e parceiros numa só ficha: contactos, conversas, próximos passos, pilotos e ficheiros.", "customers.index", "comercial"),
+        ("Oportunidades", "Acompanhe cada possível venda num quadro ou numa lista. Arraste o cartão ou use Mudar fase.", "opportunities.index", "comercial"),
+        ("Relatório comercial", "Valor em aberto por fase e por mês, taxa de sucesso e motivos das perdas.", "opportunities.report", "comercial"),
+        ("Organizações sem contacto", "Escolha Sem contacto há 30 dias em Situação para ver a quem convém ligar.", "customers.index", "comercial"),
+        ("Importar uma lista", "Traga organizações e contactos de um ficheiro CSV. Vê o resultado antes de guardar.", "customers.import_file", "comercial:editar"),
+        ("Próximos passos na página inicial", "O que tem para fazer com cada organização, e os documentos prestes a expirar.", "dashboard.index", "comercial"),
+        ("Dar acesso à área comercial", "Em cada utilizador, escolha quem pode ver ou editar a área Comercial.", "admin.users", "admin"),
+    )},
     {"number": 1, "date": date(2026, 12, 24), "items": (
-        ("Enviar comentários", "Em qualquer página, diga o que falhou ou o que faria de outra forma. As respostas ficam nos seus comentários.", "feedback.new", False),
-        ("Menu reorganizado", "No computador, as páginas de administração estão juntas em Gestão. No telemóvel, o calendário e as restantes páginas estão em Mais.", None, False),
-        ("Pedir a correção de uma picagem", "Se se esqueceu de registar uma entrada ou saída, envie as horas certas. Um administrador aprova.", "attendance.index", False),
-        ("Teletrabalho visível", "Os colegas veem quem está em teletrabalho, em vez de «Indisponível».", "calendar.index", False),
-        ("Responder a comentários", "Leia o que a equipa enviou, responda e marque o que fica planeado ou feito.", "feedback.index", True),
-        ("Registar a ausência de outra pessoa", "Escolha a pessoa em Férias e registe, por exemplo, uma baixa médica. Fica logo aprovada.", "leave.index", True),
-        ("Acesso por área", "Em cada utilizador, escolha quem pode ver ou editar Comercial, Finanças e Pessoas. As páginas destas áreas chegam nas próximas versões.", "admin.users", True),
+        ("Enviar comentários", "Em qualquer página, diga o que falhou ou o que faria de outra forma. As respostas ficam nos seus comentários.", "feedback.new", ""),
+        ("Menu reorganizado", "No computador, as páginas de administração estão juntas em Gestão. No telemóvel, o calendário e as restantes páginas estão em Mais.", None, ""),
+        ("Pedir a correção de uma picagem", "Se se esqueceu de registar uma entrada ou saída, envie as horas certas. Um administrador aprova.", "attendance.index", ""),
+        ("Teletrabalho visível", "Os colegas veem quem está em teletrabalho, em vez de «Indisponível».", "calendar.index", ""),
+        ("Responder a comentários", "Leia o que a equipa enviou, responda e marque o que fica planeado ou feito.", "feedback.index", "admin"),
+        ("Registar a ausência de outra pessoa", "Escolha a pessoa em Férias e registe, por exemplo, uma baixa médica. Fica logo aprovada.", "leave.index", "admin"),
+        ("Acesso por área", "Em cada utilizador, escolha quem pode ver ou editar Comercial, Finanças e Pessoas.", "admin.users", "admin"),
     )},
 )
 
@@ -23,4 +33,12 @@ RELEASES = (
 @bp.route("/novidades")
 @login_required
 def index():
-    return render_template("releases.html", releases=RELEASES)
+    shown = [{**release, "items": [item for item in release["items"] if _concerns(current_user, item[3])]} for release in RELEASES]
+    return render_template("releases.html", releases=[release for release in shown if release["items"]])
+
+
+def _concerns(user, audience):
+    if audience in ("", "admin"):
+        return not audience or user.is_admin
+    area, _, level = audience.partition(":")
+    return user.can(area, edit=level == "editar")

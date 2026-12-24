@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ _('Juntar um duplicado') }} · Management{% endblock %}
+{% block content %}
+{% set back = url_for('customers.show', organisation_id=organisation.id) %}
+<div class="page-intro"><div><h1>{{ _('Juntar um duplicado') }}</h1><p class="muted">{{ _('Fica {name}. Tudo o que está na outra organização passa para aqui.', name=organisation.name) }}</p></div></div>
+<form method="get" class="card form-narrow">
+  <label>{{ _('Organização repetida') }}
+    <select name="outra" required><option value="">{{ _('Escolha uma organização') }}</option>{% for item in choices %}<option value="{{ item.id }}" {{ 'selected' if other and other.id == item.id }}>{{ item.name }}</option>{% endfor %}</select></label>
+  <div class="actions"><button class="btn {{ 'btn-light' if other else 'btn-primary' }}">{{ _('Comparar') }}</button><a class="btn btn-light" href="{{ back }}">{{ _('Cancelar') }}</a></div>
+</form>
+{% if other %}
+<section class="card">
+  <table class="compare-table">
+    <thead><tr><th><span class="visually-hidden">{{ _('Campo') }}</span></th><th>{{ _('Fica') }}</th><th>{{ _('Deixa de existir') }}</th></tr></thead>
+    <tbody>
+    {% for label, first, second in [
+      (_('Nome'), organisation.name, other.name), (_('Tipo'), _(kinds[organisation.kind]), _(kinds[other.kind])),
+      (_('NIF'), organisation.tax_number, other.tax_number), (_('País'), _(countries[organisation.country]), _(countries[other.country])),
+      (_('Morada'), organisation.address, other.address), (_('Etiquetas'), organisation.tags|join(', '), other.tags|join(', ')),
+      (_('Contactos'), organisation.contacts|length, other.contacts|length), (_('Oportunidades'), organisation.opportunities|length, other.opportunities|length),
+      (_('Ficheiros'), organisation.files|length, other.files|length)] %}
+      <tr><th scope="row">{{ label }}</th><td>{{ first if first is not none and first != '' else '—' }}</td><td>{{ second if second is not none and second != '' else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="form-help">{{ _('O NIF, a morada e o responsável só são copiados quando faltam na organização que fica. As etiquetas somam-se. Não é possível separar depois.') }}</p>
+  <form method="post" data-confirm="{{ _('Juntar as duas organizações? Não é possível separar depois.') }}">
+    {{ csrf() }}<input type="hidden" name="other_id" value="{{ other.id }}"><input type="hidden" name="version" value="{{ organisation.version }}"><input type="hidden" name="other_version" value="{{ other.version }}">
+    <button class="btn btn-danger">{{ _('Juntar organizações') }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

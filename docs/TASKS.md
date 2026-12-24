@@ -33,7 +33,7 @@ and verification boundaries.
   redirects and saved policy do not by themselves prove this flow.
 - [ ] Run representative administrator and employee CRUD workflows on synthetic
   hosted records. Full automated workflows currently prove local acceptance.
-- [ ] Update the demo from `88b81e5` to Release 1 and add sample data
+- [ ] Update the demo from `88b81e5` to the latest release and add sample data
   ([steps](OPERATIONS.md#updating-the-existing-synthetic-demo)).
 - [ ] Confirm the second approved reviewer has a named application account;
   Cloudflare Access enrollment alone does not create one.
@@ -54,6 +54,5 @@ and verification boundaries.
 - [ ] Run hosted CI after separately authorizing a push; local checks do not prove
   hosted CI success.
 
-New modules, including CRM, subscriptions and finance, are planned in
-[ROADMAP.md](ROADMAP.md). Release 1 is built; updating the demo to it needs separate
-approval and an operator on the VM.
+New modules are planned in [ROADMAP.md](ROADMAP.md), which records what is built.
+Updating the demo to a release needs separate approval and an operator on the VM.

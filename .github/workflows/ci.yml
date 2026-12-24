@@ -109,3 +109,4 @@ jobs:
           export BS_BROWSER_ARTIFACTS="$RUNNER_TEMP/bs-browser-artifacts"
           python scripts/check-browser.py
           python scripts/check-browser.py --responsive
+          python scripts/check-browser.py --business

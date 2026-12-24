@@ -1,6 +1,6 @@
 // Shared behaviour for every page. Forms, links and menus keep working without it.
 (() => {
-  const menus = [...document.querySelectorAll('.workspace-header details')];
+  const menus = [...document.querySelectorAll('.workspace-header details, .more-actions')];
   document.addEventListener('click', (event) => {
     for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
   });

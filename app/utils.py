@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from flask import abort, current_app, has_app_context
 from flask_login import current_user
 from .i18n import gettext as _
+from .money import format_money
 
 MONTHS = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -107,10 +108,19 @@ def time_step(value):
     return "1" if len(value or "") > 16 and not value.endswith(":00") else "60"
 
 
+def option_pairs(options):
+    """(value, text) for a list of choices: codes with translated labels, or records with a name."""
+    if isinstance(options, dict):
+        return [(value, _(label)) for value, label in options.items()]
+    return [(str(item.id), item.name) for item in options]
+
+
 def register_template_helpers(app):
+    app.jinja_env.globals["option_pairs"] = option_pairs
     app.jinja_env.filters["time_step"] = time_step
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
+    app.jinja_env.filters["money"] = format_money
     app.jinja_env.filters["d"] = lambda v: v.strftime("%d/%m/%Y") if v else ""
     app.jinja_env.filters["dt"] = lambda v: v.strftime("%d/%m/%Y %H:%M") if v else ""
     app.jinja_env.filters["weekday"] = lambda v: _(WEEKDAYS[v.weekday()]) if v else ""

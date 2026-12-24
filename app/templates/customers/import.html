@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ _('Importar organizações') }} · Management{% endblock %}
+{% block content %}
+{% set back = url_for('customers.index') %}
+<div class="page-intro"><div><h1>{{ _('Importar organizações') }}</h1></div></div>
+{% if items is none %}
+<form method="post" class="card form-narrow" enctype="multipart/form-data">
+  {{ csrf() }}
+  <p class="form-help">{{ _('Uma linha por contacto, com o nome da organização em cada linha. Antes de guardar, verá o que vai ser criado. Não inclua dados de doentes.') }} <a href="{{ url_for('customers.import_template') }}">{{ _('Descarregar modelo') }}</a></p>
+  {{ f.file(form, 'file', _('Ficheiro CSV'), '.csv,text/csv', 1048576) }}
+  {{ f.buttons(back, _('Ver o que vai ser criado')) }}
+</form>
+{% else %}
+{% set fine = items|rejectattr('problems')|list %}
+{% set wrong = items|selectattr('problems')|list %}
+{% set created = fine|rejectattr('existing')|list %}
+{% set contacts = fine|map(attribute='contacts')|map('length')|sum %}
+<section class="card">
+  <div class="summary-strip">
+    <p>{{ _('Organizações novas') }} <strong>{{ created|length }}</strong></p>
+    <p>{{ _('Contactos novos') }} <strong>{{ contacts }}</strong></p>
+    <p>{{ _('Linhas com problemas') }} <strong>{{ wrong|length }}</strong></p>
+  </div>
+  {% if wrong %}
+  <h2>{{ _('Não vão ser importadas') }}</h2>
+  <ul class="plain entry-list">{% for item in wrong %}<li><strong>{{ _('Linha {n}', n=item.row) }}: {{ item.name }}</strong><span class="entry-note is-late">{{ item.problems|join(' ') }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if created or contacts %}
+  <form method="post" enctype="multipart/form-data" class="import-confirm">
+    {{ csrf() }}<input type="hidden" name="confirmed" value="1"><textarea name="text" hidden>
+{{ text }}</textarea>
+    <div class="actions"><button class="btn btn-primary">{{ _('Importar') }}</button><a class="btn btn-light" href="{{ url_for('customers.import_file') }}">{{ _('Escolher outro ficheiro') }}</a></div>
+  </form>
+  {% else %}
+  <p class="notice">{{ _('Não há nada de novo neste ficheiro.') }}</p><a class="btn btn-light" href="{{ url_for('customers.import_file') }}">{{ _('Escolher outro ficheiro') }}</a>
+  {% endif %}
+</section>
+{% if fine %}
+<section class="card">
+  <table class="data-table">
+    <thead><tr><th>{{ _('Organização') }}</th><th>{{ _('Tipo') }}</th><th>{{ _('Resultado') }}</th><th>{{ _('Contactos novos') }}</th></tr></thead>
+    <tbody>{% for item in fine %}<tr>
+      <td class="data-main"><strong>{{ item.name }}</strong></td>
+      <td data-label="{{ _('Tipo') }}">{{ _(kinds[item.kind]) }}</td>
+      <td data-label="{{ _('Resultado') }}">{% if item.existing %}{{ _('Já existe') }}: <a href="{{ url_for('customers.show', organisation_id=item.existing.id) }}">{{ item.existing.name }}</a>{% else %}{{ _('Nova') }}{% endif %}</td>
+      <td data-label="{{ _('Contactos novos') }}">{{ item.contacts|map(attribute='name')|join(', ') or '—' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}
