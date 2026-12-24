@@ -27,6 +27,7 @@
     buttonText: config.buttons,
     firstDay: 1,
     height: 'auto',
+    initialDate: config.date || undefined,
     initialView: window.innerWidth < 700 ? 'listMonth' : 'dayGridMonth',
     headerToolbar: { left: 'title', center: '', right: 'prev,next today dayGridMonth,timeGridWeek,listMonth' },
     dayMaxEvents: 3,
@@ -74,7 +75,11 @@
       const editable = details.kind === 'evento' && details.canEdit;
       const remove = field('detail-delete');
       const edit = field('detail-edit');
-      remove.hidden = edit.hidden = !editable;
+      const open = field('detail-open');
+      open.hidden = !details.pageUrl;
+      if (details.pageUrl) open.href = details.pageUrl;
+      edit.hidden = !editable;
+      remove.hidden = !editable || details.repeats; // Its page tells one day apart from the whole series.
       if (editable) {
         remove.action = config.deleteUrl.replace('/0/', `/${event.id}/`);
         edit.href = config.editUrl.replace('/0/', `/${event.id}/`);

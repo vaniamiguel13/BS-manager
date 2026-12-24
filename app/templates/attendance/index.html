@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, month_nav, status_badge %}
+{% from "_macros.html" import attendance_tabs, csrf, month_nav, status_badge %}
 {% from "_icons.html" import icon %}
 {% set own = user.id == current_user.id and not current_user.is_admin %}
 {% set requested = requests|selectattr('status', 'equalto', 'pendente')|map(attribute='session_id')|list %}
@@ -13,6 +13,7 @@
     {% elif own %}<a class="btn btn-light" href="{{ url_for('attendance.propose') }}">{{ _('+ Picagem em falta') }}</a>{% endif %}
   </div>
 </div>
+{{ attendance_tabs('index', user.id if user.id != current_user.id else none, users, first.strftime('%Y-%m')) }}
 <div class="report-toolbar">
   {% if users %}
   <form method="get" class="filters report-filters">
@@ -90,7 +91,7 @@
       </tr>
       {% endfor %}
       {% if sessions|length > 1 %}
-      <tr class="subtotal"><td></td><td colspan="2">{{ _('Total do dia') }}</td><td class="cell-duration">{{ sessions|map(attribute='hours')|sum|hours }}</td><td colspan="{{ 2 if current_user.is_admin or own else 1 }}"></td></tr>
+      <tr class="subtotal"><td></td><td colspan="2">{{ _('Total do dia') }}{% if breaks(sessions) %} <span class="muted">{{ _('· pausa de {hours}', hours=breaks(sessions)|hours) }}</span>{% endif %}</td><td class="cell-duration">{{ sessions|map(attribute='hours')|sum|hours }}</td><td colspan="{{ 2 if current_user.is_admin or own else 1 }}"></td></tr>
       {% endif %}
     </tbody>
     {% endfor %}

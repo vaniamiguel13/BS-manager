@@ -5,12 +5,12 @@
 {% block content %}
 <div class="page-intro"><div><h1>{{ heading }}</h1>{% if event %}<p class="muted">{{ _('Criado por') }} {{ event.created_by.name }}</p>{% endif %}</div></div>
 <form method="post" class="card form-narrow">
-  {{ csrf() }}
+  {{ csrf() }}{% if event %}<input type="hidden" name="version" value="{{ event.version }}">{% endif %}
   <p class="form-help">{{ _('Horas locais da empresa:') }} {{ config.APP_TIMEZONE }}.</p>
   {% include "calendar/_fields.html" %}
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') if event else _('Criar') }}</button>
-    <a class="btn btn-light" href="{{ url_for('calendar.index') }}">{{ _('Cancelar') }}</a>
+    <a class="btn btn-light" href="{{ url_for('calendar.show_event', event_id=event.id) if event else url_for('calendar.index') }}">{{ _('Cancelar') }}</a>
   </div>
 </form>
 {% endblock %}

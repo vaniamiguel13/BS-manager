@@ -1,0 +1,14 @@
+{# When one time of an event takes place. Expects start, end and whole. #}
+{% macro event_when(item, whole) %}
+{% set last = item.end or item.start %}
+{%- if whole %}{{ item.start|weekday }} {{ item.start|d }}{% if last.date() != item.start.date() %} – {{ last|d }}{% endif %}
+{%- else %}{{ item.start|weekday }} {{ item.start|dt }}{% if item.end %} – {{ item.end|t if item.end.date() == item.start.date() else item.end|dt }}{% endif %}{% endif %}
+{%- endmacro %}
+
+{# Answer an invitation. The version makes sure the person saw the date they answer to. #}
+{% macro reply_form(event, reply, replies, next=none) %}
+<form method="post" action="{{ url_for('calendar.reply', event_id=event.id) }}" class="reply-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="version" value="{{ event.version }}">{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% for code, label in replies.items() %}<button name="reply" value="{{ code }}" class="btn btn-light btn-sm" aria-pressed="{{ 'true' if reply == code else 'false' }}">{{ _(label) }}<span class="visually-hidden"> · {{ event.title }}</span></button>{% endfor %}
+</form>
+{% endmacro %}

@@ -195,7 +195,6 @@
   "{n} sem horas previstas": "{n} without planned hours",
   "de {hours}": "of {hours}",
   "Ausente": "Away",
-  "As horas previstas que faltam em cada tarefa são repartidas pelos dias de trabalho até à data. Contam {n} horas por dia, sem feriados nem ausências aprovadas.": "The planned hours left on each task are spread over the working days until its date. Each day counts {n} hours, leaving out holidays and approved leave.",
   "Junte pessoas, tarefas, marcos e horas. Os nomes que já escrevia no registo de trabalho passaram a projetos.": "Bring together people, tasks, milestones and hours. The names you already typed in the work log are now projects.",
   "As tarefas atribuídas, com data, prioridade, lista de pontos e comentários. Escreva @ e o nome para avisar alguém.": "Assigned tasks, with a date, priority, checklist and comments. Type @ and a name to notify someone.",
   "Comece e pare o temporizador numa tarefa. O tempo fica no registo de trabalho.": "Start and stop the timer on a task. The time goes to the work log.",

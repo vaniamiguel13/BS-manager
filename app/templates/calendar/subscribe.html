@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Ver noutro calendário') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('calendar.index') }}">{{ icon('back') }}{{ _('Calendário') }}</a>
+<div class="page-intro"><div><h1>{{ _('Ver noutro calendário') }}</h1></div></div>
+<section class="card form-narrow">
+  <p>{{ _('Crie um endereço privado e acrescente-o ao Google Calendar ou ao Outlook. Mostra os feriados, as suas ausências sem o motivo, os eventos para todos e aqueles para que foi convidado, só com o título e as horas.') }}</p>
+  {% if link %}
+  <div class="field"><label for="feed-link">{{ _('O seu endereço privado') }}</label><input id="feed-link" readonly value="{{ link }}" autocomplete="off" data-select>
+    <span class="field-help">{{ _('Copie-o agora: não volta a ser mostrado. Quem tiver este endereço vê o seu calendário, por isso não o partilhe.') }}</span></div>
+  <ul class="plain feed-steps">
+    <li><strong>Google Calendar</strong> · {{ _('No computador: Outros calendários, +, A partir de URL.') }}</li>
+    <li><strong>Outlook</strong> · {{ _('Adicionar calendário, Subscrever a partir da Web.') }}</li>
+  </ul>
+  {% endif %}
+  {% if feed %}<p class="muted">{{ _('Criado em {date}.', date=feed.created_at|attendance_local|d) }} {{ _('Última leitura: {date}.', date=feed.last_used_at|attendance_local|dt) if feed.last_used_at else _('Ainda não foi lido por nenhum calendário.') }}</p>{% endif %}
+  <div class="actions">
+    <form method="post" action="{{ url_for('calendar.subscribe') }}"{% if feed %} data-confirm="{{ _('Criar outro endereço? O atual deixa de funcionar.') }}"{% endif %}>{{ csrf() }}<button class="btn {{ 'btn-light' if feed else 'btn-primary' }}">{{ _('Criar outro endereço') if feed else _('Criar endereço') }}</button></form>
+    {% if feed %}{{ f.post(url_for('calendar.unsubscribe'), _('Deixar de partilhar'), class='btn btn-light', confirm=_('Este endereço deixa de funcionar. Continuar?')) }}{% endif %}
+  </div>
+  <p class="form-help">{{ _('O outro calendário decide quando volta a ler: pode demorar algumas horas a mostrar uma alteração. Se nunca for lido, peça a um administrador para confirmar que o endereço está acessível de fora.') }}</p>
+</section>
+{% endblock %}

@@ -10,7 +10,7 @@ from ..csv_files import csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import (Activity, Contact, Event, FollowUp, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
-from ..services import customers, projects, subscriptions
+from ..services import customers, events as team_events, projects, subscriptions
 from ..utils import area_required, now, today
 
 bp = Blueprint("customers", __name__, url_prefix="/organizacoes")
@@ -139,10 +139,10 @@ def show(organisation_id):
     limit = None if everything else 20
     activities = Activity.query.filter_by(organisation_id=organisation.id).order_by(Activity.happened_at.desc(), Activity.id.desc()).limit(limit).all()
     events = Event.query.filter_by(organisation_id=organisation.id)
-    met = events.filter(Event.start <= now()).order_by(Event.start.desc()).limit(limit).all()
+    met = [item for item in reversed(team_events.since_the_start(events, today())) if item.start <= now()][:limit]
     timeline = [{"at": to_local(item.happened_at), "kind": Activity.KINDS[item.kind], "body": item.body, "person": item.author, "activity": item}
                 for item in activities]
-    timeline += [{"at": item.start, "kind": "Evento no calendário", "body": item.title, "person": item.created_by, "activity": None} for item in met]
+    timeline += [{"at": item.start, "kind": "Evento no calendário", "body": item.event.title, "person": item.event.created_by, "activity": None} for item in met]
     timeline.sort(key=lambda item: item["at"], reverse=True)
     related = [organisation.id, *db.session.scalars(db.select(Organisation.id).filter_by(merged_into_id=organisation.id))]
     # A project is described on its own page, for the people who work on it.
@@ -153,7 +153,7 @@ def show(organisation_id):
     return render_template(
         "customers/show.html", organisation=organisation, can_edit=can_edit() and not organisation.archived_at,
         may_restore=can_edit(), timeline=timeline[:limit], more=not everything and (len(timeline) > 20 or len(activities) == 20 or len(met) == 20),
-        upcoming=events.filter(Event.start > now()).order_by(Event.start).all(),
+        upcoming=team_events.next_of_each(events, now()),
         history=[history.describe(item) for item in changes.limit(limit)],
         last_contact=customers.last_contacts([organisation.id]).get(organisation.id),
         subscriptions=[(item, subscriptions.state_on(item, today()), subscriptions.terms_on(item, today()) or item.changes[0]) for item in organisation.subscriptions],

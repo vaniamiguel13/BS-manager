@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from functools import lru_cache
 
-from flask import current_app, has_app_context
+from flask import current_app, g, has_app_context
 
 
 def easter(year):
@@ -42,15 +42,44 @@ def _national_holidays(year):
 
 
 def holidays(year):
+    """National, configured and company holidays of a year, by date."""
+    if not has_app_context():
+        return _national_holidays(year)
+    if year not in (found := g.setdefault("holidays", {})):
+        found[year] = _all_holidays(year)
+    return found[year]
+
+
+def forget():
+    """Read the holidays again after one of them changed."""
+    g.pop("holidays", None)
+
+
+def _all_holidays(year):
+    from .models import CompanyHoliday
+
     result = dict(_national_holidays(year))
-    extra = current_app.config.get("EXTRA_HOLIDAYS", "") if has_app_context() else ""
+    extra = current_app.config.get("EXTRA_HOLIDAYS", "")
     for item in filter(None, (s.strip() for s in extra.split(","))):
         try:
             month, day = (int(x) for x in item.split("-"))
             result.setdefault(date(year, month, day), "Feriado local")
         except ValueError:
             continue
+    for item in CompanyHoliday.query.order_by(CompanyHoliday.id):
+        if on := in_year(item, year):
+            result.setdefault(on, item.name)
     return result
+
+
+def in_year(item, year):
+    """The date of a company holiday in a year, or None. 29 February only exists in some."""
+    if item.day.year == year:
+        return item.day
+    try:
+        return item.day.replace(year=year) if item.yearly and item.day.year < year else None
+    except ValueError:
+        return None
 
 
 def is_working_day(d):

@@ -4,6 +4,7 @@
 {% from "customers/_steps.html" import step_item with context %}
 {% from "subscriptions/_attention.html" import attention_item with context %}
 {% from "todo/_parts.html" import task_item with context %}
+{% from "calendar/_when.html" import event_when, reply_form %}
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
@@ -18,7 +19,7 @@
 <div class="grid grid-4 stats">
   <div class="card stat stat-blue"><span class="stat-label">{{ icon('clock') }}{{ _('Horas hoje') }}</span><strong{% if open_session %} data-live="{{ worked_today.total_seconds()|int }}"{% endif %}>{{ worked_today|hours }}</strong></div>
   <div class="card stat"><span class="stat-label">{{ icon('tasks') }}{{ _('Esta semana') }}</span><strong{% if open_session %} data-live="{{ worked_week.total_seconds()|int }}"{% endif %}>{{ worked_week|hours }}</strong></div>
-  <div class="card stat stat-mint"><span class="stat-label">{{ icon('leave') }}{{ _('Férias disponíveis · {year}', year=today.year) }}</span><strong>{{ balance }} {{ _('dias') }}</strong></div>
+  <div class="card stat stat-mint"><span class="stat-label">{{ icon('leave') }}{{ _('Férias disponíveis · {year}', year=today.year) }}</span><strong>{{ balance|days }} {{ _('dias') }}</strong></div>
   {% if decides %}
   {% if pending_corrections %}
   <div class="card stat stat-pink"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave + pending_corrections }}</strong>
@@ -43,8 +44,14 @@
       <form method="post" action="{{ url_for('attendance.clock_out') }}">
         {{ csrf() }}
         <label class="visually-hidden" for="clock-note">{{ _('Nota da picagem') }}</label><input id="clock-note" name="note" placeholder="{{ _('Nota (opcional)') }}" maxlength="255">
-        <button class="btn btn-danger btn-big">{{ _('Registar saída') }}</button>
+        <div class="clock-buttons"><button class="btn btn-danger btn-big">{{ _('Registar saída') }}</button><button name="break" value="1" class="btn btn-big btn-pause">{{ _('Fazer pausa') }}</button></div>
       </form>
+    {% elif on_break %}
+      <p class="status idle"><span class="idle-dot" aria-hidden="true"></span>{{ _('Em pausa desde as {time}', time=on_break.end|attendance_local|t) }}</p>
+      <div class="clock-buttons">
+        <form method="post" action="{{ url_for('attendance.clock_in') }}">{{ csrf() }}<button class="btn btn-success btn-big">{{ _('Voltar ao trabalho') }}</button></form>
+        <form method="post" action="{{ url_for('attendance.clock_out') }}">{{ csrf() }}<button class="btn btn-big btn-pause">{{ _('Terminar o dia') }}</button></form>
+      </div>
     {% else %}
       <p class="status idle"><span class="idle-dot" aria-hidden="true"></span>{{ _('Fora de serviço') }}</p>
       <form method="post" action="{{ url_for('attendance.clock_in') }}">
@@ -88,6 +95,16 @@
   </section>
 </div>
 </div>
+
+{% if month_to_confirm or invitations %}
+<section class="card waiting-card" aria-labelledby="waiting-title">
+  <div class="card-header"><h2 id="waiting-title">{{ _('À espera da sua resposta') }}</h2></div>
+  <ul class="plain entry-list">
+    {% if month_to_confirm %}<li class="entry-row"><div><strong>{{ _('Horas de {month}', month=month_to_confirm|month_label) }}</strong><span class="entry-note">{{ _('Reveja a folha e confirme o mês.') }}</span></div><div class="entry-side"><a class="btn btn-light btn-sm" href="{{ url_for('attendance.sheet', mes=month_to_confirm.strftime('%Y-%m')) }}">{{ _('Ver folha') }}</a></div></li>{% endif %}
+    {% for event, item in invitations %}<li class="entry-row"><div><a href="{{ url_for('calendar.show_event', event_id=event.id) }}"><strong>{{ event.title }}</strong></a><span class="entry-note">{{ event_when(item, event.all_day) }} · {{ event.created_by.name }}</span></div>{{ reply_form(event, none, replies, url_for('dashboard.index')) }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 {% if unread or expiring_training or assigned or mentions or steps or expiring or renewals or money or deadlines or staff_alerts %}
 <div class="dashboard-sales">
@@ -136,12 +153,13 @@
 <section class="card upcoming-events">
   <div class="card-header"><div><h2>{{ _('Eventos nos próximos 7 dias') }}</h2></div><span class="section-icon">{{ icon('calendar') }}</span></div>
   <ul class="plain event-list">
-    {% for e in events %}
-    {% set first, last = e.start.date(), (e.end or e.start).date() %}
+    {% for item in events %}
+    {% set e = item.event %}
+    {% set first, last = item.start.date(), (item.end or item.start).date() %}
     <li>
       <span class="event-when"><strong>{% if first <= day %}{{ _('Hoje') }}{% elif (first - day).days == 1 %}{{ _('Amanhã') }}{% else %}{{ first|weekday }} {{ first.strftime('%d/%m') }}{% endif %}</strong>
-        <span>{% if e.all_day %}{{ _('Até {date}', date=last.strftime('%d/%m')) if last > first else _('Dia inteiro') }}{% else %}{{ e.start|t if first >= day else e.start.strftime('%d/%m %H:%M') }}{% if e.end %} – {{ e.end|t if last == first else e.end.strftime('%d/%m %H:%M') }}{% endif %}{% endif %}</span></span>
-      <span class="event-what"><strong>{{ e.title }}</strong>{% if e.description %}<span>{{ e.description }}</span>{% endif %}</span>
+        <span>{% if e.all_day %}{{ _('Até {date}', date=last.strftime('%d/%m')) if last > first else _('Dia inteiro') }}{% else %}{{ item.start|t if first >= day else item.start.strftime('%d/%m %H:%M') }}{% if item.end %} – {{ item.end|t if last == first else item.end.strftime('%d/%m %H:%M') }}{% endif %}{% endif %}</span></span>
+      <span class="event-what"><a href="{{ url_for('calendar.show_event', event_id=e.id) }}"><strong>{{ e.title }}</strong></a>{% if e.description %}<span>{{ e.description }}</span>{% endif %}</span>
     </li>
     {% endfor %}
   </ul>
@@ -151,7 +169,7 @@
 {% macro absence(l, label=true) %}
   <li class="absence-item">
     <span class="user-avatar" aria-hidden="true">{{ l.user.name[:1]|upper }}<span style="background: {{ l.user.color }}"></span></span>
-    <div class="absence-who"><strong>{{ l.user.name }}</strong>{% if label %}<span>{{ _(l.label_for(current_user)) }}</span>{% endif %}</div>
+    <div class="absence-who"><strong>{{ l.user.name }}</strong>{% if label or l.half %}<span>{{ _(l.label_for(current_user)) if label }}{% if l.half %}{{ ' · ' if label }}{{ _(l.HALVES[l.half]) }}{% endif %}</span>{% endif %}</div>
     <div class="absence-when">
       {% set wait = (l.start_date - day).days %}
       <strong>{% if wait <= 0 %}{{ _('Até {date}', date=l.end_date.strftime('%d/%m')) }}{% elif wait == 1 %}{{ _('Amanhã') }}{% else %}{{ _('Em {n} dias', n=wait) }}{% endif %}</strong>
@@ -161,7 +179,7 @@
 {% endmacro %}
 <div class="grid grid-2 dashboard-team">
 <section class="card week-card">
-  <div class="card-header"><div><h2>{{ _('Horas por dia') }}</h2></div><span class="muted week-range">{{ week[0].date.strftime('%d/%m') }} – {{ week[6].date.strftime('%d/%m') }}</span></div>
+  <div class="card-header"><div><h2>{{ _('Horas por dia') }}</h2></div><span class="muted week-range">{{ _('Saldo do mês') }} <a href="{{ url_for('attendance.balance') }}"><strong>{{ month_balance|balance }}</strong></a> · {{ week[0].date.strftime('%d/%m') }} – {{ week[6].date.strftime('%d/%m') }}</span></div>
   <ol class="week-chart">
     {% for item in week %}
     <li{% if item.is_today %} class="is-today" aria-current="date"{% endif %}>
@@ -178,6 +196,10 @@
   {% if out_today %}
     <h3 class="list-label">{{ _('Fora hoje') }}</h3>
     <ul class="plain absence-list">{% for l in out_today %}{{ absence(l) }}{% endfor %}</ul>
+  {% endif %}
+  {% if at_office %}
+    <h3 class="list-label">{{ _('No escritório hoje') }}</h3>
+    <p class="office-today"><a href="{{ url_for('office.index') }}">{{ at_office|map(attribute='name')|join(', ') }}</a></p>
   {% endif %}
   {% if remote_today %}
     <h3 class="list-label">{{ _('Em teletrabalho hoje') }}</h3>

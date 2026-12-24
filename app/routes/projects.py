@@ -217,7 +217,7 @@ def delete_milestone(milestone_id):
 @login_required
 def workload():
     weeks, rows = projects.workload(projects.planned_for(current_user), today())
-    return render_template("projects/workload.html", weeks=weeks, rows=rows, hours_per_day=projects.HOURS_PER_DAY)
+    return render_template("projects/workload.html", weeks=weeks, rows=rows)
 
 
 @bp.route("/resultados")

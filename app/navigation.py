@@ -42,6 +42,7 @@ AREAS = (
     )),
     ("pessoas", "Pessoas", (
         ("people", "users", "Equipa", "people.index"),
+        ("office", "building", "Dias no escritório", "office.index"),
         ("documents", "file", "Documentos", "documents.index"),
         ("announcements", "bell", "Avisos", "people.announcements"),
     ), (

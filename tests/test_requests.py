@@ -343,21 +343,23 @@ def test_upgrade_keeps_existing_leave_and_downgrade_refuses_to_lose_requests(dat
     try:
         with app.app_context():
             upgrade(revision="0003_staff")
-            user = User(name="Synthetic", email="synthetic@example.invalid", password_hash="unused")
-            db.session.add(user)
-            db.session.flush()
-            db.session.add(leave(user.id, "teletrabalho", day, day))
+            # The models of today know columns that this older database does not have.
+            db.session.execute(text("""INSERT INTO "user" (id, name, email, password_hash, is_admin, active, vacation_days, color, created_at, session_token)
+                VALUES (1, 'Synthetic', 'synthetic@example.invalid', 'unused', false, true, 22, '#3b82f6', '2026-10-01', 'synthetic')"""))
+            older = text("INSERT INTO leave_request (user_id, kind, start_date, end_date, reason, status, created_at) VALUES (1, :kind, :day, :day, '', 'pendente', '2026-10-01')")
+            db.session.execute(older, {"kind": "teletrabalho", "day": day})
             db.session.commit()
-            user_id = user.id
+            user_id = 1
             with pytest.raises(IntegrityError):
-                add(app, leave(user_id, "baixa", day, day))
+                db.session.execute(older, {"kind": "baixa", "day": day})
             db.session.rollback()
             upgrade()
             assert LeaveRequest.query.one().kind == "teletrabalho"
+            db.session.commit()  # A migration waits for whoever is still reading the tables it changes.
             sick = add(app, leave(user_id, "baixa", day, day))[0]
             with pytest.raises(SystemExit):
                 downgrade(revision="0003_staff")
-            db.session.delete(db.session.get(LeaveRequest, sick))
+            db.session.execute(text("DELETE FROM leave_request WHERE id = :id"), {"id": sick})
             start = datetime(2026, 10, 5, 8, tzinfo=UTC)
             db.session.add(AttendanceRequest(user_id=user_id, start=start, end=start + timedelta(hours=1), reason="Kept"))
             db.session.commit()
@@ -367,7 +369,7 @@ def test_upgrade_keeps_existing_leave_and_downgrade_refuses_to_lose_requests(dat
             db.session.commit()
             downgrade(revision="0003_staff")
             with pytest.raises(IntegrityError):
-                add(app, leave(user_id, "baixa", day, day))
+                db.session.execute(older, {"kind": "baixa", "day": day})
             db.session.rollback()
     finally:
         with app.app_context():

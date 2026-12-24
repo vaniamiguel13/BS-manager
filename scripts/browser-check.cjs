@@ -30,6 +30,7 @@ async function run(engine, name, width, height) {
   const leaveDay=["07","09","14","16"][number];
   const attendanceDay=20+number;
   const eventMonth=new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Lisbon'}).slice(0,7);
+  const laterMonth=new Date(Date.UTC(Number(eventMonth.slice(0,4)),Number(eventMonth.slice(5))+1,1)).toISOString().slice(0,7);
   const browser=await engine.launch({headless:true});
   try {
     const context=await browser.newContext({viewport:{width,height}, timezoneId:'Europe/Lisbon', colorScheme:number%2?'dark':'light', reducedMotion:'reduce'});
@@ -58,7 +59,7 @@ async function run(engine, name, width, height) {
     assert(!(await page.content()).includes('Private remote detail'), 'Employee dashboard must not show why someone works remotely');
     await page.locator('form[action="/picagens/entrada"] button').click();
     await page.getByText('A trabalhar desde as',{exact:false}).waitFor();
-    await page.locator('form[action="/picagens/saida"] button').click();
+    await page.locator('form[action="/picagens/saida"] .btn-danger').click();
     await page.getByText('Fora de serviço',{exact:false}).waitFor();
     if (width < 700) {
       await page.evaluate(()=>window.scrollTo(0,0));
@@ -138,7 +139,7 @@ async function run(engine, name, width, height) {
     await page.getByText('Registo apagado.',{exact:true}).waitFor();
 
     await page.goto(base+'/ferias/?ano=2026');
-    assert((await page.locator('#leave-request select').boundingBox()).height >= 40, 'Leave selector touch target');
+    assert((await page.locator('#leave-request [name=kind]').boundingBox()).height >= 40, 'Leave selector touch target');
     await page.locator('form[action="/ferias/pedir"] [name=start_date]').fill('2026-12-'+leaveDay);
     await page.locator('form[action="/ferias/pedir"] [name=end_date]').fill('2026-12-'+leaveDay);
     await page.locator('#estimate-days').getByText('1 dia de trabalho',{exact:true}).waitFor();
@@ -178,11 +179,14 @@ async function run(engine, name, width, height) {
     await page.locator('#all-day').check();
     assert(!await page.locator('.timed').isVisible());
     assert(await page.locator('.allday').isVisible());
-    await page.locator('#ev-start-date').fill(eventMonth+'-12');
-    await page.locator('#ev-end-date').fill(eventMonth+'-13');
+    await page.locator('#ev-start-date').fill(laterMonth+'-12');
+    await page.locator('#ev-end-date').fill(laterMonth+'-13');
     await screenshot(page,name+'-'+width+'-calendar-edit');
     await page.getByRole('button',{name:'Guardar',exact:true}).click();
     await page.getByText('Evento guardado.',{exact:true}).waitFor();
+    // The event has its own page; the link back opens the calendar in its month.
+    await page.getByRole('heading',{name:'Updated calendar event '+number,exact:true}).waitFor();
+    await page.locator('.back-link').click();
     // A multi-day event has one row per date in the mobile agenda.
     await page.locator('.fc-event').filter({hasText:'Updated calendar event '+number}).first().click();
     await page.locator('#detail-dialog').waitFor({state:'visible'});

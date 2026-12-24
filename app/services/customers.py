@@ -16,6 +16,7 @@ from ..models.finance import Invoice
 from ..models.projects import Project
 from ..models.customers import search_key
 from ..utils import now, today
+from . import events
 
 QUIET_DAYS = 30
 # Whom we should be speaking with: suppliers and partners do not go quiet.
@@ -31,7 +32,18 @@ def _contacted_since(moment):
             Activity.kind != Activity.NOTE, Activity.happened_at >= local_to_utc(moment, fold=0))),
         Organisation.id.in_(select(Event.organisation_id).where(
             Event.organisation_id.is_not(None), Event.start >= moment, Event.start <= now())),
+        Organisation.id.in_([key for key, day in _met_again().items() if day >= moment.date()]),
     )
+
+
+def _met_again():
+    """{organisation: the latest day one of its repeating events took place}"""
+    found, moment = {}, now()
+    for event in Event.query.filter(Event.organisation_id.is_not(None), Event.repeats != "", Event.start <= moment):
+        for item in events.occurrences(event, max(event.start.date(), moment.date() - timedelta(days=366)), moment.date() + timedelta(days=1)):
+            if item.start <= moment:
+                found[event.organisation_id] = max(item.start.date(), found.get(event.organisation_id, item.start.date()))
+    return found
 
 
 def search(text="", kind="", tag="", owner_id=None, state=""):
@@ -69,8 +81,9 @@ def last_contacts(ids):
         found[organisation_id] = to_local(moment).date()
     met = select(Event.organisation_id, func.max(Event.start)).where(
         Event.organisation_id.in_(ids), Event.start <= now()).group_by(Event.organisation_id)
-    for organisation_id, moment in db.session.execute(met):
-        found[organisation_id] = max(moment.date(), found.get(organisation_id, moment.date()))
+    again = [(key, day) for key, day in _met_again().items() if key in ids]
+    for organisation_id, day in [*((key, moment.date()) for key, moment in db.session.execute(met)), *again]:
+        found[organisation_id] = max(day, found.get(organisation_id, day))
     return found
 
 

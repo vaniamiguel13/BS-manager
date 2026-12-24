@@ -120,6 +120,28 @@ Review backup job failures, available storage, container health and updates;
 perform an isolated restore after backup/key/schema changes and periodically.
 Configure recipients and monitoring explicitly; these commands send no alerts.
 
+## Calendar subscription behind Cloudflare Access
+
+People can create a private address in Calendário, Ver noutro calendário, and add it to
+Google Calendar or Outlook. Those programs cannot sign in to Cloudflare Access, so the
+address does not work from outside until an operator lets that one path through:
+
+1. In Zero Trust, Access controls, Applications, edit this application.
+2. In Destinations, Public path overrides, choose Manage public paths.
+3. Add the pattern `/calendario/ics/*` for the application hostname, then Apply and Save.
+4. In a private window, check that `/calendario/ics/teste.ics` answers with the application's
+   own "not found" page, and that `/calendario/` still asks for Access.
+
+Cloudflare describes this in
+[Make specific paths public](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/#make-specific-paths-public).
+
+Requests to that path skip Access completely, so the random address is the only protection.
+It shows one person's calendar: holidays, their absences without the reason, and the titles
+and times of events. The database keeps only its hash, and the application log writes
+`oculto.ics` in its place. Cloudflare's own request logs may still record it. Skipping this
+step is safe: everything else works, and the page tells people when no calendar has read
+their address. This has not been tried on the demo.
+
 ## Updating the existing synthetic demo
 
 `scripts/update-demo.py` updates `bs-manager-staging`, including releases with new

@@ -1,0 +1,3 @@
+{{ f.text(form, 'name', _('Nome'), required=true, limit=120, placeholder=_('Ex.: feriado municipal')) }}
+{{ f.date(form, 'day', _('Data'), required=true) }}
+{{ f.check(form, 'yearly', _('Repete-se todos os anos'), help=_('Desligue para um só dia, como uma ponte dada pela empresa.')) }}

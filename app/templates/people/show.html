@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_forms.html" as f with context %}
-{% from "_macros.html" import csrf %}
+{% from "_macros.html" import csrf, leave_period %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ person.name }} · Management{% endblock %}
 {% block content %}
@@ -87,6 +87,12 @@
     {% if loans %}<ul class="plain entry-list">{% for loan in loans %}<li class="entry-row"><div>{% if current_user.can('pessoas') %}<a href="{{ url_for('equipment.show', equipment_id=loan.equipment_id) }}"><strong>{{ loan.equipment.name }}</strong></a>{% else %}<strong>{{ loan.equipment.name }}</strong>{% endif %}<span class="entry-note">{{ _('Desde {date}', date=loan.from_on|d) }}{% if loan.equipment.serial %} · {{ loan.equipment.serial }}{% endif %}</span></div></li>{% endfor %}</ul>
     {% else %}<p class="muted">{{ _('Nenhum.') }}</p>{% endif %}
   </section>
+  {% if medical %}
+  <section class="card" id="baixas">
+    <div class="card-header"><h2>{{ _('Comprovativos de baixa') }}</h2></div>
+    <ul class="plain entry-list">{% for item in medical %}<li>{{ leave_period(item) }}{% for proof in item.documents %}<span class="entry-note"><a href="{{ url_for('leave.document', document_id=proof.id) }}">{{ proof.file.name }}</a></span>{% endfor %}</li>{% endfor %}</ul>
+  </section>
+  {% endif %}
   {% if documents or can_edit %}
   <section class="card" id="documentos">
     <div class="card-header"><h2>{{ _('Documentos pessoais') }}</h2>{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('documents.edit', pessoa=person.id) }}">{{ _('+ Novo') }}<span class="visually-hidden"> {{ _('documento') }}</span></a>{% endif %}</div>

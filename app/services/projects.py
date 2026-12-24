@@ -9,8 +9,7 @@ from ..holidays import holidays, is_working_day
 from ..models import (Budget, ChecklistItem, Expense, LeaveRequest, Milestone, Project, ProjectMember, RecordChange, RecurringCost, Task, TaskEntry, User)
 from . import expenses
 
-# Used for everyone until working hours are part of the staff record.
-HOURS_PER_DAY = 8
+# How many weeks the workload page looks ahead.
 WEEKS = 6
 
 
@@ -200,11 +199,12 @@ def planned_for(user):
 
 
 def _free_days(person, absences, day, until):
-    """Days on which this person works, from today."""
-    weekdays, free = {int(value) for value in person.working_weekdays.split(",")}, []
+    """{day: hours} this person works, from today. A half day away leaves half the hours."""
+    weekdays, free = {int(value) for value in person.working_weekdays.split(",")}, {}
     while day <= until:
-        if day.weekday() in weekdays and day not in holidays(day.year) and not any(item.start_date <= day <= item.end_date for item in absences):
-            free.append(day)
+        away = sum(.5 if item.half else 1 for item in absences if item.overlaps(day, day))
+        if day.weekday() in weekdays and day not in holidays(day.year) and away < 1:
+            free[day] = person.daily_minutes / 60 * (1 - away)
         day += timedelta(1)
     return free
 
@@ -242,7 +242,7 @@ def workload(people, day):
                     planned[week] += left / len(days)
         cells = []
         for week in weeks:
-            capacity = HOURS_PER_DAY * sum(week <= item < week + timedelta(7) for item in free)
+            capacity = sum(hours for item, hours in free.items() if week <= item < week + timedelta(7))
             cells.append(SimpleNamespace(week=week, hours=planned[week], capacity=capacity, percent=min(100, round(100 * planned[week] / capacity)) if capacity else 100 if planned[week] else 0,
                                          level="over" if planned[week] > capacity + .01 else ""))
         rows.append(SimpleNamespace(person=person, cells=cells, undated=undated, tasks=len(mine), without=sum(task.estimate_hours is None for task in mine)))

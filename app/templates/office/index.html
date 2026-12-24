@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Dias no escritório') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Dias no escritório') }}</h1></div>
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('office.index', semana=previous) }}" aria-label="{{ _('Semana anterior') }}" title="{{ _('Semana anterior') }}">{{ icon('prev') }}</a>
+  <strong>{{ monday.strftime('%d/%m') }} – {{ (following - one_day).strftime('%d/%m') }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('office.index', semana=following) }}" aria-label="{{ _('Semana seguinte') }}" title="{{ _('Semana seguinte') }}">{{ icon('next') }}</a>
+  {% if not monday <= today < following %}<a class="btn btn-light month-current" href="{{ url_for('office.index') }}">{{ _('Semana atual') }}</a>{% endif %}
+</div>
+<ul class="plain office-week">
+  {% for day, people, holiday, going in days %}
+  <li class="card{{ ' is-today' if day == today }}"{% if day == today %} aria-current="date"{% endif %}>
+    <h2>{{ day|weekday }} <span>{{ day.strftime('%d/%m') }}</span></h2>
+    {% if holiday %}<p class="entry-note">{{ _(holiday) }}</p>{% endif %}
+    {% if people %}<ul class="plain office-people">{% for person in people %}<li><span class="user-avatar" aria-hidden="true">{{ person.name[:1]|upper }}<span style="background: {{ person.color }}"></span></span>{{ person.name }}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Ninguém marcado.') }}</p>{% endif %}
+    {% if today <= day <= last %}
+    <form method="post" action="{{ url_for('office.mark') }}">{{ csrf() }}<input type="hidden" name="day" value="{{ day.isoformat() }}"><input type="hidden" name="going" value="{{ 0 if going else 1 }}">
+      <button class="btn btn-light btn-sm">{{ _('Já não vou') if going else _('Vou') }}<span class="visually-hidden"> {{ day|d }}</span></button></form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+<form method="post" action="{{ url_for('office.usual') }}" class="card form-narrow">
+  {{ csrf() }}
+  <fieldset class="weekday-chips"><legend>{{ _('Os dias em que costumo ir') }}</legend>
+    <div class="chip-row">{% for label in [_('Segunda'),_('Terça'),_('Quarta'),_('Quinta'),_('Sexta'),_('Sábado'),_('Domingo')] %}<label class="check"><input type="checkbox" name="weekdays" value="{{ loop.index0 }}" {{ 'checked' if loop.index0|string in usual }}>{{ label }}</label>{% endfor %}</div></fieldset>
+  <p class="form-help">{{ _('Trabalhar à distância é o normal, por isso só se marcam os dias de escritório. Feriados e ausências aprovadas não contam.') }}</p>
+  <button class="btn btn-primary">{{ _('Guardar') }}</button>
+</form>
+{% endblock %}

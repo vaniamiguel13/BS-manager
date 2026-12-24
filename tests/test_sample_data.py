@@ -83,6 +83,8 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
                                                                    "/projetos/", "/projetos/?vista=cronograma", "/projetos/1", "/projetos/carga", "/projetos/resultados",
                                                                    "/a-fazer/?pessoa=todas", "/a-fazer/1", "/tarefas/semana",
                                                                    "/equipa/", "/equipa/avisos", "/equipa/prazos", "/equipamento/", "/equipamento/4", "/documentos/", "/documentos/1",
+                                                                   "/escritorio/", "/picagens/equipa", "/picagens/saldo?user=2", "/picagens/folha?user=5", "/ferias/mapa", "/ferias/feriados",
+                                                                   "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever",
                                                                    *(f"/equipa/{person}" for person in range(1, 9))))
 
 

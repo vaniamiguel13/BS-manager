@@ -1,13 +1,14 @@
 from datetime import timedelta
 
-from flask import Blueprint, abort, jsonify, redirect, render_template, request, url_for
-from ..i18n import flash, gettext as _
+from flask import Blueprint, Response, abort, jsonify, redirect, render_template, request, url_for
+from ..i18n import flash, gettext as _, local_target
 from flask_login import current_user, login_required
 
 from .. import db
+from ..attendance_time import utc_now
 from ..holidays import holidays
-from ..models import Event, LeaveRequest, Milestone, Organisation, Project, User
-from ..services import people, projects
+from ..models import CalendarFeed, Event, EventGuest, EventSkip, LeaveRequest, Milestone, Organisation, Project, User
+from ..services import events as team_events, people, projects
 from ..utils import parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -16,7 +17,8 @@ bp = Blueprint("calendar", __name__, url_prefix="/calendario")
 @bp.route("/")
 @login_required
 def index():
-    return render_template("calendar/index.html", organisations=_organisations())
+    """The team calendar, on the month of a date when coming back from one of its events."""
+    return render_template("calendar/index.html", shown=parse_date(request.args.get("data")), organisations=_organisations(), people=_invitable(), guests=set(), repeats=Event.REPEATS)
 
 
 def _organisations(event=None):
@@ -28,9 +30,24 @@ def _organisations(event=None):
         .order_by(Organisation.name_key).with_entities(Organisation.id, Organisation.name).all()
 
 
+def _invitable(event=None):
+    """Active people, and anyone already invited, except whoever organises the event."""
+    invited, author = {guest.user_id for guest in event.guests} if event else set(), event.created_by_id if event else current_user.id
+    return User.query.filter(db.or_(User.active, User.id.in_(invited)), User.id != author).order_by(User.name).all()
+
+
 def _edit_page(event):
-    return render_template("calendar/edit.html", event=event, organisations=_organisations(event),
+    guests = set(request.form.getlist("guests", type=int)) if request.method == "POST" else {guest.user_id for guest in event.guests} if event else set()
+    return render_template("calendar/edit.html", event=event, organisations=_organisations(event), people=_invitable(event), guests=guests, repeats=Event.REPEATS,
                            chosen_organisation=event.organisation_id if event else request.args.get("organizacao", type=int))
+
+
+def _event(event_id, manage=False):
+    """An event, locked while the request changes it. Only its author and administrators change more than their own reply."""
+    event = db.session.get(Event, event_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    if manage and event.created_by_id != current_user.id and not current_user.is_admin:
+        abort(403)
+    return event
 
 
 def _event_ink(color):
@@ -83,7 +100,7 @@ def events():
             continue
         label = _(leave.label_for(current_user))
         result.append({
-            "title": f"{leave.user.name} – {label}" + (_(" (pendente)") if pending else ""),
+            "title": f"{leave.user.name} – {label}" + (f" · {_(LeaveRequest.HALVES[leave.half])}" if leave.half else "") + (_(" (pendente)") if pending else ""),
             "start": leave.start_date.isoformat(),
             "end": (leave.end_date + timedelta(days=1)).isoformat(),
             "allDay": True,
@@ -93,12 +110,9 @@ def events():
             "kind": "ausencia",
         })
 
-    team_events = Event.query.filter(
-        Event.start < parse_datetime(f"{end} 00:00"),
-        db.or_(Event.end >= parse_datetime(f"{start} 00:00"), Event.start >= parse_datetime(f"{start} 00:00")),
-    ).options(db.joinedload(Event.organisation)).all()
     sells = current_user.can("comercial")
-    for ev in team_events:
+    for turn in team_events.between(start, end, Event.query.options(db.joinedload(Event.organisation), db.joinedload(Event.created_by))):
+        ev = turn.event
         item = {
             "id": ev.id,
             "title": ev.title,
@@ -109,17 +123,19 @@ def events():
             "description": ev.description,
             "author": ev.created_by.name,
             "canEdit": current_user.is_admin or ev.created_by_id == current_user.id,
+            "repeats": bool(ev.repeats),
+            "pageUrl": url_for("calendar.show_event", event_id=ev.id, dia=turn.day.isoformat() if ev.repeats else None),
         }
         if ev.organisation and sells:
             item["link"] = ev.organisation.name
             item["linkUrl"] = url_for("customers.show", organisation_id=ev.organisation_id)
         if ev.all_day:
-            item["start"] = ev.start.date().isoformat()
-            item["end"] = ((ev.end or ev.start).date() + timedelta(days=1)).isoformat()
+            item["start"] = turn.start.date().isoformat()
+            item["end"] = ((turn.end or turn.start).date() + timedelta(days=1)).isoformat()
         else:
-            item["start"] = ev.start.isoformat()
-            if ev.end:
-                item["end"] = ev.end.isoformat()
+            item["start"] = turn.start.isoformat()
+            if turn.end:
+                item["end"] = turn.end.isoformat()
         result.append(item)
 
     # Milestones only appear to people who can open the project.
@@ -147,9 +163,7 @@ def _celebration(item):
 @bp.route("/evento/<int:event_id>/editar", methods=["GET", "POST"])
 @login_required
 def create_event(event_id=None):
-    event = db.get_or_404(Event, event_id) if event_id else None
-    if event and event.created_by_id != current_user.id and not current_user.is_admin:
-        abort(403)
+    event = _event(event_id, manage=True) if event_id else None
     # The calendar page submits its dialog here; rejected input comes back as this full page,
     # because a message behind an open dialog would go unnoticed.
     if request.method == "GET":
@@ -165,6 +179,9 @@ def create_event(event_id=None):
         start = parse_datetime(request.form.get("start"))
         end = parse_datetime(request.form.get("end"))
 
+    if event and request.form.get("version", type=int) != event.version:
+        flash("Alguém alterou este evento depois de o ter aberto. O que escreveu está abaixo; confirme e guarde de novo.", "error")
+        return _edit_page(event), 409
     if len(title) > 200 or len(request.form.get("description", "")) > 10000:
         flash("Título ou descrição demasiado longos.", "error")
         return _edit_page(event), 400
@@ -172,6 +189,15 @@ def create_event(event_id=None):
     organisation_id = request.form.get("organisation_id", type=int)
     if organisation_id and organisation_id not in [item.id for item in organisations or []]:
         flash("Escolha uma organização da lista.", "error")
+        return _edit_page(event), 400
+    repeats, repeats_until = request.form.get("repeats", ""), parse_date(request.form.get("repeats_until"))
+    people_ = _invitable(event)
+    guests = [person for person in people_ if person.id in request.form.getlist("guests", type=int)]
+    if repeats not in Event.REPEATS or (repeats and request.form.get("repeats_until") and repeats_until is None) or len(guests) != len(set(request.form.getlist("guests"))):
+        flash("Escolha uma repetição e convidados da lista.", "error")
+        return _edit_page(event), 400
+    if repeats and start and (repeats_until and repeats_until < start.date() or end and end - start >= timedelta(days={"diaria": 1, "semanal": 7, "quinzenal": 14, "mensal": 28}[repeats])):
+        flash("A repetição tem de acabar depois do início, e cada vez tem de terminar antes da seguinte.", "error")
         return _edit_page(event), 400
     if not title or not start or (not all_day and request.form.get("end") and end is None) or (all_day and request.form.get("end_date") and end_d is None):
         flash("Indique o título e o início do evento.", "error")
@@ -183,24 +209,117 @@ def create_event(event_id=None):
         if event is None:
             event = Event(created_by_id=current_user.id)
             db.session.add(event)
-        event.title = title
-        event.description = request.form.get("description", "").strip()
-        event.start, event.end, event.all_day = start, end, all_day
-        if "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
-            event.organisation_id = organisation_id
+        moved = event.id is not None and (event.start, event.end, event.all_day, event.repeats) != (start, end, all_day, repeats)
+        with db.session.no_autoflush:  # One save is one new version.
+            event.title = title
+            event.description = request.form.get("description", "").strip()
+            event.start, event.end, event.all_day = start, end, all_day
+            event.repeats, event.repeats_until = repeats, repeats_until if repeats else None
+            if not repeats:
+                event.skips = []
+            team_events.invite(event, guests, moved)
+            if "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
+                event.organisation_id = organisation_id
         db.session.commit()
         flash("Evento guardado." if event_id else "Evento criado.", "success")
-        return redirect(url_for("calendar.index"))
+        if moved and guests:
+            flash("A data mudou, por isso os convidados têm de responder de novo.", "info")
+        return redirect(url_for("calendar.show_event", event_id=event.id) if event_id or guests else url_for("calendar.index", data=start.date().isoformat()))
     return _edit_page(event), 400
 
 
 @bp.route("/evento/<int:event_id>/apagar", methods=["POST"])
 @login_required
 def delete_event(event_id):
-    ev = db.get_or_404(Event, event_id)
-    if ev.created_by_id != current_user.id and not current_user.is_admin:
-        abort(403)
-    db.session.delete(ev)
+    event = _event(event_id, manage=True)
+    day = event.start.date()
+    db.session.delete(event)
     db.session.commit()
     flash("Evento apagado.", "success")
-    return redirect(url_for("calendar.index"))
+    return redirect(url_for("calendar.index", data=day.isoformat()))
+
+
+# ── One event: its next times, guests and replies ──
+
+@bp.route("/evento/<int:event_id>")
+@login_required
+def show_event(event_id):
+    event = _event(event_id)
+    day = parse_date(request.args.get("dia"), today())
+    if not 1900 <= day.year <= 9997:
+        abort(400)
+    coming = team_events.occurrences(event, today(), today() + timedelta(days=366))[:6] if event.repeats else []
+    shown = next(iter(team_events.occurrences(event, day, day + timedelta(days=366))), None) if event.repeats else None
+    first = event.start.date()
+    return render_template("calendar/show.html", event=event, when=shown or next(iter(team_events.occurrences(event, first, first + timedelta(days=1))), None), coming=coming, repeats=Event.REPEATS,
+                           replies=EventGuest.REPLIES, mine=next((guest for guest in event.guests if guest.user_id == current_user.id), None), can_edit=current_user.is_admin or event.created_by_id == current_user.id,
+                           organisation=event.organisation if current_user.can("comercial") else None)
+
+
+def _done(message, event):
+    db.session.commit()
+    flash(message, "success")
+    return redirect(local_target(request.form.get("next"), url_for("calendar.show_event", event_id=event.id)))
+
+
+@bp.route("/evento/<int:event_id>/resposta", methods=["POST"])
+@login_required
+def reply(event_id):
+    """What a guest answers. An event changed meanwhile has to be read again first."""
+    event = _event(event_id)
+    guest = next((guest for guest in event.guests if guest.user_id == current_user.id), None) or abort(403)
+    if request.form.get("version", type=int) != event.version:
+        flash("O evento foi alterado entretanto. Veja a data antes de responder.", "error")
+        return redirect(url_for("calendar.show_event", event_id=event.id))
+    if request.form.get("reply") not in EventGuest.REPLIES:
+        abort(400)
+    guest.reply, guest.replied_at = request.form["reply"], utc_now()
+    return _done("Resposta guardada.", event)
+
+
+@bp.route("/evento/<int:event_id>/dia", methods=["POST"])
+@login_required
+def skip_day(event_id):
+    """Cancel one time of a repeating event, or put it back."""
+    event = _event(event_id, manage=True)
+    day = parse_date(request.form.get("day"))
+    found = next((item for item in event.skips if item.day == day), None)
+    if found:
+        event.skips.remove(found)
+        return _done("Este dia voltou ao calendário.", event)
+    if day is None or not event.repeats or not any(item.day == day for item in team_events.occurrences(event, day, day + timedelta(days=1))):
+        abort(400)
+    event.skips.append(EventSkip(day=day))
+    return _done("Este dia foi cancelado. Os outros mantêm-se.", event)
+
+
+# ── The calendar in another program ──
+
+@bp.route("/subscrever", methods=["GET", "POST"])
+@login_required
+def subscribe():
+    """The private address is shown once, right after it is created. Only its hash is stored."""
+    link = None
+    if request.method == "POST":
+        link = url_for("calendar.feed", token=team_events.new_feed(current_user), _external=True)
+        db.session.commit()
+    return render_template("calendar/subscribe.html", link=link, feed=db.session.get(CalendarFeed, current_user.id))
+
+
+@bp.route("/subscrever/terminar", methods=["POST"])
+@login_required
+def unsubscribe():
+    found = db.session.get(CalendarFeed, current_user.id)
+    if found:
+        db.session.delete(found)
+        db.session.commit()
+    flash("O endereço deixou de funcionar.", "success")
+    return redirect(url_for("calendar.subscribe"))
+
+
+@bp.route("/ics/<token>.ics")
+def feed(token):
+    """Read by calendar programs, which cannot sign in: whoever has the address sees this person's calendar."""
+    request.environ["RAW_URI"] = url_for("calendar.feed", token="oculto")  # What the server's access log writes. The address is a password.
+    user = team_events.feed_owner(token) or abort(404)
+    return Response(team_events.calendar_file(user), mimetype="text/calendar", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})

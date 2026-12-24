@@ -12,7 +12,7 @@ from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
 from .models.projects import Project, Task
 from .models.subscriptions import INTERVALS
 from .money import format_money, format_percent, format_units
-from .utils import format_hours, format_recorded
+from .utils import format_days, format_hours, format_recorded
 
 KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
@@ -22,6 +22,7 @@ KINDS = {
     "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
     "project": "Projeto", "milestone": "Marco", "task": "Tarefa",
     "staff_record": "Ficha", "equipment": "Equipamento", "document": "Documento", "training": "Formação", "announcement": "Aviso",
+    "month_closure": "Mês", "leave_carryover": "Dias transitados", "company_holiday": "Feriado",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
@@ -30,6 +31,7 @@ ACTIONS = {
     "aprovou": "{person} aprovou", "rejeitou": "{person} rejeitou", "recebeu": "{person} registou um pagamento",
     "creditou": "{person} registou uma nota de crédito", "retirou": "{person} apagou um pagamento",
     "uniu": "{person} juntou outro projeto", "entregou": "{person} entregou", "recolheu": "{person} recebeu de volta",
+    "confirmou": "{person} confirmou", "fechou": "{person} fechou", "reabriu": "{person} reabriu",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -53,6 +55,7 @@ FIELDS = {
     "job_title": "Função", "department": "Departamento", "manager": "Responde a", "contract": "Contrato", "contract_ends_on": "Fim do contrato", "probation_ends_on": "Fim do período experimental",
     "emergency_name": "Contacto de emergência", "emergency_relation": "Relação do contacto de emergência", "emergency_phone": "Telefone de emergência", "birthday": "Aniversário",
     "shares_anniversary": "Mostrar os anos de trabalho", "holder": "Com quem", "serial": "Número de série", "bought_on": "Comprado em", "warranty_until": "Garantia até", "retired_on": "Abatido em",
+    "half_days": "Dias", "until": "Gozar até", "day": "Data", "yearly": "Todos os anos",
     "edition": "Edição", "needs_reading": "Pede confirmação de leitura", "user": "Para quem", "provider": "Entidade", "body": "Texto",
     # The same field may have another name on one kind of record.
     ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
@@ -99,11 +102,11 @@ def change(record, **values):
     return changes
 
 
-def touch(item):
+def touch(item, column="name"):
     """Count a change of related rows, such as tags, as a new version of the record. Otherwise a colleague saving
-    at the same moment would replace it without being told."""
+    at the same moment would replace it without being told. The column can be any that the record has."""
     if item.id is not None:
-        flag_modified(item, "name")
+        flag_modified(item, column)
 
 
 def record(action, item, changes=None):
@@ -137,6 +140,8 @@ def _shown(kind, name, value):
         return format_money(value)
     if name == "estimate_hours":
         return format_hours(value)
+    if name == "half_days":
+        return format_days(value / 2)
     if name.endswith("_units"):
         return format_units(value)
     if name.endswith("_points"):

@@ -5,11 +5,11 @@ from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import db, login_manager
-from ..holidays import is_working_day
-from ..utils import now
+from ..utils import now, today
 from ..db_types import UTCDateTime
 from ..attendance_time import utc_now
-from .shared import typed_project
+from .shared import one_of, typed_project
+from .time import LeaveCarryover
 
 
 class User(UserMixin, db.Model):
@@ -25,6 +25,9 @@ class User(UserMixin, db.Model):
 
     session_token = db.Column(db.String(64), nullable=False, default=lambda: secrets.token_hex(32), server_default="", index=True, unique=True)
     working_weekdays = db.Column(db.String(13), nullable=False, default="0,1,2,3,4", server_default="0,1,2,3,4")
+    daily_minutes = db.Column(db.Integer, nullable=False, default=480, server_default="480")
+    # Remote is the usual place of work; these are the weekdays this person normally goes to the office.
+    office_weekdays = db.Column(db.String(13), nullable=False, default="", server_default="")
 
     def get_id(self):
         return self.session_token
@@ -77,17 +80,29 @@ class User(UserMixin, db.Model):
     def open_session(self):
         return WorkSession.query.filter_by(user_id=self.id, end=None, voided_at=None).first()
 
-    def vacation_used(self, year, include_pending=True):
+    def vacation_used(self, year, include_pending=True, until=None):
         statuses = [LeaveRequest.APPROVED] + ([LeaveRequest.PENDING] if include_pending else [])
         requests = LeaveRequest.query.filter(
             LeaveRequest.user_id == self.id,
             LeaveRequest.kind == "ferias",
             LeaveRequest.status.in_(statuses),
         ).all()
-        return sum(r.working_days(year) for r in requests)
+        return sum(r.working_days(year, until) for r in requests)
+
+    def carryover(self, year):
+        """Days left from the year before, if an administrator carried any over."""
+        return db.session.get(LeaveCarryover, (self.id, year))
 
     def vacation_balance(self, year):
-        return self.entitlement(year) - self.vacation_used(year)
+        """Days still available. What was carried over counts until its date, and after it only what was taken in time."""
+        carried = self.carryover(year)
+        extra = 0 if carried is None else carried.days if today() <= carried.until else min(carried.days, self.vacation_used(year, until=carried.until))
+        return self.entitlement(year) + extra - self.vacation_used(year)
+
+    def vacation_needed(self, year):
+        """Days that have to come from this year's own entitlement."""
+        carried = self.carryover(year)
+        return self.vacation_used(year) - (min(carried.days, self.vacation_used(year, until=carried.until)) if carried else 0)
 
 
 class AreaAccess(db.Model):
@@ -125,6 +140,8 @@ class WorkSession(db.Model):
     note = db.Column(db.String(255), default="")
     edited_by_id = db.Column(db.Integer, db.ForeignKey("user.id"))
     voided_at = db.Column(UTCDateTime())
+    # This interval ended for a break, not for the day.
+    break_after = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
     user = db.relationship("User", back_populates="sessions", foreign_keys=[user_id])
@@ -229,6 +246,7 @@ class LeaveRequest(db.Model):
         db.CheckConstraint('end_date >= start_date', name='ck_leave_dates'),
         db.CheckConstraint("status IN ('pendente','aprovado','rejeitado','cancelado')", name='ck_leave_status'),
         db.CheckConstraint("kind IN ('ferias','falta','baixa','formacao','teletrabalho','outro')", name='ck_leave_kind'),
+        db.CheckConstraint("half IS NULL OR (half IN ('manha','tarde') AND start_date = end_date)", name='ck_leave_half'),
     )
     PENDING = "pendente"
     APPROVED = "aprovado"
@@ -246,12 +264,15 @@ class LeaveRequest(db.Model):
     REMOTE = "teletrabalho"
     # Health data: a team lead only learns the dates, and never decides.
     MEDICAL = "baixa"
+    HALVES = {"manha": "Só de manhã", "tarde": "Só de tarde"}
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
     kind = db.Column(db.String(20), default="ferias", nullable=False)
     start_date = db.Column(db.Date, nullable=False)
     end_date = db.Column(db.Date, nullable=False)
+    # Part of a single day, or None for whole days.
+    half = db.Column(db.String(10))
     reason = db.Column(db.String(500), default="")
     status = db.Column(db.String(20), default=PENDING, nullable=False, index=True)
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
@@ -287,14 +308,16 @@ class LeaveRequest(db.Model):
             yield d
             d += timedelta(days=1)
 
-    def working_days(self, year=None):
+    def working_days(self, year=None, until=None):
         weekdays = {int(day) for day in (self.working_weekdays or "0,1,2,3,4").split(',')}
         from ..holidays import holidays
-        return sum(1 for d in self.dates() if d.weekday() in weekdays and d not in holidays(d.year)
-                   and (year is None or d.year == year))
+        days = sum(1 for d in self.dates() if d.weekday() in weekdays and d not in holidays(d.year)
+                   and (year is None or d.year == year) and (until is None or d <= until))
+        return days / 2 if self.half and days else days
 
-    def overlaps(self, start: date, end: date):
-        return self.start_date <= end and start <= self.end_date
+    def overlaps(self, start: date, end: date, half=None):
+        """A morning and an afternoon of the same day do not overlap."""
+        return self.start_date <= end and start <= self.end_date and (not self.half or not half or self.half == half)
 
 
 class Event(db.Model):
@@ -309,9 +332,17 @@ class Event(db.Model):
     created_by_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
     created_at = db.Column(db.DateTime, default=now, nullable=False)
     organisation_id = db.Column(db.Integer, db.ForeignKey("organisation.id", name="fk_event_organisation"), index=True)
+    REPEATS = {"": "Não se repete", "diaria": "Todos os dias úteis", "semanal": "Todas as semanas", "quinzenal": "De duas em duas semanas", "mensal": "Todos os meses"}
+    repeats = db.Column(db.String(10), nullable=False, default="", server_default="")
+    repeats_until = db.Column(db.Date)
+    version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": version}
+    __table_args__ = (one_of("repeats", REPEATS, "ck_event_repeats"),)
 
     created_by = db.relationship("User")
     organisation = db.relationship("Organisation")
+    guests = db.relationship("EventGuest", back_populates="event", cascade="all, delete-orphan")
+    skips = db.relationship("EventSkip", back_populates="event", cascade="all, delete-orphan", order_by="EventSkip.day")
 
 
 class LeaveAudit(db.Model):

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% from "_macros.html" import leave_period, leave_tabs %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Mapa do ano') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header no-print"><h1>{{ _('Mapa de ausências') }}</h1>
+  <div class="actions report-actions no-print"><button type="button" class="btn btn-light" data-print hidden>{{ _('Imprimir') }}</button></div></div>
+{{ leave_tabs('team_map', admin=current_user.is_admin) }}
+{% if departments %}<div class="report-toolbar"><form method="get" class="filters report-filters">
+  <input type="hidden" name="ano" value="{{ year }}">
+  <label>{{ _('Departamento') }} <select name="departamento"><option value="">{{ _('Todos') }}</option>{% for item in departments %}<option {{ 'selected' if item == department }}>{{ item }}</option>{% endfor %}</select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form></div>{% endif %}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.team_map', ano=year - 1, departamento=department or none) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
+  <strong class="year-label">{{ year }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.team_map', ano=year + 1, departamento=department or none) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
+  {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.team_map', departamento=department or none) }}">{{ _('Ano atual') }}</a>{% endif %}
+</div>
+<section class="card">
+  <h2 class="print-title">{{ company_name }} · {{ _('Mapa de ausências') }} · {{ year }}{% if department %} · {{ department }}{% endif %}</h2>
+  {% if rows %}
+  <div class="project-timeline leave-map">
+    <div class="timeline-months" aria-hidden="true">{% for month, left in months %}<span style="left: {{ left }}%">{{ month_name(month.month)[:3] }}</span>{% endfor %}</div>
+    <ul class="plain">
+      {% for row in rows %}
+      <li>
+        <strong class="timeline-name">{{ row.person.name }}</strong>
+        <div class="timeline-track" aria-hidden="true">
+          {% for month, left in months[1:] %}<span class="map-month" style="left: {{ left }}%"></span>{% endfor %}
+          {% for on, name, left in holidays %}<span class="map-holiday" style="left: {{ left }}%" title="{{ on|d }} · {{ _(name) }}"></span>{% endfor %}
+          {% if now is not none %}<span class="timeline-today" style="left: {{ now }}%"></span>{% endif %}
+          {% for bar in row.bars %}<span class="timeline-bar{{ ' is-pending' if bar.pending }}" style="left: {{ bar.left }}%; width: {{ bar.width }}%; --person: {{ row.person.color }}" title="{{ leave_period(bar.item) }}"></span>{% endfor %}
+        </div>
+        <ul class="plain timeline-notes">{% for bar in row.bars %}<li>{{ leave_period(bar.item) }}{% set label = _(bar.item.label_for(current_user)) %}{% if label != _('Indisponível') %}<span class="no-print"> · {{ label }}</span>{% endif %}{% if bar.pending %} {{ _('(pendente)') }}{% endif %}</li>{% else %}<li>{{ _('Sem ausências marcadas.') }}</li>{% endfor %}</ul>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  <p class="form-help">{{ _('O motivo de cada ausência é privado. As linhas finas são feriados.') }}</p>
+  {% else %}<p class="muted empty-state">{{ _('Ninguém neste departamento.') }}</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import leave_tabs %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Dias transitados') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Dias transitados de {before} para {year}', before=year - 1, year=year) }}</h1></div>
+{{ leave_tabs('carryover', admin=true) }}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.carryover', ano=year - 1) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
+  <strong class="year-label">{{ year }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.carryover', ano=year + 1) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
+  {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.carryover') }}">{{ _('Ano atual') }}</a>{% endif %}
+</div>
+<form method="post" class="card carry-form">
+  {{ f.hidden(form) }}<input type="hidden" name="ano" value="{{ year }}">
+  <div class="carry-until">{{ f.date(form, 'until', _('Gozar até'), required=true, help=_('Depois desta data, o que sobrar destes dias deixa de contar.')) }}</div>
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Pessoa') }}</th><th>{{ _('Direito em {year}', year=year - 1) }}</th><th>{{ _('Gozados ou marcados') }}</th><th>{{ _('Sobraram') }}</th><th>{{ _('Passam para {year}', year=year) }}</th></tr></thead>
+    <tbody>
+    {% for person, entitlement, used, left in rows %}
+    {% set name = 'days_' ~ person.id %}
+      <tr>
+        <td class="data-main">{{ person.name }}</td>
+        <td data-label="{{ _('Direito em {year}', year=year - 1) }}">{{ entitlement|days }}</td>
+        <td data-label="{{ _('Gozados ou marcados') }}">{{ used|days }}</td>
+        <td data-label="{{ _('Sobraram') }}">{{ left|days }}</td>
+        <td class="data-wide" data-label="{{ _('Passam para {year}', year=year) }}"><label class="visually-hidden" for="{{ name }}">{{ _('Dias que passam para {year}: {name}', year=year, name=person.name) }}</label><input inputmode="decimal" maxlength="5" autocomplete="off" {{ f.attributes(form, name) }} value="{{ form.value(name) }}">{{ f.notes(form, name) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="actions"><button class="btn btn-primary">{{ _('Guardar') }}</button></div>
+</form>
+{% include "_history.html" %}
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

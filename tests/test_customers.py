@@ -498,7 +498,7 @@ def test_calendar_link_is_visible_only_with_access(sales):
         event_id = Event.query.one().id
     assert "Hospital Discreto" not in client.get(feed).text and "Hospital Discreto" not in client.get(f"/calendario/evento/{event_id}/editar").text
     # The author can still change the event, and the link stays as it was.
-    assert client.post(f"/calendario/evento/{event_id}/editar", data={key: value for key, value in data.items() if key != "organisation_id"} | {"title": "Nova"}).status_code == 302
+    assert client.post(f"/calendario/evento/{event_id}/editar", data={key: value for key, value in data.items() if key != "organisation_id"} | {"title": "Nova", "version": 1}).status_code == 302
     with app.app_context():
         assert (Event.query.one().title, Event.query.one().organisation_id) == ("Nova", organisation_id)
     assert client.post("/calendario/evento", data=data).status_code == 400

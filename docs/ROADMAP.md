@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 6 are built. The demo has not been updated yet.
-Releases 7 to 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 7 are built. The demo has not been updated yet.
+Releases 8 and 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -243,6 +243,39 @@ Data: `staff_record`, `equipment`, `equipment_loan`, `document`, `document_editi
 
 ## Release 7: Time, leave and calendar
 
+Built on 2026-12-24 with migration `0011_time`. It adds tables and columns and changes no
+existing hours, leave or events. The monthly sheet and the balance are under Picagens, the
+map and holidays under Férias, and office days under Mais.
+
+- Remote is the default. People mark the days they go to the office, or the weekdays they
+  usually go. Requesting remote work still works and is never needed for a normal day.
+- Expected hours are the person's daily hours on their working weekdays, without holidays or
+  approved leave. Half a day off halves them. Counting starts at the first clock-in or the
+  start date on the staff record, whichever is later, and stops yesterday.
+- Overtime is counted per day and separately for working days and days of rest. It is a
+  count for information, not a calculation of what the law or a contract pays.
+- The person confirms a finished month, and then an administrator closes it. An administrator
+  can also close one that was not confirmed, and the sheet says so. A closed month keeps its
+  hours even if a holiday or schedule changes later. Its records cannot be corrected, and leave
+  in it cannot be approved or cancelled, until an administrator reopens it.
+- Changing the hours of a month that was only confirmed removes the confirmation.
+- The map shows everyone the approved dates and never the reason. Administrators and team leads
+  also see requests that wait and, on the screen only, the kind of absence. Paper never has it.
+- Days carried over are set once a year by an administrator, with the date until which they
+  can be taken. What is left after that date stops counting.
+- The limit of people away warns whoever approves. It never refuses a request.
+- Only the person, administrators and people who can open Pessoas open a medical document. A
+  team lead does not.
+- Everyone sees every event. Guests are asked to reply, and have to reply again when the date
+  changes. One day of a repeating event can be cancelled, but not moved to another date.
+- The private calendar address works without signing in. It shows titles and times, never
+  descriptions or reasons, and stops when the person ends it or loses their account. The
+  server keeps only its hash, and its log hides it.
+
+Open: 7.14 needs an operator to let calendar programs through Cloudflare Access
+([steps](OPERATIONS.md#calendar-subscription-behind-cloudflare-access)). It was tested only
+against the app itself, not from Google Calendar or Outlook.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 7.1 | **Office and remote days.** Remote is the default and people mark office days, so nobody requests remote work every week | M |
@@ -259,6 +292,9 @@ Data: `staff_record`, `equipment`, `equipment_loan`, `document`, `document_editi
 | 7.12 | **Holidays page.** Add company and local holidays in the app instead of the server settings | S |
 | 7.13 | **Recurring events, guests and replies** | L |
 | 7.14 | **Calendar subscription** from Google Calendar or Outlook through a private link. Needs an exception in Cloudflare Access | M |
+
+Data: `office_day`, `month_closure`, `leave_carryover`, `leave_document`, `company_holiday`,
+`setting`, `event_guest`, `event_skip`, `calendar_feed`.
 
 ## Release 8: Notifications, search and reports
 
@@ -302,7 +338,10 @@ Choices made so work can start. All can change after Vânia tries them.
 | Approving expenses | Never your own claim |
 | Who sees a project? | Its members and administrators |
 | Who decides leave and corrections? | The person someone answers to, or an administrator. Medical leave only by an administrator |
-| A full working day | 8 hours, only to compare workload |
+| A full working day | 8 hours, editable for each person |
+| Who closes a month? | The person confirms and an administrator closes |
+| Days carried over | None until an administrator sets them, with 30 April suggested as the last date |
+| Too many people away | No warning until an administrator sets the limit |
 | Removing records | Archive, so history and totals stay correct |
 | Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |
 | Languages | Portuguese and English from the first version of each screen |

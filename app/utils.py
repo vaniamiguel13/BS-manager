@@ -89,6 +89,17 @@ def format_hours(value):
     return f"{sign}{h}h{m:02d}"
 
 
+def format_balance(value):
+    """A difference in hours, always with its sign: +1h20 or -0h30."""
+    text = format_hours(value)
+    return text if text.startswith("-") or text == "0h00" else f"+{text}"
+
+
+def format_days(value):
+    """Days with halves: 1,5 in Portuguese and 1.5 in English."""
+    return format_units(round((value or 0) * 100))
+
+
 HOURS = re.compile(r"(?=[.,]?\d)(\d{0,4})(?:[.,](\d{1,4}))?|(\d{1,4})[:h](\d{2})?|(\d{1,4}) ?m(?:in)?")
 
 
@@ -144,6 +155,8 @@ def register_template_helpers(app):
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
     app.jinja_env.filters["edit_hours"] = edit_hours
+    app.jinja_env.filters["balance"] = format_balance
+    app.jinja_env.filters["days"] = format_days
     app.jinja_env.filters["money"] = format_money
     app.jinja_env.filters["percent"] = format_percent
     app.jinja_env.filters["units"] = format_units

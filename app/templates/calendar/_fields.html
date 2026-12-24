@@ -11,6 +11,18 @@
   <label>{{ _('De') }} <input type="date" name="start_date" value="{{ values.get('start_date', event.start.date().isoformat() if event else '') }}" id="ev-start-date"></label>
   <label>{{ _('Até') }} <span class="optional">{{ _('opcional') }}</span> <input type="date" name="end_date" value="{{ values.get('end_date', (event.end or event.start).date().isoformat() if event else '') }}" id="ev-end-date"></label>
 </div>
+{% set until = values.get('repeats_until', event.repeats_until.isoformat() if event and event.repeats_until else '') %}
+<div class="grid grid-2">
+  <label>{{ _('Repetição') }} <select name="repeats" id="ev-repeats">{% for code, label in repeats.items() %}<option value="{{ code }}" {{ 'selected' if values.get('repeats', event.repeats if event else '') == code }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label class="repeat-until">{{ _('Repetir até') }} <span class="optional">{{ _('opcional') }}</span> <input type="date" name="repeats_until" value="{{ until }}"></label>
+</div>
+{% if people %}
+<details class="form-details guest-list"{% if guests %} open{% endif %}>
+  <summary>{{ _('Convidados') }}{% if guests %} <span class="count-pill">{{ guests|length }}</span>{% endif %}</summary>
+  <fieldset class="pick-list"><legend class="visually-hidden">{{ _('Convidados') }}</legend>{% for person in people %}<label class="check"><input type="checkbox" name="guests" value="{{ person.id }}"{{ ' checked' if person.id in guests }}> {{ person.name }}</label>{% endfor %}</fieldset>
+  <p class="form-help">{{ _('Cada convidado recebe o pedido de resposta na página inicial. O evento continua visível para todos.') }}</p>
+</details>
+{% endif %}
 <label>{{ _('Descrição') }} <textarea name="description" rows="3" maxlength="10000">{{ values.get('description', event.description if event else '') }}</textarea></label>
 {% if organisations %}
 {% set linked = values.get('organisation_id', chosen_organisation or '')|string %}

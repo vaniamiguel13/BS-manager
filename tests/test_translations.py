@@ -16,7 +16,7 @@ from app.services.customers import COLUMNS
 APP = Path(__file__).parent.parent / "app"
 QUOTED = r"""(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"""
 CALLS = (re.compile(r"\b_\(\s*" + QUOTED), re.compile(r"\bflash\(\s*" + QUOTED), re.compile(r"\.fail\(\s*[^,()]+,\s*" + QUOTED),
-         re.compile(r"\bdone\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\b_paid\(\s*" + QUOTED), re.compile(r"raise (?:Subscription|Invoice|Statement|Timer)Error\(\s*" + QUOTED), re.compile(r"\bmessage = " + QUOTED), re.compile(r"\berror = " + QUOTED), re.compile(r"\berrors\.append\(" + QUOTED), re.compile(r"\bmessage = [^\n]* else " + QUOTED),
+         re.compile(r"\b_?done\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\b_paid\(\s*" + QUOTED), re.compile(r"raise (?:Subscription|Invoice|Statement|Timer|Attendance|Leave)Error\(\s*" + QUOTED), re.compile(r"\b_settle\([^\n]*, " + QUOTED + r"\)"), re.compile(r"\bmessage = " + QUOTED), re.compile(r"\berror = " + QUOTED), re.compile(r"\berrors\.append\(" + QUOTED), re.compile(r"\bmessage = [^\n]* else " + QUOTED),
          re.compile(r"\bdone\([^\n]* else " + QUOTED + r"(?=, )"), re.compile(r'\badd\(()"((?:[^"\\]|\\.)*)"'))
 IGNORED = {
     "todo", "log", "info", " ",  # Names of the tabs, beside their texts.

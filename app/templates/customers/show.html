@@ -172,7 +172,7 @@
     {% endif %}
     {% if upcoming %}
     <h3 class="list-label">{{ _('Marcado') }}</h3>
-    <ul class="plain entry-list">{% for event in upcoming %}<li><strong>{{ event.title }}</strong><span class="entry-note">{{ event.start|d if event.all_day else event.start|dt }} · {{ event.created_by.name }}</span></li>{% endfor %}</ul>
+    <ul class="plain entry-list">{% for item in upcoming %}<li><a href="{{ url_for('calendar.show_event', event_id=item.event.id) }}"><strong>{{ item.event.title }}</strong></a><span class="entry-note">{{ item.start|d if item.event.all_day else item.start|dt }} · {{ item.event.created_by.name }}</span></li>{% endfor %}</ul>
     {% endif %}
     {% if timeline %}
     <ol class="plain history-line">

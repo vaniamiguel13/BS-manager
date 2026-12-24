@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav %}
+{% set own = user.id == current_user.id %}
+{% set month = first.strftime('%Y-%m') %}
+{% block title %}{{ _('Folha do mês') }} · Management{% endblock %}
+{% macro month_form(endpoint, label, class='btn btn-primary', confirm=none) %}
+<form method="post" action="{{ url_for(endpoint) }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>{{ csrf() }}<input type="hidden" name="mes" value="{{ month }}"><input type="hidden" name="user" value="{{ user.id }}">{% if closure %}<input type="hidden" name="version" value="{{ closure.version }}">{% endif %}<button class="{{ class }}">{{ label }}</button></form>
+{% endmacro %}
+{% block content %}
+<div class="page-header no-print">
+  <h1>{{ _('Folha do mês') }}{% if not own %} · {{ user.name }}{% endif %}</h1>
+  <div class="actions report-actions no-print"><button type="button" class="btn btn-light" data-print hidden>{{ _('Imprimir') }}</button></div>
+</div>
+{{ attendance_tabs('sheet', none if own else user.id, users, month) }}
+{% if users %}<div class="report-toolbar">
+  <form method="get" class="filters report-filters">
+    <input type="hidden" name="mes" value="{{ month }}">
+    <label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-light">{{ _('Filtrar') }}</button>
+  </form>
+</div>{% endif %}
+
+{{ month_nav('attendance.sheet', first, prev_month, next_month, current=today, user=none if own else user.id) }}
+
+<section class="card sheet" aria-labelledby="sheet-title">
+  <h2 id="sheet-title" class="print-title">{{ company_name }} · {{ user.name }} · {{ first|month_label }}</h2>
+  <div class="summary-strip">
+    <p>{{ _('Trabalhadas') }} <strong>{{ totals.worked|hours }}</strong></p>
+    <p>{{ _('Previstas') }} <strong>{{ totals.expected|hours }}</strong></p>
+    <p>{{ _('Saldo') if following <= today else _('Saldo até ontem') }} <strong{% if totals.balance|balance|first == '-' %} class="is-late"{% endif %}>{{ totals.balance|balance }}</strong></p>
+    <p>{{ _('Horas extra') }} <strong>{{ (totals.extra + totals.rest)|hours }}</strong></p>
+  </div>
+  <div class="sheet-state">
+    <div>{{ month_badge(closure) }}
+      {% if closure and closure.confirmed_at %}<span class="entry-note">{{ _('{name} confirmou em {date}.', name=user.name, date=closure.confirmed_at|attendance_local|d) }}</span>{% endif %}
+      {% if closure and closure.is_closed %}<span class="entry-note">{{ _('{name} fechou em {date}.', name=closure.closed_by.name, date=closure.closed_at|attendance_local|d) }}{% if not closure.confirmed_at %} {{ _('A pessoa não confirmou este mês.') }}{% endif %}</span>
+      {% else %}{% for point in points %}<span class="entry-note">{{ point }}</span>{% endfor %}{% endif %}</div>
+    <div class="actions no-print">
+      {% if closure and closure.is_closed %}{% if current_user.is_admin %}{{ month_form('attendance.reopen_month', _('Reabrir'), 'btn btn-light', _('Reabrir este mês? A pessoa terá de o confirmar de novo.')) }}{% endif %}
+      {% elif not points %}
+        {% if own and (not closure or closure.is_open) %}{{ month_form('attendance.confirm_month', _('Confirmar o mês')) }}{% endif %}
+        {% if current_user.is_admin %}{{ month_form('attendance.close_month', _('Fechar o mês') if closure and not closure.is_open else _('Fechar sem confirmação'), 'btn btn-primary' if closure and not closure.is_open else 'btn btn-light') }}{% endif %}
+      {% endif %}
+    </div>
+  </div>
+  <table class="data-table compact-table sheet-table">
+    <thead><tr><th>{{ _('Dia') }}</th><th>{{ _('Horas de entrada e saída') }}</th><th>{{ _('Pausas') }}</th><th>{{ _('Trabalhadas') }}</th><th>{{ _('Previstas') }}</th><th>{{ _('Saldo') }}</th></tr></thead>
+    {% for week, items in weeks %}
+    <tbody>
+      {% for item in items %}
+      {% set pause = breaks(item.intervals) %}
+      <tr{% if not item.worked and not item.expected and not item.leaves and not item.holiday and not item.intervals %} class="is-rest"{% elif item.day == today %} aria-current="date"{% endif %}>
+        <td class="data-main"><strong>{{ item.day|weekday }} {{ item.day.strftime('%d/%m') }}</strong>{% if item.holiday %}<span class="entry-note">{{ _(item.holiday) }}</span>{% endif %}{% for leave in item.leaves %}<span class="entry-note">{{ _(leave.label_for(current_user)) }}{% if leave.half %} · {{ _(leave.HALVES[leave.half]) }}{% endif %}</span>{% endfor %}</td>
+        <td class="data-wide" data-label="{{ _('Horas de entrada e saída') }}">{% for s in item.intervals %}<span class="sheet-interval">{{ s.start|attendance_local|t }} – {{ s.end|attendance_local|t if not s.is_open else _('em curso') }}</span>{% endfor %}</td>
+        <td data-label="{{ _('Pausas') }}">{{ pause|hours if pause }}</td>
+        <td data-label="{{ _('Trabalhadas') }}">{{ item.worked|hours if item.worked }}</td>
+        <td data-label="{{ _('Previstas') }}">{{ item.expected|hours if item.expected }}</td>
+        <td data-label="{{ _('Saldo') }}">{% if item.counts and (item.worked or item.expected) %}{% set difference = (item.worked - item.expected)|balance %}<span{% if difference|first == '-' %} class="is-late"{% endif %}>{{ difference }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% if week.worked or week.expected %}<tr class="subtotal"><td class="data-main" colspan="3">{{ _('Semana') }}</td><td data-label="{{ _('Trabalhadas') }}">{{ week.worked|hours }}</td><td data-label="{{ _('Previstas') }}">{{ week.expected|hours }}</td><td data-label="{{ _('Saldo') }}">{{ week.balance|balance }}</td></tr>{% endif %}
+    </tbody>
+    {% endfor %}
+  </table>
+  <p class="form-help">{{ _('Contam {hours} por cada dia habitual de trabalho, sem feriados nem ausências aprovadas. O saldo só conta dias já terminados.', hours=(user.daily_minutes / 60)|hours) }}</p>
+  <div class="signatures"><p>{{ _('A pessoa') }}<span>{{ user.name }}</span></p><p>{{ _('Pela empresa') }}<span>{{ closure.closed_by.name if closure and closure.is_closed }}</span></p></div>
+</section>
+{% if current_user.is_admin %}{% include "_history.html" %}{% endif %}
+{% endblock %}

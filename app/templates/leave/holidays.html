@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf, leave_tabs %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Feriados') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Feriados') }}</h1>{% if current_user.is_admin %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('leave.edit_holiday') }}">{{ _('+ Novo feriado') }}</a></div>{% endif %}</div>
+{{ leave_tabs('holidays', admin=current_user.is_admin) }}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.holidays', ano=year - 1) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
+  <strong class="year-label">{{ year }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('leave.holidays', ano=year + 1) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
+  {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.holidays') }}">{{ _('Ano atual') }}</a>{% endif %}
+</div>
+<section class="card">
+  <ul class="plain entry-list">
+    {% for on, name, item in days %}
+    <li class="entry-row"><div><strong>{{ _(name) }}</strong><span class="entry-note">{{ on|weekday }} {{ on|d }}{% if item %} · {{ _('Da empresa, todos os anos') if item.yearly else _('Da empresa, só este ano') }}{% endif %}</span></div>
+      {% if item and current_user.is_admin %}<div class="entry-side entry-actions staff-entry"><a href="{{ url_for('leave.edit_holiday', holiday_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.name }}</span></a>
+        <form method="post" action="{{ url_for('leave.delete_holiday', holiday_id=item.id) }}" class="inline" data-confirm="{{ _('Apagar este feriado?') }}">{{ csrf() }}<input type="hidden" name="version" value="{{ item.version }}"><input type="hidden" name="ano" value="{{ year }}"><button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ item.name }}</span></button></form></div>{% endif %}</li>
+    {% endfor %}
+  </ul>
+  <p class="form-help">{{ _('Num feriado não se contam dias de férias nem horas previstas.') }}{% if current_user.is_admin %} {{ _('Uma mudança aqui também conta para pedidos já feitos, mas não para meses fechados.') }}{% endif %}</p>
+</section>
+{% if current_user.is_admin %}
+<section class="card" aria-labelledby="limit-title">
+  <h2 id="limit-title">{{ _('Pessoas fora ao mesmo tempo') }}</h2>
+  <form method="post" action="{{ url_for('leave.set_limit') }}" class="limit-form">
+    {{ f.hidden(form) }}
+    {{ f.text(form, 'limit', _('Limite'), mode='numeric', limit=3, help=_('Ao aprovar um pedido que passe este número num dia, aparece um aviso. Vazio, não há avisos.')) }}
+    <button class="btn btn-light">{{ _('Guardar') }}</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,5 +1,5 @@
 """Invented people and records for a demo. Running it again adds only what is missing up to today."""
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 import random
 import secrets
 from types import SimpleNamespace
@@ -8,12 +8,13 @@ from . import db, history
 from .attendance_time import local_to_utc, to_local, utc_now
 from .holidays import holidays
 from .models.customers import search_key
-from .models import (Activity, Announcement, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, Contact, Document, DocumentEdition, DocumentReading, Equipment,
-                     EquipmentLoan, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation,
+from .models import (Activity, Announcement, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, CompanyHoliday, Contact, Document, DocumentEdition, DocumentReading, Equipment,
+                     EquipmentLoan, Event, EventGuest, Expense, Feedback, FollowUp, Grant, GrantDeadline, GrantLine, Invoice, LeaveCarryover, LeaveDocument, LeaveRequest, Milestone,
+                     Opportunity, Organisation,
                      OrganisationFile, OrganisationTag, Payment, Pilot, Plan, Project, RecurringCost, StaffChecklist, StaffRecord, StaffStep, StoredFile, Subscription,
                      SubscriptionChange, Task, TaskEntry, Training, TravelRate, User, WorkSession)
 from .money import edit_money, vat_added, vat_within
-from .services import attendance, attendance_requests, bank, expenses, invoices, leave, people as staff, projects, subscriptions, todo
+from .services import attendance, attendance_requests, bank, expenses, hours, invoices, leave, office, people as staff, projects, settings, subscriptions, todo
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -41,6 +42,10 @@ ABSENCES = (
 )
 # Title, days from today, start hour, length in hours.
 EVENTS = (("Reunião de equipa", 1, 10, 1), ("Demonstração interna", 3, 15, 1), ("Planeamento do mês", 7, 9, 2))
+# A weekly meeting and what each guest answered. The administrator is asked too.
+WEEKLY = ("Ponto de situação", -14, time(9, 30), (("rui", "sim"), ("marta", None), ("tiago", "talvez")))
+OFFICE = {"ines": "0,2", "rui": "1,3", "marta": "2", "tiago": "1,2", "sofia": "0"}
+CONFIRMED, CLOSED = ("ines", "marta", "tiago"), "tiago"
 FEEDBACK = (
     ("marta", "problema", "/picagens/", "No telemóvel demorei a encontrar o botão para pedir uma correção."),
     ("tiago", "ideia", "/tarefas/", "Gostava de repetir as tarefas da semana passada com um só clique."),
@@ -313,7 +318,7 @@ def _work(user, chosen, day):
         back = lunch + timedelta(minutes=chance.randrange(45, 75))
         end = datetime.combine(current, time(17, 15)) + timedelta(minutes=chance.randrange(0, 75))
         for begin, finish in ((start, lunch), (back, end)):
-            record = WorkSession(user_id=user.id, start=local_to_utc(begin, fold=0), end=local_to_utc(finish, fold=0), note="")
+            record = WorkSession(user_id=user.id, start=local_to_utc(begin, fold=0), end=local_to_utc(finish, fold=0), note="", break_after=finish == lunch)
             db.session.add(record)
             attendance.record_audit(record, user.id, "manual", "Dados de exemplo.", None)
             sessions += 1
@@ -563,6 +568,39 @@ def _staff(admin, people, day):
     return StaffRecord.query.count()
 
 
+def _time(admin, people, day):
+    """Office days, last month confirmed, days carried over, a holiday, half a day off, a proof and a weekly meeting. Added once."""
+    if any(person.office_weekdays for person in people.values()):
+        return 0
+    for key, weekdays in OFFICE.items():
+        office.set_usual(people[key], weekdays.split(","))
+    office.mark(people["andre"], day + timedelta(1), True)
+    settings.put(settings.AWAY_LIMIT, 2)
+    free = [day + timedelta(offset) for offset in range(12, 40) if (day + timedelta(offset)).weekday() < 5 and day + timedelta(offset) not in holidays((day + timedelta(offset)).year)]
+    history.save(CompanyHoliday(), name="Dia da empresa", day=free[-1], yearly=False)
+    spring = date(day.year, 4, 30)
+    db.session.add(LeaveCarryover(user_id=people["ines"].id, year=day.year, half_days=5, until=spring if day <= spring else date(day.year, 12, 31)))
+    leave.transition(admin, leave.create(people["marta"].id, "ferias", free[0], free[0], "", half="tarde"), "aprovar")
+    sick = LeaveRequest.query.filter_by(user_id=people["marta"].id, kind=LeaveRequest.MEDICAL).first()
+    if sick:
+        db.session.add(LeaveDocument(leave_id=sick.id, file=_paper(people["marta"], "declaracao.pdf", "Declaracao de presenca")))
+    first = (day.replace(day=1) - timedelta(1)).replace(day=1)
+    for key in CONFIRMED:
+        try:
+            with db.session.begin_nested():
+                hours.confirm(people[key], first, None)
+                if key == CLOSED:
+                    hours.close(people[key], first, admin, hours.closure(people[key], first).version)
+        except attendance.AttendanceError:
+            continue  # For example a correction still waiting for a decision.
+    title, offset, at, guests = WEEKLY
+    start = datetime.combine(day + timedelta(offset), at)
+    db.session.add(Event(title=title, start=start, end=start + timedelta(minutes=30), repeats="semanal", created_by_id=people["ines"].id,
+                         guests=[EventGuest(user_id=admin.id), *(EventGuest(user_id=people[key].id, reply=reply, replied_at=utc_now() if reply else None) for key, reply in guests)]))
+    db.session.flush()
+    return len(OFFICE)
+
+
 def fill():
     admin = User.query.filter_by(is_admin=True, active=True).order_by(User.id).first()
     if admin is None:
@@ -582,10 +620,11 @@ def fill():
     counts["invoices and expenses"] = _money(admin, people, named, day)
     counts["tasks"] = _tasks(people, named, day)
     counts["staff records"] = _staff(admin, people, day)
+    counts["people with office days"] = _time(admin, people, day)
 
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0
-    if not Event.query.filter(Event.created_by_id.in_(ids), Event.organisation_id.is_(None), Event.start >= datetime.combine(day, time.min)).first():
+    if not Event.query.filter(Event.created_by_id.in_(ids), Event.organisation_id.is_(None), Event.repeats == "", Event.start >= datetime.combine(day, time.min)).first():
         for title, offset, hour, length in EVENTS:
             start = datetime.combine(day + timedelta(offset), time(hour))
             db.session.add(Event(title=title, start=start, end=start + timedelta(hours=length), created_by_id=people["ines"].id))

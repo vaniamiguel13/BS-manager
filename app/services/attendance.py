@@ -1,8 +1,9 @@
 from sqlalchemy import select
-from .. import db
+from .. import db, history
 from ..i18n import gettext as _
-from ..models import AttendanceAudit, User, WorkSession
-from ..attendance_time import utc_now
+from ..models import AttendanceAudit, MonthClosure, User, WorkSession
+from ..attendance_time import period_bounds, split_sessions, to_local, utc_now
+from ..utils import MONTHS
 
 
 class AttendanceError(ValueError):
@@ -13,7 +14,7 @@ class AttendanceError(ValueError):
 
 def snapshot(record):
     return {key: (value.isoformat() if value is not None and key in {'start', 'end', 'voided_at'} else value)
-            for key in ('user_id', 'start', 'end', 'note', 'voided_at', 'version', 'edited_by_id')
+            for key in ('user_id', 'start', 'end', 'note', 'voided_at', 'version', 'edited_by_id', 'break_after')
             for value in [getattr(record, key)]}
 
 
@@ -23,6 +24,42 @@ def lock_users(*ids):
                                .execution_options(populate_existing=True)).scalars().all()
     if len(users) != len(set(ids)):
         raise AttendanceError('Colaborador inválido.', 400)
+
+
+def sessions_between(user_id, first, following, voided=False):
+    start, end = period_bounds(first, following)
+    query = WorkSession.query.filter(WorkSession.user_id == user_id, WorkSession.start < end,
+                                     db.or_(WorkSession.end.is_(None), WorkSession.end > start))
+    if voided:
+        query = query.filter(db.or_(WorkSession.end > start, db.and_(WorkSession.end.is_(None), WorkSession.voided_at > start)))
+    query = query.filter(WorkSession.voided_at.is_not(None) if voided else WorkSession.voided_at.is_(None))
+    return query.order_by(WorkSession.start).all()
+
+
+def slices_between(user_id, first, following, at=None):
+    return split_sessions(sessions_between(user_id, first, following), first, following, at=at)
+
+
+def keep_closed(user_id, first, last, error=AttendanceError):
+    """Refuse a change to a closed month. A month that was only confirmed loses its confirmation instead, because
+    its hours are no longer the ones confirmed. The person must be locked."""
+    for item in MonthClosure.query.filter(MonthClosure.user_id == user_id, MonthClosure.month >= first.replace(day=1), MonthClosure.month <= last).order_by(MonthClosure.month):
+        if item.is_closed:
+            raise error(_('{month} de {year} está fechado. Um administrador tem de o reabrir primeiro.', month=_(MONTHS[item.month.month - 1]), year=item.month.year), 409)
+        reopen(item)
+
+
+def reopen(item):
+    """The hours of this month may change again, so whoever confirmed them has to do it once more."""
+    if item.is_open:
+        return
+    item.status, item.confirmed_at, item.closed_at, item.closed_by_id = MonthClosure.OPEN, None, None, None
+    history.record('reabriu', item)
+
+
+def _days(record):
+    """The first and last local day of an interval."""
+    return to_local(record.start).date(), to_local(record.end or utc_now()).date()
 
 
 def record_audit(record, actor_id, action, reason, before):
@@ -43,19 +80,34 @@ def clock_in(user_id, note=''):
     return record, True
 
 
-def clock_out(user_id, note=''):
+def on_break(user):
+    """The interval that ended for a break today, when the person did not come back yet."""
+    if user.open_session():
+        return None
+    latest = WorkSession.query.filter(WorkSession.user_id == user.id, WorkSession.voided_at.is_(None)).order_by(WorkSession.start.desc()).first()
+    return latest if latest and latest.break_after and to_local(latest.end).date() == to_local(utc_now()).date() else None
+
+
+def clock_out(user_id, note='', pause=False):
+    """End the open interval, for the day or only for a break. During a break it ends the day."""
     lock_users(user_id)
     record = WorkSession.query.filter_by(user_id=user_id, end=None, voided_at=None).first()
     if not record:
-        return None
+        record = None if pause else on_break(db.session.get(User, user_id))
+        if record:
+            before = snapshot(record)
+            record.break_after = False
+            record_audit(record, user_id, 'clock-out', 'Dia terminado durante uma pausa.', before)
+        return record
     before = snapshot(record)
     end = utc_now()
     if end <= record.start:
         raise AttendanceError('A saída tem de ser posterior à entrada.', 400)
     record.end = end
+    record.break_after = pause
     if note:
         record.note = (' | '.join(filter(None, [record.note, note])))[:255]
-    record_audit(record, user_id, 'clock-out', 'Saída registada pelo colaborador.', before)
+    record_audit(record, user_id, 'break' if pause else 'clock-out', 'Pausa iniciada pelo colaborador.' if pause else 'Saída registada pelo colaborador.', before)
     return record
 
 
@@ -80,7 +132,11 @@ def correct(actor_id, user_id, start, end, note, reason, session_id=None, versio
     if record is None:
         record = WorkSession()
         db.session.add(record)
+    if before:
+        keep_closed(record.user_id, *_days(record))
     record.user_id, record.start, record.end = user_id, start, end
+    with db.session.no_autoflush:  # The new interval is complete only after the lines below.
+        keep_closed(user_id, *_days(record))
     record.note, record.edited_by_id = note[:255], actor_id
     if before:
         record.version += 1
@@ -96,6 +152,7 @@ def void(actor_id, record, version, reason):
     db.session.refresh(record, with_for_update=True)
     if record.voided_at or version != record.version:
         raise AttendanceError('A picagem foi alterada. Recarregue a página.')
+    keep_closed(record.user_id, *_days(record))
     before = snapshot(record)
     record.voided_at = utc_now()
     record.edited_by_id = actor_id

@@ -11,9 +11,10 @@
   <div>
     <h1>{{ _('Calendário da equipa') }}</h1>
   </div>
-  <form class="actions" method="get" action="{{ url_for('calendar.new_event') }}">
+  <div class="actions"><a class="btn btn-light" href="{{ url_for('calendar.subscribe') }}">{{ _('Ver noutro calendário') }}</a>
+  <form method="get" action="{{ url_for('calendar.new_event') }}">
     <button class="btn btn-primary" id="new-event">{{ _('+ Novo evento') }}</button>
-  </form>
+  </form></div>
 </div>
 <noscript><p class="flash flash-info">{{ _('O calendário precisa de JavaScript para mostrar os eventos. Pode criar eventos sem ele.') }}</p></noscript>
 <p id="calendar-error" class="flash flash-error" hidden>{{ _('Não foi possível carregar o calendário. Atualize a página.') }}</p>
@@ -52,7 +53,8 @@
   <p id="detail-link" hidden><a></a></p>
   <p id="detail-desc"></p>
   <div class="actions">
-    <a id="detail-edit" class="btn btn-primary" hidden>{{ _('Editar') }}</a>
+    <a id="detail-open" class="btn btn-primary" hidden>{{ _('Abrir') }}</a>
+    <a id="detail-edit" class="btn btn-light" hidden>{{ _('Editar') }}</a>
     <form method="post" id="detail-delete" hidden data-confirm="{{ _('Apagar este evento?') }}">
       {{ csrf() }}<button class="btn btn-danger">{{ _('Apagar') }}</button>
     </form>
@@ -64,6 +66,7 @@
 <script type="application/json" id="calendar-config">{{ {
   'locale': 'pt' if language == 'pt' else 'en-gb',
   'eventsUrl': url_for('calendar.events'),
+  'date': shown.isoformat() if shown else none,
   'editUrl': url_for('calendar.create_event', event_id=0),
   'deleteUrl': url_for('calendar.delete_event', event_id=0),
   'createdBy': _('Criado por'),

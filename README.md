@@ -2,8 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. Customers, sales opportunities, subscriptions, finance, projects and
-staff records were added next. The other modules follow the [roadmap](docs/ROADMAP.md).
+administration. Customers, sales opportunities, subscriptions, finance, projects,
+staff records and monthly hours were added next. The other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 
@@ -134,6 +134,14 @@ proposed times through the same audited correction. A request is refused if the
 record changed after it was sent. Migration `0004_requests` adds these requests and
 lets remote work coincide with an absence; it changes no existing records.
 
+The monthly sheet compares worked hours with the expected ones: the person's daily hours on
+their working weekdays, without holidays or approved leave. Once a month is over, the person
+confirms it and an administrator closes it. A closed month keeps its hours. Its records
+cannot be corrected, and its leave cannot change, until an administrator reopens it. Balances and overtime are
+for information and do not replace payroll. Migration `0011_time` adds this, half days,
+carried-over days, company holidays, office days and repeating events; it changes no
+existing records.
+
 Migration `0002_attendance` upgrades the versioned `0001_initial` schema. It
 interprets existing naive attendance values in the configured `APP_TIMEZONE`,
 converts them to UTC, and records a baseline with the original values and an
@@ -195,7 +203,7 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml exec web flask -
 ```
 
 What it does: marks the instance as a demo and adds invented people, attendance, work
-logs, leave, events, feedback, customers, money, projects, tasks and staff records. Run the second command again to bring them up to today;
+logs, leave, events, feedback, customers, money, projects, tasks, staff records and monthly hours. Run the second command again to bring them up to today;
 it never changes existing records. It needs an active administrator, and refuses to run
 without the demo mark (`DEMO_INSTANCE=1`). Never mark an instance that holds real data.
 

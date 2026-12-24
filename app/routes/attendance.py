@@ -7,33 +7,20 @@ from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm.exc import StaleDataError
 
-from .. import db
+from .. import db, history as changes
 from ..csv_files import csv_response, csv_text
-from ..models import AttendanceAudit, AttendanceRequest, User, WorkSession
+from ..models import AttendanceAudit, AttendanceRequest, MonthClosure, RecordChange, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
                                split_sessions, to_local, utc_now)
-from ..services import attendance as operations, attendance_requests as proposals, people
-from ..utils import admin_required, parse_month
+from ..services import attendance as operations, attendance_requests as proposals, hours, people
+from ..services.attendance import sessions_between, slices_between
+from ..utils import admin_required, parse_month, today
 
 bp = Blueprint('attendance', __name__, url_prefix='/picagens')
 
 
 def _selected_user():
     return people.viewed(current_user, request.values.get('user', type=int))
-
-
-def sessions_between(user_id, first, following, voided=False):
-    start, end = period_bounds(first, following)
-    query = WorkSession.query.filter(WorkSession.user_id == user_id, WorkSession.start < end,
-                                     db.or_(WorkSession.end.is_(None), WorkSession.end > start))
-    if voided:
-        query = query.filter(db.or_(WorkSession.end > start, db.and_(WorkSession.end.is_(None), WorkSession.voided_at > start)))
-    query = query.filter(WorkSession.voided_at.is_not(None) if voided else WorkSession.voided_at.is_(None))
-    return query.order_by(WorkSession.start).all()
-
-
-def slices_between(user_id, first, following, at=None):
-    return split_sessions(sessions_between(user_id, first, following), first, following, at=at)
 
 
 def _failed(error):
@@ -61,9 +48,13 @@ def clock_in():
 @bp.route('/saida', methods=['POST'])
 @login_required
 def clock_out():
+    pause = bool(request.form.get('break'))
     try:
-        record = operations.clock_out(current_user.id, request.form.get('note', '').strip())
+        record = operations.clock_out(current_user.id, request.form.get('note', '').strip(), pause)
         db.session.commit()
+        if record and record.break_after:
+            flash('Pausa iniciada. Registe a entrada quando voltar.', 'success')
+            return redirect(url_for('dashboard.index'))
         if record and record.looks_forgotten:
             flash('Saída registada agora. Se saiu mais cedo, indique aqui a hora certa.', 'success')
             return redirect(url_for('attendance.propose', session_id=record.id))
@@ -89,7 +80,7 @@ def page(status=200, user=None):
     return render_template('attendance/index.html', user=user,
         users=people.reviewable(current_user), first=first,
         prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
-        days=days, total=sum((row.duration for row in rows), timedelta()),
+        breaks=hours.break_time, days=days, total=sum((row.duration for row in rows), timedelta()),
         voided=sessions_between(user.id, first, following, voided=True) if current_user.is_admin else [],
         requests=AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, listed).order_by(AttendanceRequest.id.desc()).all(),
         to_review=proposals.waiting(current_user)), status
@@ -112,6 +103,124 @@ def export():
         [csv_text(user.name), row.day.isoformat(), to_local(row.start).isoformat(), to_local(row.end).isoformat(),
          f'{row.hours:.6f}'.replace('.', ','), csv_text(row.session.note)]
         for user in users for row in slices_between(user.id, first, following, at=at)))
+
+
+# ── Hours of a month ──
+
+def _may_see_team():
+    return people.reviewable(current_user) or abort(403)
+
+
+@bp.route('/folha')
+@login_required
+def sheet():
+    """The month of one person day by day, to confirm, close, print and sign."""
+    return _sheet(_selected_user(), parse_month(request.args.get('mes'))[0])
+
+
+def _sheet(user, first, status=200):
+    following = hours.next_month(first)
+    days = hours.between(user, first, following)
+    closure = hours.closure(user, first)
+    trail = RecordChange.query.filter_by(kind='month_closure', record_id=closure.id).order_by(RecordChange.id.desc()) if closure else []
+    return render_template('attendance/sheet.html', user=user, users=people.reviewable(current_user), first=first, following=following,
+        prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'), weeks=hours.weeks(days), breaks=hours.break_time, totals=hours.total(days),
+        closure=closure, points=[] if closure and closure.is_closed else hours.open_points(user, first), history=[changes.describe(item) for item in trail]), status
+
+
+def _month():
+    """The month a form is about. Unlike a page, it never falls back to the current one."""
+    try:
+        return datetime.strptime(request.form.get('mes', ''), '%Y-%m').date()
+    except ValueError:
+        abort(400)
+
+
+def _settle(user, operation, message):
+    """Confirm, close or reopen a month and show it again."""
+    first = _month()
+    try:
+        operation(first, request.form.get('version', type=int))
+        db.session.commit()
+    except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
+        return _sheet(user, first, _failed(error))
+    flash(message, 'success')
+    return redirect(url_for('attendance.sheet', user=user.id if user.id != current_user.id else None, mes=first.strftime('%Y-%m')))
+
+
+@bp.route('/folha/confirmar', methods=['POST'])
+@login_required
+def confirm_month():
+    user = current_user._get_current_object()
+    return _settle(user, lambda first, version: hours.confirm(user, first, version), 'Mês confirmado.')
+
+
+@bp.route('/folha/fechar', methods=['POST'])
+@login_required
+@admin_required
+def close_month():
+    user = db.get_or_404(User, request.form.get('user', type=int) or 0)
+    return _settle(user, lambda first, version: hours.close(user, first, current_user, version), 'Mês fechado. Já não se altera sem ser reaberto.')
+
+
+@bp.route('/folha/reabrir', methods=['POST'])
+@login_required
+@admin_required
+def reopen_month():
+    user = db.get_or_404(User, request.form.get('user', type=int) or 0)
+    return _settle(user, lambda first, version: hours.reopen(user, first, version), 'Mês reaberto. A pessoa tem de o confirmar de novo.')
+
+
+@bp.route('/saldo')
+@login_required
+def balance():
+    """Every month of a year and the hours accumulated since January."""
+    number = request.args.get('ano', type=int) or today().year
+    if not 1900 <= number <= 9998:
+        abort(400)
+    user = _selected_user()
+    months = hours.year(user, number)
+    return render_template('attendance/balance.html', user=user, users=people.reviewable(current_user), year=number, months=months, zero=hours.NONE, since=hours.counting_from(user))
+
+
+@bp.route('/equipa')
+@login_required
+def team():
+    """Hours, extra hours and state of the month for everyone this person decides about."""
+    members = _may_see_team()
+    first, following = parse_month(request.args.get('mes'))
+    rows = hours.team(members, first)
+    return render_template('attendance/team.html', rows=rows, first=first, following=following, prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
+                           confirmed=sum(bool(row.closure and row.closure.status == MonthClosure.CONFIRMED and not row.points) for row in rows), over=following <= today())
+
+
+@bp.route('/equipa/exportar')
+@login_required
+def export_team():
+    members = _may_see_team()
+    first, _following = parse_month(request.args.get('mes'))
+    header = [_(label) for label in ('Colaborador', 'Horas trabalhadas', 'Horas previstas', 'Saldo', 'Extra em dias de trabalho', 'Extra em dias de descanso', 'Estado')]
+    return csv_response(f'horas-{first:%Y-%m}', header, (
+        [csv_text(row.person.name), *(f'{value.total_seconds() / 3600:.2f}'.replace('.', ',') for value in (row.worked, row.expected, row.balance, row.extra, row.rest)),
+         _(row.closure.STATES[row.closure.status]) if row.closure else _(MonthClosure.STATES[MonthClosure.OPEN])] for row in hours.team(members, first)))
+
+
+@bp.route('/equipa/fechar', methods=['POST'])
+@login_required
+@admin_required
+def close_confirmed():
+    """Close every month already confirmed. One that cannot be closed does not stop the others."""
+    first, closed = _month(), 0
+    for user, version in [(item.user, item.version) for item in MonthClosure.query.filter_by(month=first, status=MonthClosure.CONFIRMED).order_by(MonthClosure.user_id)]:
+        try:
+            hours.close(user, first, current_user, version)
+            db.session.commit()
+            closed += 1
+        except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
+            db.session.rollback()
+            flash(f'{user.name}: {error}' if isinstance(error, operations.AttendanceError) else _('Conflito nas picagens. Verifique sobreposições e recarregue a página.'), 'error')
+    flash(_('1 mês fechado.') if closed == 1 else _('{n} meses fechados.', n=closed), 'success' if closed else 'info')
+    return redirect(url_for('attendance.team', mes=first.strftime('%Y-%m')))
 
 
 class ClockChangeChoice(ValueError):

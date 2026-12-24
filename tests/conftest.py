@@ -30,7 +30,8 @@ def database_url(tmp_path):
     schema = f"bs_manager_test_{uuid4().hex}"
     with engine.begin() as connection:
         connection.execute(CreateSchema(schema))
-    options = f"{url.query.get('options', '')} -csearch_path={schema}".strip()
+    # A test that blocks its own database fails after a minute instead of waiting for ever.
+    options = f"{url.query.get('options', '')} -csearch_path={schema} -clock_timeout=60s".strip()
     try:
         yield url.update_query_dict({"options": options}).render_as_string(hide_password=False)
     finally:

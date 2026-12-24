@@ -33,8 +33,8 @@ def main():
         app=create_app({'TESTING':True,'SECRET_KEY':os.urandom(32).hex(),'SQLALCHEMY_DATABASE_URI':'sqlite:///'+str(Path(folder)/'test.db')})
         with app.app_context():
             upgrade()
-            # Each project and staff flow of the business check has its own person, because everyone has only one timer and record.
-            members=[f'{role}-{engine}-{size}' for role in ('member','hire') for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
+            # Each project, staff and time flow of the business check has its own person, because everyone has only one timer, record and month.
+            members=[f'{role}-{engine}-{size}' for role in ('member','hire','time') for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
             for name in ('admin','worker','colleague','availability','seller','finance','people',*members):
                 user=User(name='Synthetic '+name,email=name+'@example.invalid',is_admin=name=='admin')
                 user.set_password('browser-synthetic-password')
@@ -44,6 +44,8 @@ def main():
             db.session.commit()
             availability_user=User.query.filter_by(email='availability@example.invalid').one()
             admin=User.query.filter_by(email='admin@example.invalid').one()
+            free=lambda ahead,count:[str(day) for day in (today()+timedelta(days=ahead+n) for n in range(30)) if day.weekday()<5 and day not in holidays(day.year)][:count]
+            workdays=','.join(free(14,2)+free(60,4))
             weekdays={int(day) for day in availability_user.working_weekdays.split(',')}
             start=today()+timedelta(days=2)
             while start.weekday() not in weekdays or start in holidays(start.year):
@@ -56,7 +58,7 @@ def main():
         server=make_server('127.0.0.1',0,app,threaded=True)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
-            env={**os.environ,'BS_BROWSER_BASE':f'http://127.0.0.1:{server.server_port}'}
+            env={**os.environ,'BS_BROWSER_BASE':f'http://127.0.0.1:{server.server_port}','BS_BROWSER_WORKDAYS':workdays}
             result=subprocess.run(['node',str(ROOT/'scripts'/(options.script or 'browser-check.cjs'))],env=env,cwd=ROOT)
             return result.returncode
         finally:

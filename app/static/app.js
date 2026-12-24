@@ -15,6 +15,16 @@
     event.target.closest('[data-close-dialog]')?.closest('dialog')?.close();
   });
 
+  for (const button of document.querySelectorAll('[data-print]')) {
+    button.hidden = false;
+    button.addEventListener('click', () => print());
+  }
+
+  for (const field of document.querySelectorAll('[data-select]')) field.addEventListener('focus', () => field.select());
+
+  // On a narrow screen the current tab may be past the edge.
+  document.querySelector('.section-tabs [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+
   // Ask before destructive actions, and send each form once: a second click while the first request
   // is on its way would duplicate the record or replace its confirmation with a conflict message.
   const release = (form) => { delete form.dataset.sending; };

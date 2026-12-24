@@ -8,7 +8,7 @@
 <ol class="plain audit-list">
 {% for event in events %}
 <li class="card audit-event">
-  <h2>{{ {'clock-in':_('Entrada'), 'clock-out':_('Saída'), 'manual':_('Registo manual'), 'correct':_('Correção'), 'void':_('Anulação'), 'imported':_('Importação inicial')}.get(event.action, event.action) }}</h2>
+  <h2>{{ {'clock-in':_('Entrada'), 'clock-out':_('Saída'), 'break':_('Início de pausa'), 'manual':_('Registo manual'), 'correct':_('Correção'), 'void':_('Anulação'), 'imported':_('Importação inicial')}.get(event.action, event.action) }}</h2>
   <p class="audit-meta">{{ event.recorded_at|attendance_local|dt }} · {{ event.actor.name if event.actor else _('Autor original desconhecido') }}</p>
   <p>{{ _('Motivo:') }} {{ event.reason }}</p>
   {% if event.action == 'imported' %}<p class="muted">{{ _('Antes: horas locais originais (fuso indicado no motivo). Depois: UTC.') }}</p>{% endif %}

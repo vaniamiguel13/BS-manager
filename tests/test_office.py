@@ -1,0 +1,60 @@
+"""Days at the office: usual weekdays, exceptions and who is there."""
+from datetime import date
+
+from app import db
+from app.models import CompanyHoliday, OfficeDay, User
+from app.services import office
+
+from test_hours import leave
+from test_people import team  # noqa: F401
+from test_resilience import login, staff  # noqa: F401
+
+
+def there(app, *day):
+    with app.app_context():
+        day = date(*day)
+        return [person.name.lower() for person in office.present(day, day)[day]]
+
+
+def test_usual_days_and_exceptions(team):  # noqa: F811
+    app, ids = team  # Tuesday 10 March 2026.
+    client = login(app)
+    assert client.post("/escritorio/habituais", data={"weekdays": ["1", "3"]}).status_code == 302
+    assert there(app, 2026, 3, 10) == there(app, 2026, 3, 12) == ["worker"] and there(app, 2026, 3, 11) == []
+    client.post("/escritorio/dia", data={"day": "2026-03-10", "going": "0"})
+    client.post("/escritorio/dia", data={"day": "2026-03-11", "going": "1"})
+    assert there(app, 2026, 3, 10) == [] and there(app, 2026, 3, 11) == ["worker"]
+    # Going back to the usual leaves nothing behind.
+    client.post("/escritorio/dia", data={"day": "2026-03-10", "going": "1"})
+    with app.app_context():
+        assert [(item.day, item.present) for item in OfficeDay.query] == [(date(2026, 3, 11), True)]
+    page = login(app, "other").get("/escritorio/").text
+    assert page.count("worker") + page.count("Worker") >= 3 and "No escritório hoje" in login(app, "other").get("/").text
+
+
+def test_holidays_and_absences_empty_the_office(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        for name in ("worker", "mate", "other"):
+            db.session.get(User, ids[name]).office_weekdays = "0,1,2,3,4"
+        db.session.add(CompanyHoliday(name="Ponte", day=date(2026, 3, 13)))
+        db.session.commit()
+    leave(app, ids["mate"], date(2026, 3, 11))
+    leave(app, ids["worker"], date(2026, 3, 11), half="manha")
+    leave(app, ids["other"], date(2026, 3, 11), kind="teletrabalho")
+    assert there(app, 2026, 3, 13) == [] and there(app, 2026, 3, 11) == ["other", "worker"]
+    # Someone may still go on a holiday or a Saturday, when they say so.
+    login(app).post("/escritorio/dia", data={"day": "2026-03-13", "going": "1"})
+    login(app).post("/escritorio/dia", data={"day": "2026-03-14", "going": "1"})
+    assert there(app, 2026, 3, 13) == there(app, 2026, 3, 14) == ["worker"]
+    assert "Sáb" in login(app).get("/escritorio/").text and "Dom" not in login(app).get("/escritorio/").text.split("office-week")[1].split("</ul>\n<form")[0]
+
+
+def test_only_days_ahead_can_be_marked(team):  # noqa: F811
+    app, _ids = team
+    client = login(app)
+    for values in ({"day": "2026-03-09", "going": "1"}, {"day": "2027-03-20", "going": "1"}, {"day": "x", "going": "1"}, {"day": "2026-03-12"}, {"day": "2026-03-12", "going": "2"}):
+        assert client.post("/escritorio/dia", data=values).status_code == 400, values
+    assert client.post("/escritorio/habituais", data={"weekdays": ["7"]}).status_code == 400
+    assert client.get("/escritorio/?semana=0001-01-01").status_code == 400
+    assert app.test_client().get("/escritorio/").status_code == 302

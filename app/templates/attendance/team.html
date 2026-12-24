@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav %}
+{% set month = first.strftime('%Y-%m') %}
+{% block title %}{{ _('Horas da equipa') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Horas da equipa') }}</h1>
+  <div class="actions report-actions no-print">
+    <a class="btn btn-light" href="{{ url_for('attendance.export_team', mes=month) }}">{{ _('Exportar CSV') }}</a>
+    {% if current_user.is_admin and confirmed %}<form method="post" action="{{ url_for('attendance.close_confirmed') }}" data-confirm="{{ _('Fechar os meses já confirmados?') }}">{{ csrf() }}<input type="hidden" name="mes" value="{{ month }}"><button class="btn btn-primary">{{ _('Fechar confirmados') }} ({{ confirmed }})</button></form>{% endif %}
+  </div>
+</div>
+{{ attendance_tabs('team', none, true, month) }}
+{{ month_nav('attendance.team', first, prev_month, next_month, current=today) }}
+<section class="card">
+  <table class="data-table compact-table hours-table">
+    <thead><tr><th>{{ _('Pessoa') }}</th><th>{{ _('Trabalhadas') }}</th><th>{{ _('Previstas') }}</th><th>{{ _('Saldo') if over else _('Saldo até ontem') }}</th><th>{{ _('Extra em dias de trabalho') }}</th><th>{{ _('Extra em dias de descanso') }}</th><th>{{ _('Estado') }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% set difference = row.balance|balance %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('attendance.sheet', user=row.person.id, mes=month) }}">{{ row.person.name }}</a></td>
+        <td data-label="{{ _('Trabalhadas') }}">{{ row.worked|hours }}</td>
+        <td data-label="{{ _('Previstas') }}">{{ row.expected|hours }}</td>
+        <td data-label="{{ _('Saldo') if over else _('Saldo até ontem') }}"><span{% if difference|first == '-' %} class="is-late"{% endif %}>{{ difference }}</span></td>
+        <td data-label="{{ _('Extra em dias de trabalho') }}">{{ row.extra|hours if row.extra else '—' }}</td>
+        <td data-label="{{ _('Extra em dias de descanso') }}">{{ row.rest|hours if row.rest else '—' }}</td>
+        <td class="data-wide" data-label="{{ _('Estado') }}">{% if not row.closure and not row.worked and not row.expected %}<span class="badge badge-quiet">{{ _('Sem horas') }}</span>{% elif over %}{{ month_badge(row.closure) }}{% for point in row.points %}<span class="entry-note">{{ point }}</span>{% endfor %}{% else %}<span class="badge badge-quiet">{{ _('Em curso') }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="form-help">{{ _('Dias de descanso são os fins de semana, os feriados e os dias de ausência. As horas extra de um dia não se descontam noutro.') }}</p>
+</section>
+{% endblock %}

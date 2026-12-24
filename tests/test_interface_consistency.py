@@ -119,7 +119,7 @@ def test_new_event_page_works_without_javascript(ui_app):
     assert invalid.status_code == 400 and "<h1>Novo evento</h1>" in invalid.get_data(as_text=True)
     created = client.post("/calendario/evento/novo", data={"title": "Synthetic no-JS event", "all_day": "1",
                                                            "start_date": "2026-12-10", "end_date": "2026-12-11"})
-    assert created.status_code == 302 and created.headers["Location"] == "/calendario/"
+    assert created.status_code == 302 and created.headers["Location"] == "/calendario/?data=2026-12-10"
     with app.app_context():
         event = Event.query.filter_by(title="Synthetic no-JS event").one()
         assert event.all_day and event.start.date() == date(2026, 12, 10) and event.end.date() == date(2026, 12, 11)

@@ -4,8 +4,8 @@ from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import Event, LeaveRequest, Task, TaskEntry, User
-from ..services import attendance_requests, customers, finance, leave, people, projects, subscriptions, todo
+from ..models import EventGuest, LeaveRequest, Task, TaskEntry, User
+from ..services import attendance, attendance_requests, customers, events as team_events, finance, hours, leave, office, people, projects, subscriptions, todo
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -31,7 +31,7 @@ def index():
         .all()
     )
     out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
-    absent = {item.user_id for item in out_today}
+    absent = {item.user_id for item in out_today if not item.half}
     decides = current_user.is_admin or bool(people.team(current_user))
     pending_leave = sum(leave.may_decide(current_user, item) for item in leave.waiting(current_user)) if decides else 0
     pending_corrections = len(attendance_requests.waiting(current_user)) if decides else 0
@@ -41,18 +41,13 @@ def index():
     for row in week_rows:
         per_day[row.day] = per_day.get(row.day, timedelta()) + row.duration
     # Bars scale to a full working day unless a longer day was recorded.
-    scale = max([timedelta(hours=8), *per_day.values()])
+    scale = max([timedelta(minutes=current_user.daily_minutes), *per_day.values()])
     week = [
         {"date": day, "label": WEEKDAYS[day.weekday()], "duration": per_day.get(day, timedelta()),
          "percent": round(100 * per_day.get(day, timedelta()) / scale), "is_today": day == d}
         for day in (week_start.date() + timedelta(days=i) for i in range(7))
     ]
-    week_ahead = day_start + timedelta(days=7)
-    events = Event.query.filter(
-        Event.start < week_ahead,
-        # All-day events store their inclusive last day; a timed event ending at midnight is over.
-        db.or_(Event.start >= day_start, Event.end > day_start, db.and_(Event.all_day, Event.end == day_start)),
-    ).order_by(Event.start, Event.id).all()
+    month = d.replace(day=1)
     sells = current_user.can("comercial")
     sees_money = current_user.can("financas")
 
@@ -72,7 +67,13 @@ def index():
         pending_leave=pending_leave,
         pending_corrections=pending_corrections,
         today_tasks=today_tasks,
-        events=events,
+        events=team_events.between(d, d + timedelta(days=7)),
+        invitations=team_events.invitations(current_user, d),
+        replies=EventGuest.REPLIES,
+        on_break=attendance.on_break(current_user),
+        month_to_confirm=hours.to_confirm(current_user),
+        month_balance=hours.total(hours.between(current_user, month, hours.next_month(month))).balance,
+        at_office=office.present(d, d)[d],
         projects=projects.choices(),
         announcements=people.announcements(d),
         unread=people.unread(current_user),

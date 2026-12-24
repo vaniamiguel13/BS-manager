@@ -49,11 +49,11 @@ def test_event_owner_and_admin_can_edit_without_replacing_author(calendar_app):
     assert form.status_code == 200
     assert '2026-10-30T10:00:25' in form.text
     assert owner.post(path, data={
-        'title': 'Moved meeting', 'start': '2026-10-31T14:00', 'description': 'New description',
+        'title': 'Moved meeting', 'version': 1, 'start': '2026-10-31T14:00', 'description': 'New description',
     }).status_code == 302
     assert admin.get(path).status_code == 200
     assert admin.post(path, data={
-        'title': 'Team offsite', 'all_day': '1',
+        'title': 'Team offsite', 'version': 2, 'all_day': '1',
         'start_date': '2026-11-02', 'end_date': '2026-11-03',
     }).status_code == 302
     with app.app_context():
@@ -84,7 +84,7 @@ def test_invalid_event_edit_preserves_inputs_and_original_record(calendar_app):
     client = login(app, 'owner')
     event_id = add_event(app, client)
     response = client.post(f'/calendario/evento/{event_id}/editar', data={
-        'title': 'Retained title', 'start': '2026-10-30T12:00',
+        'title': 'Retained title', 'version': 1, 'start': '2026-10-30T12:00',
         'end': '2026-10-30T11:00', 'description': 'Retained description',
     })
     assert response.status_code == 400

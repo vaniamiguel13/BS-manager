@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% from "calendar/_when.html" import event_when, reply_form %}
+{% block title %}{{ event.title }} · Management{% endblock %}
+{% macro day_form(day, label, class='link') %}<form method="post" action="{{ url_for('calendar.skip_day', event_id=event.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="day" value="{{ day.isoformat() }}"><button class="{{ class }}">{{ label }}<span class="visually-hidden"> {{ day|d }}</span></button></form>{% endmacro %}
+{% block content %}
+<a class="back-link" href="{{ url_for('calendar.index', data=(when or event).start.date().isoformat()) }}">{{ icon('back') }}{{ _('Calendário') }}</a>
+<div class="page-header record-header">
+  <div><h1>{{ event.title }}</h1><p class="record-facts">{{ event_when(when or event, event.all_day) }}{% if event.repeats %} · {{ _(repeats[event.repeats]) }}{% if event.repeats_until %} {{ _('até {date}', date=event.repeats_until|d) }}{% endif %}{% endif %}</p></div>
+  {% if can_edit %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('calendar.create_event', event_id=event.id) }}">{{ _('Editar') }}</a>
+    {{ f.post(url_for('calendar.delete_event', event_id=event.id), _('Apagar todas as vezes') if event.repeats else _('Apagar'), class='btn btn-light', confirm=_('Apagar este evento e todas as suas repetições?') if event.repeats else _('Apagar este evento?')) }}</div>{% endif %}
+</div>
+<div class="record-layout">
+<div class="record-main">
+  {% if mine %}
+  <section class="card" aria-labelledby="reply-title"><h2 id="reply-title">{{ _('Vai participar?') }}</h2>{{ reply_form(event, mine.reply, replies) }}</section>
+  {% endif %}
+  <section class="card" aria-labelledby="about-title"><h2 id="about-title">{{ _('Descrição') }}</h2>
+    {% if event.description %}<p class="pre-line">{{ event.description }}</p>{% else %}<p class="muted">{{ _('Sem descrição.') }}</p>{% endif %}
+    {% if organisation %}<p class="entry-actions"><a href="{{ url_for('customers.show', organisation_id=organisation.id) }}">{{ organisation.name }}</a></p>{% endif %}
+    <p class="entry-note">{{ _('Criado por') }} {{ event.created_by.name }}</p></section>
+  {% if event.repeats %}
+  <section class="card" aria-labelledby="turns-title"><h2 id="turns-title">{{ _('Próximas vezes') }}</h2>
+    {% if coming %}<ul class="plain entry-list turn-list">{% for item in coming %}<li class="entry-row"><div>{{ event_when(item, event.all_day) }}</div>{% if can_edit %}<div class="entry-side entry-actions">{{ day_form(item.day, _('Cancelar só este dia'), 'link danger') }}</div>{% endif %}</li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Não há mais nenhuma marcada.') }}</p>{% endif %}
+    {% set skipped = event.skips|selectattr('day', 'ge', today)|list %}
+    {% if skipped %}<h3 class="list-label">{{ _('Dias cancelados') }}</h3><ul class="plain entry-list turn-list">{% for item in skipped %}<li class="entry-row"><div>{{ item.day|weekday }} {{ item.day|d }}</div>{% if can_edit %}<div class="entry-side entry-actions">{{ day_form(item.day, _('Repor')) }}</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  </section>
+  {% endif %}
+</div>
+<div class="record-side">
+  <section class="card" aria-labelledby="guests-title"><div class="card-header"><h2 id="guests-title">{{ _('Convidados') }}</h2>{% if event.guests %}<span class="count-pill">{{ event.guests|selectattr('reply', 'equalto', 'sim')|list|length }}/{{ event.guests|length }}</span>{% endif %}</div>
+    {% if event.guests %}<ul class="plain entry-list">{% for guest in event.guests|sort(attribute='user.name') %}<li class="entry-row"><div>{{ guest.user.name }}</div><div class="entry-side"><span class="badge badge-reply-{{ guest.reply or 'sem' }}">{{ _(replies[guest.reply]) if guest.reply else _('Sem resposta') }}</span></div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Ninguém foi convidado. O evento é visível para toda a equipa.') }}</p>{% endif %}
+  </section>
+</div>
+</div>
+{% endblock %}

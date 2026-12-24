@@ -3,7 +3,7 @@ const {chromium,webkit}=require('playwright');
 // Linux WebKit reports the viewport key it does not support (an Android Chrome keyboard hint) as a console error.
 const ignoredConsole=/^Viewport argument key "interactive-widget" not recognized and ignored\.$/;
 // A refused form comes back with this status, which browsers report too. The steps below check what the page says.
-const refusedForm=/the server responded with a status of 400/;
+const refusedForm=/the server responded with a status of (400|409)/;
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
@@ -460,6 +460,115 @@ async function staff(browser,page,name,phone) {
   await told(page,'Equipamento recebido.');
 }
 
+async function time(browser,page,name,phone) {
+  const label=name+(phone?'-phone':'-desktop'),me='time-'+label,person='Synthetic '+me,meeting='Reunião '+label,viewport=page.viewportSize();
+  // Working days: two for leave, then one for the company holiday of each run.
+  const [holiday,sick,...bridges]=process.env.BS_BROWSER_WORKDAYS.split(','),bridge=bridges[['chromium-desktop','chromium-phone','webkit-desktop','webkit-phone'].indexOf(label)];
+  const [thisYear,thisMonth]=day(0).split('-').map(Number),month=new Date(Date.UTC(thisYear,thisMonth-2,1)).toISOString().slice(0,7);
+  await page.goto(base+'/picagens/nova');
+  await page.locator('[name=user_id]').selectOption({label:person});
+  await page.locator('[name=start]').fill(month+'-05T09:00');
+  await page.locator('[name=end]').fill(month+'-05T17:30');
+  await page.locator('[name=reason]').fill('Registo em falta');
+  await save(page);
+  await told(page,'Picagem guardada com histórico.');
+  await page.goto(base+'/ferias/feriados/novo');
+  await page.locator('#name').fill('Ponte '+label);
+  await page.locator('#day').fill(bridge);
+  await page.locator('#yearly').uncheck();
+  await save(page);
+  await told(page,'Feriado guardado.');
+  await page.locator('.entry-row').filter({hasText:'Ponte '+label}).getByText('Da empresa, só este ano').waitFor();
+  await capture(page,label+'-holidays');
+
+  // A weekly meeting with one guest.
+  await page.goto(base+'/calendario/evento/novo');
+  await page.locator('[name=title]').fill(meeting);
+  await page.locator('[name=start]').fill(day(1)+'T10:00');
+  await page.locator('[name=end]').fill(day(1)+'T11:00');
+  await page.locator('[name=repeats]').selectOption('semanal');
+  await page.locator('.guest-list summary').click();
+  await page.locator('.guest-list').getByLabel(person,{exact:true}).check();
+  await page.getByRole('button',{name:'Criar',exact:true}).click();
+  await told(page,'Evento criado.');
+  const event=page.url().split('?')[0];
+  await page.getByRole('button',{name:'Cancelar só este dia'}).nth(1).click();
+  await told(page,'Este dia foi cancelado.');
+  await page.getByRole('button',{name:'Repor'}).waitFor();
+
+  // The colleague replies, takes a break, marks an office day, asks for half a day and confirms last month.
+  const other=await open(browser,{viewport},me);
+  try {
+    await other.page.locator('.waiting-card .entry-row').filter({hasText:meeting}).getByRole('button',{name:'Vou',exact:false}).first().click();
+    await told(other.page,'Resposta guardada.');
+    await other.page.getByRole('button',{name:'Registar entrada'}).click();
+    await other.page.getByRole('button',{name:'Fazer pausa'}).click();
+    await other.page.locator('.clock').getByText('Em pausa desde as').waitFor();
+    await capture(other.page,label+'-break');
+    await other.page.getByRole('button',{name:'Voltar ao trabalho'}).click();
+    await other.page.getByRole('button',{name:'Registar saída'}).click();
+    await told(other.page,'Saída registada.');
+    await other.page.goto(base+'/escritorio/?semana='+day(7));
+    const first=other.page.locator('.office-week > li').first();
+    await first.getByRole('button',{name:'Vou',exact:false}).click();
+    await told(other.page,'Marcado: vai ao escritório.');
+    await first.getByText(person).waitFor();
+    await capture(other.page,label+'-office');
+    for(const [kind,on] of [['ferias',holiday],['baixa',sick]]) {
+      await other.page.goto(base+'/ferias/');
+      await other.page.locator('#leave-request [name=kind]').selectOption(kind);
+      await other.page.locator('#leave-request [name=start_date]').fill(on);
+      await other.page.locator('#leave-request [name=half]').selectOption(kind==='ferias'?'manha':'');
+      if(kind==='ferias') await other.page.locator('#estimate-days').getByText('0,5').waitFor();
+      await other.page.getByRole('button',{name:'Submeter pedido'}).click();
+      await told(other.page,'Aguarda aprovação.');
+    }
+    await other.page.getByRole('link',{name:'Histórico e comprovativos'}).first().click();
+    await other.page.locator('#file').setInputFiles({...pdf,name:'atestado.pdf'});
+    await other.page.getByRole('button',{name:'Juntar comprovativo'}).click();
+    await told(other.page,'Comprovativo guardado.');
+    await other.page.goto(base+'/');
+    await other.page.locator('.waiting-card').getByRole('link',{name:'Ver folha'}).click();
+    await other.page.getByRole('button',{name:'Confirmar o mês'}).click();
+    await told(other.page,'Mês confirmado.');
+    await other.page.goto(base+'/ferias/mapa');
+    await other.page.locator('.leave-map').getByText(person,{exact:true}).waitFor();
+    await capture(other.page,label+'-map');
+
+    // The private calendar address works without signing in, until the person ends it.
+    await other.page.goto(base+'/calendario/subscrever');
+    await other.page.getByRole('button',{name:'Criar endereço'}).click();
+    const address=await other.page.locator('#feed-link').inputValue(),outside=await browser.newContext();
+    const feed=await outside.request.get(address);
+    assert.equal(feed.status(),200);
+    assert((await feed.text()).includes('SUMMARY:'+meeting),'The private calendar must include the meeting');
+    await other.page.getByRole('button',{name:'Deixar de partilhar'}).click();
+    await told(other.page,'O endereço deixou de funcionar.');
+    assert.equal((await outside.request.get(address)).status(),404);
+    await outside.close();
+    assert.equal((await other.page.goto(base+'/picagens/equipa')).status(),403);
+    assert.deepEqual(other.failures.filter(text=>!text.includes('403')),[],name+' script errors');
+  } finally {await other.context.close();}
+
+  // The administrator sees the reply and closes the month, which then refuses changes.
+  await page.goto(event);
+  await page.locator('.record-side .entry-row').filter({hasText:person}).getByText('Vou',{exact:true}).waitFor();
+  await capture(page,label+'-event');
+  await page.goto(base+'/picagens/equipa?mes='+month);
+  await capture(page,label+'-team');
+  await page.getByRole('link',{name:person,exact:true}).click();
+  await page.getByRole('button',{name:'Fechar o mês'}).click();
+  await told(page,'Mês fechado.');
+  await capture(page,label+'-sheet');
+  await page.goto(base+'/picagens/nova');
+  await page.locator('[name=user_id]').selectOption({label:person});
+  await page.locator('[name=start]').fill(month+'-06T09:00');
+  await page.locator('[name=end]').fill(month+'-06T17:00');
+  await page.locator('[name=reason]').fill('Depois de fechar');
+  await save(page);
+  await told(page,'Um administrador tem de o reabrir primeiro.');
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -511,11 +620,21 @@ async function withoutScript(browser,name) {
     await save(page);
     await told(page,'Formação guardada.');
     await page.locator('#formacao').getByRole('link',{name:'Certificado Curso '+name}).waitFor();
+    await page.goto(base+'/calendario/evento/novo');
+    await page.locator('[name=title]').fill('Semanal '+name);
+    await page.locator('[name=start]').fill(day(2)+'T10:00');
+    await page.locator('[name=repeats]').selectOption('semanal');
+    await page.locator('.guest-list summary').click();
+    await page.locator('.guest-list').getByLabel('Synthetic colleague',{exact:true}).check();
+    await page.getByRole('button',{name:'Criar',exact:true}).click();
+    await told(page,'Evento criado.');
+    await page.getByRole('button',{name:'Cancelar só este dia'}).first().click();
+    await told(page,'Este dia foi cancelado.');
   } finally {await context.close();}
 }
 
 // Who signs in, what they do, and the themes on a computer and on a phone.
-const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark']];
+const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark'],['admin',time,'dark','light']];
 async function run(engine,name) {
   const browser=await engine.launch({headless:true});
   const jobs=flows.flatMap(([person,flow,...themes])=>[{width:1440,height:1000},{width:390,height:844}].map((viewport,index)=>async()=>{
@@ -537,6 +656,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, import, projects, timesheet and own details without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, breaks, office days, half days, a repeating meeting and a month from confirmed to closed, import, projects, timesheet, own details and events without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

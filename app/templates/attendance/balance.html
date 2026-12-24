@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import attendance_tabs, month_badge %}
+{% from "_icons.html" import icon %}
+{% set own = user.id == current_user.id %}
+{% set viewed = none if own else user.id %}
+{% macro difference(value) %}{% set text = value|balance %}<span{% if text|first == '-' %} class="is-late"{% endif %}>{{ text }}</span>{% endmacro %}
+{% block title %}{{ _('Saldo do ano') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Saldo do ano') }}{% if not own %} · {{ user.name }}{% endif %}</h1></div>
+{{ attendance_tabs('balance', viewed, users) }}
+{% if users %}<div class="report-toolbar">
+  <form method="get" class="filters report-filters">
+    <input type="hidden" name="ano" value="{{ year }}">
+    <label>{{ _('Colaborador') }} <select name="user">{% for u in users %}<option value="{{ u.id }}" {{ 'selected' if u.id == user.id }}>{{ u.name }}</option>{% endfor %}</select></label>
+    <button class="btn btn-light">{{ _('Filtrar') }}</button>
+  </form>
+</div>{% endif %}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('attendance.balance', ano=year - 1, user=viewed) }}" aria-label="{{ _('Ano anterior') }}" title="{{ _('Ano anterior') }}">{{ icon('prev') }}</a>
+  <strong class="year-label">{{ year }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('attendance.balance', ano=year + 1, user=viewed) }}" aria-label="{{ _('Ano seguinte') }}" title="{{ _('Ano seguinte') }}">{{ icon('next') }}</a>
+  {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('attendance.balance', user=viewed) }}">{{ _('Ano atual') }}</a>{% endif %}
+</div>
+<section class="card">
+  {% if months %}
+  {% set last = months[-1] %}
+  <div class="summary-strip">
+    <p>{{ _('Saldo do ano') }} <strong{% if last.accumulated|balance|first == '-' %} class="is-late"{% endif %}>{{ last.accumulated|balance }}</strong></p>
+    <p>{{ _('Trabalhadas') }} <strong>{{ months|sum(attribute='worked', start=zero)|hours }}</strong></p>
+    <p>{{ _('Horas extra') }} <strong>{{ (months|sum(attribute='extra', start=zero) + months|sum(attribute='rest', start=zero))|hours }}</strong></p>
+  </div>
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Mês') }}</th><th>{{ _('Trabalhadas') }}</th><th>{{ _('Previstas') }}</th><th>{{ _('Saldo') }}</th><th>{{ _('Acumulado') }}</th><th>{{ _('Estado') }}</th></tr></thead>
+    <tbody>
+    {% for row in months|reverse %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('attendance.sheet', mes=row.first.strftime('%Y-%m'), user=viewed) }}">{{ row.first|month_label }}</a></td>
+        <td data-label="{{ _('Trabalhadas') }}">{{ row.worked|hours }}</td>
+        <td data-label="{{ _('Previstas') }}">{{ row.expected|hours }}</td>
+        <td data-label="{{ _('Saldo') }}">{{ difference(row.balance) }}</td>
+        <td data-label="{{ _('Acumulado') }}">{{ difference(row.accumulated) }}</td>
+        <td data-label="{{ _('Estado') }}">{% if row.first.strftime('%Y-%m') == today.strftime('%Y-%m') %}<span class="badge badge-quiet">{{ _('Em curso') }}</span>{% else %}{{ month_badge(row.closure) }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="form-help">{{ _('Conta desde {date} e só com dias já terminados.', date=since|d) }}</p>
+  {% else %}<p class="muted empty-state">{{ _('Sem horas neste ano.') }}</p>{% endif %}
+</section>
+{% endblock %}

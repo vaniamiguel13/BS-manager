@@ -18,5 +18,9 @@
     update();
   });
   allDay.addEventListener('sync', update);
+  const repeats = field('ev-repeats');
+  const limit = () => { document.querySelector('.repeat-until').hidden = !repeats.value; };
+  repeats.addEventListener('change', limit);
+  limit();
   update();
 })();

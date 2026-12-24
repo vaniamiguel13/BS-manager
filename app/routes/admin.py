@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
-from ..utils import admin_required, today
+from ..utils import admin_required, parse_hours, today
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -64,6 +64,12 @@ def edit_user(user_id=None):
             errors.append('A palavra-passe deve ter entre 12 e 1024 caracteres.')
         if not weekdays or any(day not in tuple(str(i) for i in range(7)) for day in weekdays):
             errors.append('Selecione pelo menos um dia de trabalho válido.')
+        try:
+            daily_minutes = round(60 * parse_hours(request.form['daily_hours'])) if 'daily_hours' in request.form else user.daily_minutes if user else 480
+        except ValueError:
+            daily_minutes = 0
+        if not 1 <= daily_minutes <= 1440:
+            errors.append('Indique as horas por dia como 8 ou 7:30.')
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
             errors.append('Escolha uma cor válida.')
         if user and user.id == current_user.id and (not is_admin or not active):
@@ -86,7 +92,7 @@ def edit_user(user_id=None):
                     raise ValueError('Já existe um utilizador com esse email.')
                 if user and user.active and user.is_admin and not (active and is_admin) and User.query.filter_by(active=True, is_admin=True).count() <= 1:
                     raise ValueError('Tem de manter pelo menos um administrador ativo.')
-                if user and override and override[1] < user.vacation_used(override[0]):
+                if user and override and override[1] < user.vacation_needed(override[0]):
                     raise ValueError('O direito anual não pode ser inferior aos dias já reservados.')
                 if user:
                     requests_ = LeaveRequest.query.filter(LeaveRequest.user_id == user.id,
@@ -95,7 +101,7 @@ def edit_user(user_id=None):
                     for year in years:
                         if (override and override[0] == year) or (year not in removed_years and db.session.get(LeaveAllowance, (user.id, year))):
                             continue
-                        if vacation_days < user.vacation_used(year):
+                        if vacation_days < user.vacation_needed(year):
                             raise ValueError(_('O direito anual não cobre os dias reservados em {year}.', year=year))
                 if user is None:
                     user = User()
@@ -104,6 +110,7 @@ def edit_user(user_id=None):
                     user.session_token = secrets.token_hex(32)
                 user.name, user.email, user.is_admin, user.active = name, email, is_admin, active
                 user.vacation_days, user.working_weekdays, user.color = vacation_days, ','.join(sorted(set(weekdays))), color
+                user.daily_minutes = daily_minutes
                 if password:
                     user.set_password(password)
                     bucket = db.session.get(LoginThrottle, hashlib.sha256(email.encode()).hexdigest())

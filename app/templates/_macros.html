@@ -17,6 +17,26 @@
 </nav>
 {% endmacro %}
 
+{# Records, the month to confirm, the year and, for whoever has a team, everybody's month. viewed is the person shown when it is not the reader. #}
+{% macro attendance_tabs(current, viewed, team, month=none) %}
+{% set pages = [('index', _('Picagens')), ('sheet', _('Mês')), ('balance', _('Ano'))] + ([('team', _('Equipa'))] if team else []) %}
+<nav class="section-tabs" aria-label="{{ _('Picagens') }}">
+  {% for name, label in pages %}<a href="{{ url_for('attendance.' ~ name, user=viewed if name != 'team' else none, mes=month if name != 'balance' else none) }}"{% if name == current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro leave_tabs(current, viewed=none, admin=false) %}
+{% set pages = [('index', _('Pedidos')), ('team_map', _('Mapa')), ('holidays', _('Feriados'))] + ([('carryover', _('Transitados'))] if admin else []) %}
+<nav class="section-tabs" aria-label="{{ _('Férias') }}">
+  {% for name, label in pages %}<a href="{{ url_for('leave.' ~ name, user=viewed if name == 'index' else none) }}"{% if name == current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endmacro %}
+
+{% macro month_badge(closure) %}{% set state = closure.status if closure else 'aberto' %}<span class="badge badge-month-{{ state }}">{{ {'aberto': _('Por confirmar'), 'confirmado': _('Confirmado'), 'fechado': _('Fechado')}[state] }}</span>{% endmacro %}
+
+{# The dates of a leave request, with the part of the day when it is not whole. #}
+{% macro leave_period(item) %}{{ item.start_date|d }}{% if item.end_date != item.start_date %} – {{ item.end_date|d }}{% endif %}{% if item.half %} · {{ _(item.HALVES[item.half]) }}{% endif %}{% endmacro %}
+
 {% macro status_badge(status) %}
 {% set labels = {'pendente': _('Pendente'), 'aprovado': _('Aprovado'), 'rejeitado': _('Rejeitado'), 'cancelado': _('Cancelado')} %}
 <span class="badge badge-{{ status }}">{{ labels.get(status, status|capitalize) }}</span>

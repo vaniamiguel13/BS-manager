@@ -9,6 +9,19 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 7, "date": date(2026, 12, 24), "items": (
+        ("Dias no escritório", "Trabalhar à distância é o normal, por isso só se marcam os dias em que vai ao escritório. Veja quem também vai.", "office.index", ""),
+        ("Fazer pausa", "Pare para almoçar sem terminar o dia. As pausas aparecem na folha do mês.", "dashboard.index", ""),
+        ("Folha do mês", "Horas previstas e trabalhadas, dia a dia. No fim do mês, confirme-a. Também a pode imprimir.", "attendance.sheet", ""),
+        ("Saldo do ano", "As horas a mais ou a menos em cada mês, sem contar feriados nem ausências aprovadas.", "attendance.balance", ""),
+        ("Mapa de ausências", "O ano inteiro numa página, para escolher férias sem coincidir com os colegas.", "leave.team_map", ""),
+        ("Meio dia de ausência", "Peça só a manhã ou só a tarde. Numa baixa médica, junte o comprovativo, que só a área Pessoas consegue abrir.", "leave.index", ""),
+        ("Eventos que se repetem", "Marque uma reunião semanal, convide colegas e veja quem vai. Pode cancelar só um dia.", "calendar.index", ""),
+        ("Ver noutro calendário", "Um endereço privado para juntar este calendário ao Google Calendar ou ao Outlook.", "calendar.subscribe", ""),
+        ("Horas da equipa", "O saldo e as horas extra de cada pessoa, e o fecho do mês depois de confirmado.", "attendance.team", "admin"),
+        ("Feriados da empresa", "Acrescente o feriado municipal ou uma ponte, e o número de pessoas fora a partir do qual quer um aviso.", "leave.holidays", "admin"),
+        ("Dias transitados", "Os dias de férias que passam para o ano seguinte, e até quando podem ser gozados.", "leave.carryover", "admin"),
+    )},
     {"number": 6, "date": date(2026, 12, 24), "items": (
         ("Equipa", "Quem é quem: função, departamento, contactos e a quem cada pessoa responde.", "people.index", ""),
         ("Os meus dados", "Escreva o seu telefone e um contacto de emergência. Se quiser, partilhe o aniversário com a equipa.", "people.edit_own", ""),

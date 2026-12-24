@@ -1229,3 +1229,109 @@ th.data-number, .revenue-table .data-number { text-align: right; }
 }
 @media (max-width: 760px) { .staff-list .check-list .entry-note { margin: 0 0 8px 31px; } .staff-list .check-list li { gap: 0 12px; } }
 .leave-layout.is-single { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'history'; }
+
+/* Time: monthly timesheet, office days, leave map, events and printing. */
+.badge-month-aberto, .badge-reply-sem { background: var(--quiet-soft); color: var(--quiet-ink); }
+.badge-month-confirmado, .badge-reply-talvez { background: var(--wait-soft); color: var(--wait-ink); }
+.badge-month-fechado, .badge-reply-sim { background: var(--good-soft); color: var(--good-ink); }
+.badge-reply-nao { background: var(--bad-soft); color: var(--bad-ink); }
+.clock-buttons { display: flex; flex-wrap: wrap; gap: 0 10px; }
+.clock-buttons > * { flex: 1 1 150px; width: auto; }
+.clock .btn-pause { border: 1px solid #ffffff3d; background: transparent; color: #fff; }
+@media (hover: hover) and (pointer: fine) { .clock .btn-pause:hover { background: #ffffff17; } }
+.sheet-state { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; margin-bottom: 20px; padding: 14px 0; border-block: 1px solid var(--border); }
+.sheet-state .entry-note:first-of-type { margin-top: 6px; }
+.sheet-table td, .hours-table td { font-variant-numeric: tabular-nums; }
+.sheet-table .is-rest { color: var(--muted); }
+.sheet-table [aria-current] td { background: var(--accent-soft); }
+.sheet-interval { display: inline-block; margin-right: 14px; white-space: nowrap; }
+.print-title, .signatures { display: none; }
+ul.office-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.office-week > li { display: flex; flex-direction: column; margin: 0; padding: 20px; }
+.office-week h2 { margin: 0 0 14px; font-size: 18px; }
+.office-week h2 span { color: var(--muted); font-weight: 500; }
+.office-week .is-today { border-color: var(--primary); }
+.office-week form { margin-top: auto; padding-top: 16px; }
+.office-week form .btn { width: 100%; min-height: 44px; }
+.office-people li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
+.office-people .user-avatar { width: 32px; height: 32px; font-size: 13px; }
+.office-today { margin: 0 0 18px; font-size: 14px; }
+.leave-map .timeline-track { height: 28px; }
+.leave-map .timeline-bar { top: 7px; min-width: 5px; height: 14px; border-radius: 4px; background: var(--person); }
+.leave-map .is-pending { border: 1.5px dashed var(--person); background: transparent; }
+.map-month, .map-holiday { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.map-holiday { background: var(--danger); opacity: .55; }
+.away-warning { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; color: var(--warning); font-size: 13px; font-weight: 600; }
+.away-warning .icon { flex-shrink: 0; width: 16px; height: 16px; margin-top: 2px; }
+.entry-list + .form-help { margin-top: 18px; }
+.limit-form { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0 14px; }
+.limit-form .field { flex: 1 1 320px; max-width: 480px; }
+.limit-form input:not([type=hidden]) { width: 110px; }
+.limit-form .btn { margin-bottom: 18px; }
+.carry-until { max-width: 380px; margin-bottom: 20px; }
+.carry-form td input { width: 96px; min-height: 40px; margin: 0; }
+.carry-form .actions { margin-top: 20px; }
+.proof-form { max-width: 520px; margin-top: 18px; }
+.guest-list { margin-bottom: 18px; }
+.guest-list .pick-list { margin: 0; padding: 0; border: 0; }
+.form-narrow .actions + .form-help { margin: 18px 0 0; }
+.reply-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.reply-form .btn { min-height: 40px; }
+.reply-form [aria-pressed=true] { border-color: var(--primary); background: var(--accent-soft); color: var(--text); font-weight: 700; }
+.waiting-card .entry-row, .turn-list .entry-row { align-items: center; }
+.turn-list + .list-label { margin-top: 24px; }
+.feed-steps { margin: 0 0 18px; }
+.feed-steps li { padding: 5px 0; font-size: 14px; }
+.short-field input { max-width: 130px; }
+@media (max-width: 760px) {
+  .sheet-table .is-rest, .sheet-table td:empty { display: none; }
+  .sheet-table tr, .sheet-table .subtotal { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; }
+  .sheet-table .data-main { grid-column: span 2; }
+  .sheet-table .data-wide { grid-column: span 2; text-align: right; }
+  .sheet-table .data-wide::before { display: none !important; }
+  .sheet-table .sheet-interval { display: block; margin: 0; }
+  .sheet-table td:nth-child(3) { grid-column: 1; }
+  .sheet-table td:nth-child(4) { grid-column: 2; }
+  .sheet-table td:nth-child(5) { grid-column: 3; }
+  .sheet-table td:nth-child(6) { grid-column: 4; }
+  .sheet-table .subtotal td { grid-column: auto; }
+  .sheet-table .subtotal .data-main { grid-column: auto; font-size: 14px; }
+  html .sheet-table tbody tr.subtotal td { background: none; }
+  .waiting-card .entry-row, .sheet-state { align-items: stretch; flex-direction: column; gap: 10px; }
+  .reply-form .btn { flex: 1; min-height: 44px; }
+  ul.office-week { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .office-week form .btn { width: auto; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  /* Paper is always light, whatever the chosen theme. */
+  html[data-theme] {
+    color-scheme: light !important;
+    --bg: #fff !important; --surface: #fff !important; --surface-2: #f1f4f3 !important; --accent-soft: #fff !important; --text: #000 !important; --muted: #444 !important;
+    --border: #c9d1d0 !important; --primary: #173f38 !important; --danger: #8f1f3c !important; --bar: #7fa894 !important; --quiet-soft: #fff !important; --good-soft: #fff !important;
+    --wait-soft: #fff !important; --quiet-ink: #000 !important; --good-ink: #000 !important; --wait-ink: #000 !important;
+  }
+  html body, html .card { background: #fff !important; color: #000 !important; }
+  html .summary-strip strong, html .data-table td, html .data-table strong { color: #000 !important; }
+  .workspace-header, .section-tabs, .month-nav, .report-toolbar, .report-actions, .no-print, .flash, .timer-strip, .change-history, .skip-link, .actions, dialog { display: none !important; }
+  .container, .workspace-main { max-width: none; margin: 0; padding: 0; }
+  .card { margin: 0 0 8mm; padding: 0; border: 0; box-shadow: none; }
+  .page-header { margin-bottom: 4mm; }
+  .print-title { display: block; }
+  .data-table { font-size: 9pt; }
+  html .data-table td, html .data-table th { padding: 3px 6px; border-color: #d5dcdb !important; }
+  html .data-table tr.subtotal td { background: #f1f4f3 !important; print-color-adjust: exact; }
+  .sheet { font-size: 8.5pt; line-height: 1.35; }
+  .sheet .summary-strip, .sheet .sheet-state { margin-bottom: 3mm; }
+  .sheet .summary-strip { grid-template-columns: repeat(4, 1fr); gap: 4mm; padding: 0; }
+  .sheet .summary-strip strong { font-size: 13pt; }
+  .sheet .sheet-state { padding: 0; border: 0; }
+  .sheet .entry-note { margin: 0; font-size: 8pt; }
+  html .sheet-table td, html .sheet-table th { padding-block: 1px; font-size: 8.5pt; }
+  .sheet .form-help { margin: 2mm 0 0; font-size: 7.5pt; }
+  .timeline-bar, .map-month, .map-holiday { print-color-adjust: exact; }
+  tr, .project-timeline li { break-inside: avoid; }
+  .signatures { display: grid; grid-template-columns: 1fr 1fr; gap: 16mm; margin-top: 13mm; break-inside: avoid; }
+  .signatures p { margin: 0; padding-top: 2mm; border-top: 1px solid #000; font-size: 9.5pt; }
+  .signatures span { display: block; font-weight: 700; }
+}

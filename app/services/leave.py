@@ -1,12 +1,14 @@
 """Transactional leave requests, reserved balances and retained decisions."""
 from datetime import date
+from types import SimpleNamespace
 
 from .. import db
 from ..i18n import gettext as _
 from ..attendance_time import utc_now
 from ..models import LeaveAudit, LeaveRequest, StaffRecord, User
 from ..utils import today, now
-from .attendance import lock_users
+from . import settings
+from .attendance import keep_closed, lock_users
 
 ACTIVE = (LeaveRequest.PENDING, LeaveRequest.APPROVED)
 
@@ -19,7 +21,7 @@ class LeaveError(ValueError):
 
 def snapshot(record):
     return {key: value.isoformat() if isinstance(value, date) else value for key in
-            ('user_id', 'kind', 'start_date', 'end_date', 'reason', 'status', 'reviewer_id',
+            ('user_id', 'kind', 'start_date', 'end_date', 'half', 'reason', 'status', 'reviewer_id',
              'reviewed_at', 'review_note', 'working_weekdays', 'version')
             for value in (getattr(record, key),)}
 
@@ -36,16 +38,23 @@ def validate_active(record, user=None):
     others = [other for other in LeaveRequest.query.filter(LeaveRequest.user_id == record.user_id,
         LeaveRequest.status.in_(ACTIVE), LeaveRequest.id != (record.id or 0))
         if other.is_remote == record.is_remote]  # Someone working remotely can still be absent.
-    if any(other.overlaps(record.start_date, record.end_date) for other in others):
+    if any(other.overlaps(record.start_date, record.end_date, record.half) for other in others):
         raise LeaveError('Já existe um pedido ativo que se sobrepõe a estas datas.', 409)
     if record.kind == 'ferias':
+        taken = [record, *(other for other in others if other.kind == 'ferias')]
         for year in range(record.start_date.year, record.end_date.year + 1):
-            used = sum(other.working_days(year) for other in others if other.kind == 'ferias')
-            if used + record.working_days(year) > user.entitlement(year):
+            used, limit, carried = sum(item.working_days(year) for item in taken), user.entitlement(year), user.carryover(year)
+            if carried:
+                # Only days taken until its date can use what was carried over.
+                limit += min(carried.days, sum(item.working_days(year, carried.until) for item in taken))
+                if used > limit and used <= user.entitlement(year) + carried.days:
+                    raise LeaveError(_('O saldo de férias de {year} não chega para este pedido: os dias transitados só podem ser gozados até {date}.', year=year,
+                                       date=carried.until.strftime('%d/%m/%Y')), 409)
+            if used > limit:
                 raise LeaveError(_('O saldo de férias de {year} não chega para este pedido.', year=year), 409)
 
 
-def draft(user, kind, start, end, reason=''):
+def draft(user, kind, start, end, reason='', half=None):
     """Validate an unsaved request for preview or transactional submission."""
     if kind not in LeaveRequest.KINDS or start is None or end is None or end < start:
         raise LeaveError('Indique um tipo e um período válidos.')
@@ -55,7 +64,9 @@ def draft(user, kind, start, end, reason=''):
         raise LeaveError('O período não pode ultrapassar dois anos.')
     if len(reason) > 500:
         raise LeaveError('O motivo não pode ultrapassar 500 caracteres.')
-    record = LeaveRequest(user_id=user.id, kind=kind, start_date=start, end_date=end,
+    if half and (half not in LeaveRequest.HALVES or start != end):
+        raise LeaveError('Meio dia só pode ser pedido para um único dia.')
+    record = LeaveRequest(user_id=user.id, kind=kind, start_date=start, end_date=end, half=half or None,
                           reason=reason, status=LeaveRequest.PENDING,
                           working_weekdays=user.working_weekdays)
     # Avoid autoflush of an incomplete/new request during balance queries.
@@ -66,7 +77,7 @@ def draft(user, kind, start, end, reason=''):
     return record
 
 
-def create(user_id, kind, start, end, reason, actor=None):
+def create(user_id, kind, start, end, reason, actor=None, half=None):
     """Submit a request; one filed by an administrator for someone else is approved straight away."""
     on_behalf = actor is not None and actor.id != user_id
     if on_behalf and not actor.is_admin:
@@ -74,7 +85,7 @@ def create(user_id, kind, start, end, reason, actor=None):
     actor_id = actor.id if on_behalf else user_id
     lock_users(user_id)
     user = db.session.get(User, user_id)
-    record = draft(user, kind, start, end, reason)
+    record = draft(user, kind, start, end, reason, half)
     record.user = user
     db.session.add(record)
     audit(record, actor_id, 'request', None)
@@ -94,6 +105,18 @@ def waiting(actor):
     return found.all()
 
 
+def away(record):
+    """Who else is already away on the working days of this request, and the days that would pass the company's limit."""
+    others = [other for other in LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE, LeaveRequest.user_id != record.user_id,
+        LeaveRequest.user.has(active=True), LeaveRequest.start_date <= record.end_date, LeaveRequest.end_date >= record.start_date).options(db.joinedload(LeaveRequest.user))]
+    limit, crowded, weekdays = settings.number(settings.AWAY_LIMIT), [], {int(day) for day in record.working_weekdays.split(',')}
+    for day in record.dates():
+        if limit is not None and day.weekday() in weekdays and len({other.user_id for other in others if other.overlaps(day, day, record.half)}) + 1 > limit:
+            crowded.append(day)
+    names = sorted({other.user.name for other in others if other.overlaps(record.start_date, record.end_date, record.half)})
+    return SimpleNamespace(names=names, limit=limit, crowded=crowded)
+
+
 def transition(actor, record, action, note='', version=None):
     if action not in ('aprovar', 'rejeitar', 'cancelar') or len(note) > 500:
         raise LeaveError('Decisão ou nota inválida.')
@@ -111,6 +134,8 @@ def transition(actor, record, action, note='', version=None):
         raise LeaveError('Ausências já iniciadas só podem ser canceladas por um administrador.', 409)
     if action == 'aprovar':
         validate_active(record)  # Entitlements may have changed since submission.
+    if not record.is_remote and (action == 'aprovar' or record.status == LeaveRequest.APPROVED):
+        keep_closed(record.user_id, record.start_date, record.end_date, LeaveError)
     before = snapshot(record)
     record.status = {'aprovar': LeaveRequest.APPROVED, 'rejeitar': LeaveRequest.REJECTED,
                      'cancelar': LeaveRequest.CANCELLED}[action]
