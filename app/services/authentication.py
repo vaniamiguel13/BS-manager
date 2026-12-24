@@ -157,9 +157,15 @@ def link_token(user):
 
 
 def link_owner(token):
+    links = _links()
     try:
-        user_id, mark = _links().loads(token, max_age=LINK_DAYS * 24 * 60 * 60)
+        user_id, mark = links.loads(token, max_age=LINK_DAYS * 24 * 60 * 60)
     except BadData:
+        return None
+    # Only accept the exact URL spelling issued by the serializer.
+    signer = links.make_signer()
+    payload, _, signature = token.encode().rpartition(signer.sep)
+    if not secrets.compare_digest(signature, signer.get_signature(payload)):
         return None
     user = db.session.get(User, user_id)
     return user if user and user.active and secrets.compare_digest(mark, hashed(user.session_token)[:32]) else None

@@ -367,7 +367,7 @@ def test_an_old_or_changed_link_does_not_work(staff, monkeypatch):  # noqa: F811
         other_use = URLSafeTimedSerializer(app.secret_key, salt="session").dumps([user.id, "x" * 32])
     client = app.test_client()
     assert client.get(f"/entrar/{good}").status_code == 200
-    for bad in (good[:-1] + ("A" if good[-1] != "A" else "B"), foreign, other_use, "nothing"):
+    for bad in (good + "=", good[:-1] + ("A" if good[-1] != "A" else "B"), foreign, other_use, "nothing"):
         assert client.get(f"/entrar/{bad}").status_code == 410
     import time
     real = time.time()
