@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% block title %}{{ _('Editar condições') }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ _('Editar condições') }}</h1><p class="muted">{{ subscription.organisation.name }} · {{ subscription.title }}</p></div></div>
+<form method="post" class="card form-narrow">
+  {{ f.hidden(form) }}
+  {% if in_trial %}{{ f.date(form, 'trial_ends_on', _('Fim do teste gratuito'), required=true) }}{% endif %}
+  {% include "subscriptions/_conditions.html" %}
+  {{ f.buttons(back) }}
+</form>
+{% endblock %}

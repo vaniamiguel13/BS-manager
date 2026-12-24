@@ -4,9 +4,11 @@ from .staff import (AreaAccess, AttendanceAudit, AttendanceRequest, Event, Feedb
 from .shared import RecordChange, StoredFile
 from .customers import (Activity, Contact, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
                         Pilot)
+from .subscriptions import Charge, Plan, Subscription, SubscriptionChange
 
 __all__ = [
-    "Activity", "AreaAccess", "AttendanceAudit", "AttendanceRequest", "Contact", "Event", "Feedback", "FollowUp",
+    "Activity", "AreaAccess", "AttendanceAudit", "AttendanceRequest", "Charge", "Contact", "Event", "Feedback", "FollowUp",
     "LeaveAllowance", "LeaveAudit", "LeaveRequest", "LoginThrottle", "Opportunity", "Organisation",
-    "OrganisationFile", "OrganisationTag", "Pilot", "RecordChange", "StoredFile", "TaskEntry", "User", "WorkSession",
+    "OrganisationFile", "OrganisationTag", "Pilot", "Plan", "RecordChange", "StoredFile", "Subscription",
+    "SubscriptionChange", "TaskEntry", "User", "WorkSession",
 ]

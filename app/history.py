@@ -7,17 +7,19 @@ from . import db
 from .countries import COUNTRIES
 from .i18n import gettext as _
 from .models import Opportunity, Organisation, OrganisationFile, Pilot, RecordChange
-from .money import format_money
+from .models.subscriptions import INTERVALS
+from .money import format_money, format_percent
 from .utils import format_recorded
 
 KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
     "follow_up": "Próximo passo", "organisation_file": "Ficheiro", "activity": "Registo de contacto",
+    "plan": "Plano", "subscription": "Subscrição", "charge": "Pagamento",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
     "arquivou": "{person} arquivou", "reativou": "{person} reativou", "juntou": "{person} juntou outra organização",
-    "importou": "{person} importou",
+    "importou": "{person} importou", "corrigiu": "{person} corrigiu", "desfez": "{person} desfez uma alteração",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -26,12 +28,19 @@ FIELDS = {
     "lost_reason": "Motivo", "lost_note": "Detalhe do motivo", "sites": "Locais", "starts_on": "Início", "ends_on": "Fim",
     "criteria": "Critérios de sucesso", "status": "Estado", "outcome": "Resultado", "due_on": "Data",
     "assignee": "Pessoa", "done_at": "Concluído em", "expires_on": "Válido até", "merged": "Organização junta",
+    "description": "Descrição", "monthly_cents": "Preço mensal", "quarterly_cents": "Preço trimestral", "yearly_cents": "Preço anual",
+    "plan": "Plano", "interval": "Periodicidade", "quantity": "Quantidade", "unit_cents": "Preço por unidade", "discount_points": "Desconto",
+    "amount_cents": "Valor por período", "effective_on": "A partir de", "reason": "Motivo", "trial_ends_on": "Fim do teste",
+    "term_months": "Duração do contrato (meses)", "notice_days": "Aviso prévio (dias)", "payment_days": "Prazo de pagamento (dias)",
+    "charges_from": "Acompanhar pagamentos desde", "note": "Notas", "renewal_confirmed_on": "Renovação confirmada", "paid_on": "Recebido em",
+    "voided_on": "Anulado em",
 }
 # Fields whose stored code stands for a label.
 CHOICES = {
     ("organisation", "kind"): Organisation.KINDS, ("organisation", "country"): COUNTRIES,
     ("opportunity", "stage"): Opportunity.STAGES, ("opportunity", "lost_reason"): Opportunity.LOST_REASONS,
     ("pilot", "status"): Pilot.STATUSES, ("organisation_file", "kind"): OrganisationFile.KINDS,
+    ("subscription", "interval"): INTERVALS,
 }
 
 
@@ -89,6 +98,8 @@ def _shown(kind, name, value):
         return _(CHOICES[kind, name].get(value, value))
     if name.endswith("_cents"):
         return format_money(value)
+    if name.endswith("_points"):
+        return format_percent(value)
     return format_recorded(value)
 
 

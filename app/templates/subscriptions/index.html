@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% from "subscriptions/_attention.html" import attention_item with context %}
+{% block title %}{{ _('Subscrições') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>{{ _('Subscrições') }}</h1>
+  <div class="actions">{% if can_edit %}<a class="btn btn-primary" href="{{ url_for('subscriptions.new') }}">{{ _('+ Nova subscrição') }}</a>{% endif %}<a class="btn btn-light" href="{{ url_for('subscriptions.plans') }}">{{ _('Planos') }}</a></div>
+</div>
+{% if not any_items %}
+<section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('repeat') }}</span><h3>{{ _('Ainda não há subscrições') }}</h3><p>{{ _('Uma subscrição liga uma organização a um plano, com o preço acordado, a renovação e os pagamentos previstos.') }}</p></div></section>
+{% else %}
+<section class="card">
+  <div class="summary-strip summary-money">
+    <p>{{ _('Receita mensal') }} <strong>{{ (yearly / 12)|money(0) }}</strong></p>
+    <p>{{ _('Receita anual') }} <strong>{{ yearly|money(0) }}</strong></p>
+    <p>{{ _('Ativas') }} <strong>{{ count }}</strong></p>
+    <p>{{ _('Em atraso') }} <strong>{{ late[1]|money(0) }}</strong>{% if late[0] %} <a href="{{ url_for('subscriptions.charges', estado='atraso') }}">{{ _('Ver pagamentos') }}</a>{% endif %}</p>
+  </div>
+</section>
+{% if attention %}
+<section class="card"><div class="card-header"><h2>{{ _('Renovações e testes a decidir') }}</h2></div>
+  <ul class="plain step-list">{% for item in attention %}{{ attention_item(item, can_edit, url_for('subscriptions.index')) }}{% endfor %}</ul>
+</section>
+{% endif %}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if chosen == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+<section class="card">
+  {% if rows %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Organização') }}</th><th>{{ _('Estado') }}</th><th>{{ _('Valor') }}</th><th>{{ _('Renova em') }}</th><th>{{ _('A seguir') }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('subscriptions.show', subscription_id=row.item.id) }}">{{ row.item.organisation.name }}</a><span class="entry-note">{{ row.terms.plan.name }}{% if row.terms.quantity > 1 %} × {{ row.terms.quantity }}{% endif %}</span></td>
+        <td data-label="{{ _('Estado') }}"><span class="badge badge-sub-{{ row.state }}">{{ _(subscription_states[row.state]) }}</span></td>
+        <td data-label="{{ _('Valor') }}" class="data-number">{{ price(row.terms.amount_cents, row.terms.interval) if row.terms.amount_cents else _('Sem cobrança') }}</td>
+        <td data-label="{{ _('Renova em') }}">{{ row.renewal|d if row.renewal and row.state != 'teste' else '—' }}</td>
+        <td data-label="{{ _('A seguir') }}">{% if row.next %}{{ _('{change} em {date}', change=_(actions[row.next.action]), date=row.next.effective_on|d) }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">{{ _('Nenhuma subscrição neste estado.') }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

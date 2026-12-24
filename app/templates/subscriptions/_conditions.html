@@ -1,0 +1,9 @@
+{# What does not change the price. Expects form. #}
+<div class="grid grid-3">
+  {{ f.text(form, 'term_months', _('Duração (meses)'), type='number', required=true, mode='numeric') }}
+  {{ f.text(form, 'notice_days', _('Aviso prévio (dias)'), type='number', required=true, mode='numeric') }}
+  {{ f.text(form, 'payment_days', _('Prazo de pagamento (dias)'), type='number', required=true, mode='numeric') }}
+</div>
+<p class="form-help">{{ _('No fim da duração, renova por igual período até ser cancelada.') }}</p>
+{{ f.date(form, 'charges_from', _('Acompanhar pagamentos desde'), help=_('Para contratos antigos. Os períodos anteriores a esta data não aparecem como pagamentos por receber.')) }}
+{{ f.area(form, 'note', _('Notas'), 1000) }}

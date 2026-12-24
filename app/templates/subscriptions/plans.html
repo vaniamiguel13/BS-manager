@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Planos') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('subscriptions.index') }}">{{ icon('back') }}{{ _('Subscrições') }}</a>
+<div class="page-header"><h1>{{ _('Planos') }}</h1>{% if can_edit %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('subscriptions.edit_plan') }}">{{ _('+ Novo plano') }}</a></div>{% endif %}</div>
+<section class="card">
+  {% if plans %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Plano') }}</th><th>{{ _('Mensal') }}</th><th>{{ _('Trimestral') }}</th><th>{{ _('Anual') }}</th><th>{{ _('Subscrições') }}</th>{% if can_edit %}<th><span class="visually-hidden">{{ _('Ações') }}</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for plan in plans %}
+      <tr>
+        <td class="data-main"><strong>{{ plan.name }}</strong>{% if plan.archived_at %} <span class="badge badge-quiet">{{ _('Arquivado') }}</span>{% endif %}{% if plan.description %}<span class="entry-note">{{ plan.description }}</span>{% endif %}</td>
+        <td data-label="{{ _('Mensal') }}" class="data-number">{{ plan.monthly_cents|money or '—' }}</td>
+        <td data-label="{{ _('Trimestral') }}" class="data-number">{{ plan.quarterly_cents|money or '—' }}</td>
+        <td data-label="{{ _('Anual') }}" class="data-number">{{ plan.yearly_cents|money or '—' }}</td>
+        <td data-label="{{ _('Subscrições') }}" class="data-number">{{ in_use|select('equalto', plan.id)|list|length }}</td>
+        {% if can_edit %}<td class="data-actions"><span class="entry-actions"><a href="{{ url_for('subscriptions.edit_plan', plan_id=plan.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ plan.name }}</span></a>{{ f.post(url_for('subscriptions.archive_plan', plan_id=plan.id), _('Reativar') if plan.archived_at else _('Arquivar'), plan.version, about=plan.name) }}</span></td>{% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('repeat') }}</span><h3>{{ _('Ainda não há planos') }}</h3><p>{{ _('Um plano tem um nome e um preço por mês, trimestre ou ano.') }}</p></div>{% endif %}
+</section>
+{% endblock %}

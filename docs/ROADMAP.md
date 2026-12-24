@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 and 2 are built. The demo has not been updated yet.
-Releases 3 to 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 3 are built. The demo has not been updated yet.
+Releases 4 to 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -88,6 +88,21 @@ Data: `organisation`, `contact`, `opportunity`, `activity`, `follow_up`, `pilot`
 `stored_file`, `organisation_file`, `record_change`.
 
 ## Release 3: Subscriptions
+
+Built on 2026-12-24 with migration `0007_subscriptions`, except 3.9. Subscriptions and
+plans are under Comercial; expected payments and revenue are under Finanças. People with
+either area can open all of them. Only Comercial changes an agreement, and either area
+can record a payment.
+
+- What applies to a customer is a list of dated changes. Prices, payments, revenue and
+  forecast are all calculated from it, so they cannot disagree.
+- A change starts with a period that is not paid yet. A paid period is never altered.
+- An agreement renews for the same length until it is cancelled. Renewals appear 60 days
+  ahead and are marked again at 30 and 7, with the last day to give notice.
+- A trial costs nothing and does not become paid on its own. Somebody decides.
+- Expected payments appear 31 days before their period starts. They are not invoices.
+- For an agreement older than the app, payments can be followed from a chosen date.
+- A pause counts as lost revenue and, once resumed, as new.
 
 | ID | Feature | Size |
 | --- | --- | --- |
@@ -217,6 +232,7 @@ Choices made so work can start. All can change after Vânia tries them.
 | Sales stages | New, Contacted, Demonstration, Pilot, Proposal, Won, Lost |
 | Currency and VAT | Euro only. Amounts entered before VAT, with 23% preselected and editable |
 | Cancelling a subscription | Takes effect at the end of the paid period |
+| New subscriptions | 12 months, 30 days' notice, 30 days to pay. All three are editable |
 | Approving expenses | Never your own claim |
 | Removing records | Archive, so history and totals stay correct |
 | Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |

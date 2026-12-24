@@ -97,6 +97,23 @@
     {% else %}<p class="muted">{{ _('Sem oportunidades.') }}</p>{% endif %}
   </section>
 
+  {% if subscriptions or can_edit %}
+  <section class="card" id="subscricoes">
+    <div class="card-header"><h2>{{ _('Subscrições') }}</h2>{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('subscriptions.new', organizacao=organisation.id) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('subscrição') }}</span></a>{% endif %}</div>
+    {% if subscriptions %}
+    <ul class="plain entry-list">
+      {% for item, state, terms in subscriptions %}
+      <li class="entry-row">
+        <div><a href="{{ url_for('subscriptions.show', subscription_id=item.id) }}"><strong>{{ terms.plan.name }}</strong></a>
+        <span class="entry-note">{{ _('Desde {date}', date=item.changes[0].effective_on|d) }}</span></div>
+        <div class="entry-side"><strong>{{ price(terms.amount_cents, terms.interval) if terms.amount_cents else _('Sem cobrança') }}</strong><span class="badge badge-sub-{{ state }}">{{ _(item.STATES[state]) }}</span></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted">{{ _('Sem subscrições.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+
   {% if organisation.pilots or can_edit %}
   <section class="card" id="pilotos">
     <div class="card-header"><h2>{{ _('Pilotos') }}</h2>{{ add('customers.edit_pilot', _('+ Novo'), _('piloto')) }}</div>

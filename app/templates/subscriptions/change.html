@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% block title %}{{ heading }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ heading }}</h1><p class="muted">{{ subscription.organisation.name }} · {{ subscription.title }}</p></div></div>
+<form method="post" class="card form-narrow">
+  {{ f.hidden(form) }}
+  {% if with_terms %}{% include "subscriptions/_terms.html" %}{% endif %}
+  {% if charging %}
+    {% if days %}
+    {% set ns = namespace(options={}) %}{% for value in days %}{% set ns.options = dict(ns.options, **{value.isoformat(): (_('{date} (corrige o que está marcado)', date=value|d) if value == last.effective_on else value|d)}) %}{% endfor %}
+    {{ f.select(form, 'effective_on', _('A partir de'), ns.options, help={
+      'alterar': _('O início de um período. O que já foi pago não muda.'),
+      'pausar': _('O início de um período. Até lá, tudo continua igual.'),
+      'cancelar': _('O fim de um período. Até lá, tudo continua igual.')}[step]) }}
+    {% else %}<p class="notice">{{ _('Todos os períodos próximos já estão pagos. Corrija primeiro o pagamento.') }}</p>{% endif %}
+  {% else %}{{ f.date(form, 'effective_on', _('A partir de'), required=true) }}{% endif %}
+  {{ f.text(form, 'reason', _('Motivo'), required=step in ('alterar', 'pausar', 'cancelar'), limit=500) }}
+  {{ f.buttons(back, button) }}
+</form>
+{% endblock %}

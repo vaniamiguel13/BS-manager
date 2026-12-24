@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% set heading = _('Editar plano') if plan else _('Novo plano') %}
+{% block title %}{{ heading }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ heading }}</h1></div></div>
+<form method="post" class="card form-narrow">
+  {{ f.hidden(form) }}
+  {{ f.text(form, 'name', _('Nome'), required=true, limit=120) }}
+  {{ f.area(form, 'description', _('Descrição'), 500, rows=2) }}
+  <div class="grid grid-3">
+    {{ f.money(form, 'monthly', _('Preço mensal')) }}
+    {{ f.money(form, 'quarterly', _('Preço trimestral')) }}
+    {{ f.money(form, 'yearly', _('Preço anual')) }}
+  </div>
+  <p class="form-help">{{ _('Sem IVA, por unidade. Preencha pelo menos um.') }}{% if plan %} {{ _('Mudar um preço não altera as subscrições existentes.') }}{% endif %}</p>
+  {{ f.buttons(back) }}
+</form>
+{% endblock %}

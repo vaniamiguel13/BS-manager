@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% block title %}{{ _('Editar pagamento') }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ _('Editar pagamento') }}</h1><p class="muted">{{ charge.subscription.organisation.name }} · {{ charge.period_start|d }} – {{ charge.period_end|d }} · {{ charge.amount_cents|money }}</p></div></div>
+<form method="post" class="card form-narrow">
+  {{ f.hidden(form, request.values.get('next')) }}
+  {{ f.select(form, 'state', _('Estado'), options) }}
+  <div data-when="state=paga">{{ f.date(form, 'paid_on', _('Recebido em')) }}</div>
+  {{ f.text(form, 'note', _('Nota'), limit=200, help=_('Obrigatória para anular.')) }}
+  {{ f.buttons(back) }}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

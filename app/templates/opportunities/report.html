@@ -10,7 +10,7 @@
 <div class="page-header"><h1>{{ _('Relatório comercial') }}</h1></div>
 <section class="card">
   <h2>{{ _('Em aberto') }}</h2>
-  <div class="summary-strip">
+  <div class="summary-strip summary-money">
     <p>{{ _('Oportunidades') }} <strong>{{ report.open[0] }}</strong></p>
     <p>{{ _('Valor total') }} <strong>{{ report.open[1]|money(0) }}</strong></p>
   </div>
@@ -31,7 +31,7 @@
     <label>{{ _('Até') }} <input type="date" name="ate" value="{{ last.isoformat() }}" required></label>
     <button class="btn btn-light">{{ _('Mostrar') }}</button>
   </form>
-  <div class="summary-strip">
+  <div class="summary-strip summary-money">
     <p>{{ _('Ganhas') }} <strong>{{ report.won[0] }}</strong> {{ report.won[1]|money(0) }}</p>
     <p>{{ _('Perdidas') }} <strong>{{ report.lost[0] }}</strong> {{ report.lost[1]|money(0) }}</p>
     <p>{{ _('Taxa de sucesso') }} <strong>{{ report.win_rate ~ '%' if report.win_rate is not none else '—' }}</strong> {{ _('das fechadas') }}</p>

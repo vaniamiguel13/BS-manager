@@ -30,6 +30,12 @@ def format_money(cents, decimals=2):
     return f"{sign}€{text}" if english else f"{sign}{text}\N{NO-BREAK SPACE}€"
 
 
+def format_percent(points):
+    """750 hundredths of a percent as 7,5% in Portuguese and 7.5% in English."""
+    text = f"{points / 100:.2f}".rstrip("0").rstrip(".")
+    return (text if get_language() == "en" else text.replace(".", ",")) + "%"
+
+
 def edit_money(cents):
     """The amount as shown inside a form field, without a symbol or separators."""
     if cents is None:

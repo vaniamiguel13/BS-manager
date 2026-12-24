@@ -41,12 +41,7 @@ def index():
 
 
 def _win(opportunity):
-    """A first sale turns a possible customer into a customer."""
-    organisation = opportunity.organisation
-    if opportunity.stage != Opportunity.WON or organisation.kind != Organisation.LEAD:
-        return ""
-    history.save(organisation, kind=Organisation.CUSTOMER)
-    return " " + _("{name} passou a cliente.", name=organisation.name)
+    return customers.becomes_customer(opportunity.organisation) if opportunity.stage == Opportunity.WON else ""
 
 
 @bp.route("/nova", methods=["GET", "POST"])

@@ -1,0 +1,8 @@
+{# Plan, quantity and price. Expects form, plans, intervals, and last when changing an agreement. #}
+{{ f.select(form, 'plan_id', _('Plano'), plans, empty=_('Escolha um plano') if not last else none) }}
+<div class="grid grid-2">
+  {{ f.select(form, 'interval', _('Cobrança'), intervals) }}
+  {{ f.text(form, 'quantity', _('Quantidade'), type='number', required=true, mode='numeric', help=_('Por exemplo, o número de locais.')) }}
+  {{ f.money(form, 'unit', _('Preço por unidade'), help=_('Sem IVA. Em branco, fica o preço atual de {price}, ou o do plano se mudar de plano ou de cobrança.', price=last.unit_cents|money) if last else _('Sem IVA. Em branco, usa o preço do plano.')) }}
+  {{ f.text(form, 'discount', _('Desconto (%)'), limit=6, mode='decimal') }}
+</div>

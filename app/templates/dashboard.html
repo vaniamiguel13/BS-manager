@@ -2,6 +2,7 @@
 {% from "_macros.html" import csrf %}
 {% from "_icons.html" import icon %}
 {% from "customers/_steps.html" import step_item with context %}
+{% from "subscriptions/_attention.html" import attention_item with context %}
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
@@ -81,8 +82,8 @@
 </div>
 </div>
 
-{% if steps or expiring %}
-<div class="grid{{ ' grid-2' if steps and expiring }} dashboard-sales">
+{% if steps or expiring or renewals or late_payments %}
+<div class="dashboard-sales">
 {% if steps %}<section class="card">
   <div class="card-header"><h2>{{ _('Os meus próximos passos') }}</h2><span class="section-icon">{{ icon('target') }}</span></div>
   <ul class="plain step-list">{% for step in steps %}{{ step_item(step, day, url_for('dashboard.index'), can_sell, show_organisation=true) }}{% endfor %}</ul>
@@ -90,6 +91,15 @@
 {% if expiring %}<section class="card">
   <div class="card-header"><h2>{{ _('Documentos a expirar') }}</h2><span class="section-icon">{{ icon('file') }}</span></div>
   <ul class="plain entry-list">{% for item in expiring %}<li><a href="{{ url_for('customers.show', organisation_id=item.organisation_id) }}#ficheiros"><strong>{{ item.file.name }}</strong></a><span class="entry-note">{{ item.organisation.name }} · <span class="is-late">{{ _('Expirou em {date}', date=item.expires_on|d) if item.expires_on < day else _('Válido até {date}', date=item.expires_on|d) }}</span></span></li>{% endfor %}</ul>
+</section>{% endif %}
+{% if renewals %}<section class="card">
+  <div class="card-header"><h2>{{ _('Renovações e testes a decidir') }}</h2><span class="section-icon">{{ icon('repeat') }}</span></div>
+  <ul class="plain step-list">{% for item in renewals %}{{ attention_item(item) }}{% endfor %}</ul>
+</section>{% endif %}
+{% if late_payments %}<section class="card">
+  <div class="card-header"><h2>{{ _('Pagamentos em atraso') }}</h2><span class="section-icon">{{ icon('euro') }}</span></div>
+  <ul class="plain entry-list">{% for charge in late_payments[:5] %}<li class="entry-row"><div><a href="{{ url_for('subscriptions.show', subscription_id=charge.subscription_id) }}#pagamentos"><strong>{{ charge.subscription.organisation.name }}</strong></a><span class="entry-note"><span class="is-late">{{ _('Venceu em {date}', date=charge.due_on|d) }}</span></span></div><div class="entry-side"><strong>{{ charge.amount_cents|money }}</strong></div></li>{% endfor %}</ul>
+  {% if late_payments|length > 5 %}<a class="btn btn-light card-more" href="{{ url_for('subscriptions.charges', estado='atraso') }}">{{ _('Mostrar tudo') }}</a>{% endif %}
 </section>{% endif %}
 </div>
 {% endif %}

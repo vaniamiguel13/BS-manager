@@ -14,8 +14,8 @@ rollout. See the README for the supported local workflow and
 ## Scope and source
 
 The first release covers attendance, work logs, leave requests, the team
-calendar, and account administration. CRM, customer subscriptions, and
-accounting are outside this release.
+calendar, and account administration. Later releases add customers, subscriptions and
+the other modules in the [roadmap](ROADMAP.md).
 
 The starting point is the Flask prototype at
 [`0f72f5b`](https://github.com/vaniamiguel13/BS-manager/tree/0f72f5b0fe456c95b2c446ff1d0326b0e05552c3),

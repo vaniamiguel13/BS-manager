@@ -10,7 +10,7 @@ from ..csv_files import csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import (Activity, Contact, Event, FollowUp, Organisation, OrganisationFile, Pilot, RecordChange, User)
-from ..services import customers
+from ..services import customers, subscriptions
 from ..utils import area_required, now, today
 
 bp = Blueprint("customers", __name__, url_prefix="/organizacoes")
@@ -152,6 +152,7 @@ def show(organisation_id):
         upcoming=events.filter(Event.start > now()).order_by(Event.start).all(),
         history=[history.describe(item) for item in changes.limit(limit)],
         last_contact=customers.last_contacts([organisation.id]).get(organisation.id),
+        subscriptions=[(item, subscriptions.state_on(item, today()), subscriptions.terms_on(item, today()) or item.changes[0]) for item in organisation.subscriptions],
         kinds=Organisation.KINDS, countries=COUNTRIES, activity_kinds=Activity.KINDS, activity_form=Form(_activity_defaults()))
 
 
@@ -163,6 +164,9 @@ def archive(organisation_id):
     if request.form.get("version", type=int) != organisation.version or organisation.merged_into_id:
         abort(409)
     restore = organisation.archived_at is not None
+    if not restore and any(subscriptions.state_on(item, today()) != "cancelada" for item in organisation.subscriptions):
+        flash("Esta organização tem subscrições em vigor. Cancele-as antes de a arquivar.", "error")
+        return redirect(url_for("customers.show", organisation_id=organisation.id, _anchor="subscricoes"))
     organisation.archived_at = None if restore else utc_now()
     history.record("reativou" if restore else "arquivou", organisation)
     return done("Organização reativada." if restore else "Organização arquivada. Continua disponível no filtro Arquivadas.", organisation.id)

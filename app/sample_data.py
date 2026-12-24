@@ -2,13 +2,15 @@
 from datetime import datetime, time, timedelta
 import random
 import secrets
+from types import SimpleNamespace
 
 from . import db, history
 from .attendance_time import local_to_utc, to_local
 from .holidays import holidays
 from .models import (Activity, AreaAccess, AttendanceRequest, Contact, Event, Feedback, FollowUp, LeaveRequest, Opportunity,
-                     Organisation, OrganisationFile, OrganisationTag, Pilot, StoredFile, TaskEntry, User, WorkSession)
-from .services import attendance, attendance_requests, leave
+                     Organisation, OrganisationFile, OrganisationTag, Pilot, Plan, StoredFile, Subscription, SubscriptionChange,
+                     TaskEntry, User, WorkSession)
+from .services import attendance, attendance_requests, leave, subscriptions
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -82,6 +84,22 @@ ACTIVITIES = (
     (5, "chamada", 41, "Tudo a funcionar. Voltar a falar antes da renovação."),
 )
 STEPS = ((0, "Enviar a proposta dos dois postos", 1, "ines"), (1, "Marcar a demonstração", -2, "ines"), (3, "Rever os resultados intermédios", 5, "ines"))
+# Name, description, price in euros per month, quarter and year.
+PLANS = (
+    ("Essencial", "Um posto de leitura e apoio por email.", 290, 840, 3200),
+    ("Profissional", "Postos partilhados, relatórios e apoio telefónico.", 690, 1980, 7600),
+    ("Arquivo de imagem", "Ligação ao arquivo do hospital.", 120, None, None),
+)
+# Organisation, plan, billing, quantity, discount in %, started how many days ago, trial length in days, then what changed
+# afterwards: action, period number, quantity, reason.
+SUBSCRIPTIONS = (
+    (0, 1, "mensal", 2, 10, 340, None, (("alteracao", 6, 3, "Mais um posto de leitura."),)),
+    (5, 0, "trimestral", 1, 0, 200, None, ()),
+    (1, 0, "mensal", 1, 0, 21, 30, ()),
+    (2, 2, "mensal", 1, 0, 150, None, (("cancelamento", 3, 1, "Vão mudar de arquivo de imagem."),)),
+)
+# The organisation that pays late, so there is something to follow up.
+LATE_PAYER = 5
 
 
 class SampleDataError(RuntimeError):
@@ -230,6 +248,40 @@ def _customers(admin, people, day):
     return created
 
 
+def _subscriptions(day):
+    """Plans and agreements in every state. Repeating only records the payments that arrived meanwhile."""
+    organisations = {item.name: item for item in Organisation.query}
+    created = 0
+    if not Plan.query.first():
+        plans = []
+        for name, description, *prices in PLANS:
+            monthly, quarterly, yearly = (euros and euros * 100 for euros in prices)
+            plans.append(Plan())
+            history.save(plans[-1], name=name, description=description, monthly_cents=monthly, quarterly_cents=quarterly, yearly_cents=yearly)
+        for index, plan, interval, quantity, discount, age, trial, later in SUBSCRIPTIONS:
+            organisation, start = organisations.get(ORGANISATIONS[index][0]), day - timedelta(age)
+            if organisation is None or organisation.archived_at:
+                continue
+            item = Subscription(organisation=organisation, trial_ends_on=start + timedelta(trial) if trial else None,
+                                term_months=12, notice_days=30, payment_days=30)
+            db.session.add(item)
+            db.session.flush()
+            terms = SimpleNamespace(plan=plans[plan], interval=interval, quantity=quantity, unit_cents=plans[plan].prices[interval], discount_points=discount * 100)
+            subscriptions.add_change(item, SubscriptionChange.TRIAL if trial else SubscriptionChange.START, start, terms)
+            for action, period, terms.quantity, reason in later:
+                subscriptions.add_change(item, action, subscriptions.change_days(item, day)[period - 1], terms, reason)
+            history.record("criou", item)
+            created += 1
+    for name in {ORGANISATIONS[row[0]][0] for row in SUBSCRIPTIONS}:
+        for item in organisations[name].subscriptions if name in organisations else ():
+            subscriptions.sync_charges(item, day)
+            for charge in item.charges:
+                patience = 100 if name == ORGANISATIONS[LATE_PAYER][0] else 0
+                if not charge.paid_on and not charge.voided_on and charge.due_on < day - timedelta(patience):
+                    charge.paid_on = charge.due_on
+    return created
+
+
 def fill():
     admin = User.query.filter_by(is_admin=True, active=True).order_by(User.id).first()
     if admin is None:
@@ -244,6 +296,7 @@ def fill():
     counts["correction requests"] = _correction(people["rui"])
 
     counts["organisations"] = _customers(admin, people, day)
+    counts["subscriptions"] = _subscriptions(day)
 
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0

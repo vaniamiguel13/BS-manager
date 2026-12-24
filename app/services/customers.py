@@ -11,7 +11,7 @@ from ..csv_files import csv_text
 from ..forms import EMAIL
 from ..i18n import CATALOG, gettext as _
 from ..models import (Activity, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
-                      Pilot)
+                      Pilot, Subscription)
 from ..models.customers import search_key
 from ..utils import now, today
 
@@ -109,7 +109,7 @@ def merge(keep, other):
     if keep.kind == Organisation.LEAD and other.kind == Organisation.CUSTOMER:
         changes |= history.change(keep, kind=other.kind)
     changes |= set_tags(keep, sorted({*keep.tags, *other.tags}))
-    for model in (Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Event):
+    for model in (Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Event, Subscription):
         db.session.execute(db.update(model).where(model.organisation_id == other.id).values(organisation_id=keep.id)
                            .execution_options(synchronize_session=False))
     # Addresses of the merged record, and of anything merged into it before, lead to the one that stays.
@@ -117,6 +117,14 @@ def merge(keep, other):
                        .values(merged_into_id=keep.id).execution_options(synchronize_session=False))
     other.merged_into_id, other.archived_at = keep.id, utc_now()
     history.record("juntou", keep, changes)
+
+
+def becomes_customer(organisation):
+    """A first sale or paid subscription turns a possible customer into a customer."""
+    if organisation.kind != Organisation.LEAD:
+        return ""
+    history.save(organisation, kind=Organisation.CUSTOMER)
+    return " " + _("{name} passou a cliente.", name=organisation.name)
 
 
 def expiring_files(user):

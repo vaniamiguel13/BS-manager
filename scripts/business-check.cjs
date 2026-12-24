@@ -114,6 +114,77 @@ async function customers(page,name,phone) {
   await page.getByText('Organização arquivada. Reative-a',{exact:false}).waitFor();
 }
 
+async function subscriptions(browser,page,name,phone) {
+  const label=name+(phone?'-sub-phone':'-sub-desktop'),clinic='Clínica '+label,plan='Plano '+label;
+  await page.goto(base+'/subscricoes/planos/novo');
+  await page.locator('#name').fill(plan);
+  await save(page);
+  await page.getByText('Indique pelo menos um preço.',{exact:false}).waitFor();
+  await page.locator('#monthly').fill('100');
+  await save(page);
+  await told(page,'Plano guardado.');
+  await page.goto(base+'/organizacoes/nova');
+  await page.locator('#name').fill(clinic);
+  await save(page);
+  await page.getByRole('heading',{name:clinic,exact:true}).waitFor();
+  await page.locator('#subscricoes').getByRole('link',{name:'+ Nova'}).click();
+  await page.locator('#plan_id').selectOption({label:plan+' · 100,00\u00a0€ por mês'});
+  await page.locator('#quantity').fill('2');
+  await page.locator('#discount').fill('7,5');
+  await page.locator('#trial_ends_on').fill(day(10));
+  await save(page);
+  await told(page,'Subscrição guardada.');
+  await page.locator('.badge-sub-teste').waitFor();
+  const record=page.url().split('#')[0];
+  assert((await page.locator('#pagamentos').innerText()).includes('Nada por cobrar'),'A trial must not expect payments');
+
+  await page.locator('.record-header').getByRole('link',{name:'Passar a paga'}).click();
+  await page.locator('#effective_on').fill(day(1));
+  await page.getByRole('button',{name:'Passar a paga',exact:true}).click();
+  await told(page,'A subscrição passou a paga. '+clinic+' passou a cliente.');
+  await page.locator('#pagamentos').getByText('185,00\u00a0€').first().waitFor();
+  await page.locator('#pagamentos').getByRole('button',{name:'Recebido hoje'}).last().click();
+  await told(page,'Pagamento marcado como recebido hoje.');
+
+  await page.locator('.record-header').getByRole('link',{name:'Alterar'}).click();
+  await page.locator('#quantity').fill('3');
+  await page.locator('#reason').fill('Mais um local.');
+  await page.getByRole('button',{name:'Guardar alteração'}).click();
+  await told(page,'Alteração guardada.');
+  await page.locator('#alteracoes').getByText('Mais um local.').waitFor();
+  await capture(page,label+'-changed');
+  await page.locator('#alteracoes').getByRole('button',{name:'Desfazer'}).click();
+  await told(page,'Última alteração desfeita.');
+  assert.equal(await page.locator('#alteracoes').getByText('Mais um local.').count(),0);
+  await page.locator('.more-actions summary').click();
+  await page.getByRole('link',{name:'Cancelar subscrição',exact:true}).click();
+  await page.locator('#reason').fill('Fechou.');
+  await page.getByRole('button',{name:'Cancelar subscrição',exact:true}).click();
+  await told(page,'Cancelamento marcado.');
+  await page.locator('#alteracoes').getByText('Fechou.').waitFor();
+  // The list shows what happens next: it becomes paid tomorrow, before the cancellation.
+  await page.goto(base+'/subscricoes/');
+  await page.locator('.data-table tr').filter({hasText:clinic}).getByText('Passou a paga em',{exact:false}).waitFor();
+  await capture(page,label+'-list');
+  await page.goto(base+'/subscricoes/receita');
+  await capture(page,label+'-revenue');
+
+  // Finance follows the payments, but does not change what was agreed.
+  const finance=await open(browser,{viewport:page.viewportSize()},'finance');
+  try {
+    await finance.page.goto(base+'/subscricoes/pagamentos?estado=paga');
+    await finance.page.locator('.data-table tr').filter({hasText:clinic}).getByRole('link',{name:'Editar'}).click();
+    await finance.page.locator('#state').selectOption('anulada');
+    assert.equal(await finance.page.locator('#paid_on').isVisible(),false,'The date belongs only to a payment received');
+    await finance.page.locator('#note').fill('Oferecido');
+    await save(finance.page);
+    await told(finance.page,'Pagamento guardado.');
+    await finance.page.goto(record);
+    assert.equal(await finance.page.locator('.record-header .btn').count(),0);
+    assert.equal((await finance.page.goto(record+'/alterar')).status(),403);
+  } finally {await finance.context.close();}
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -125,6 +196,19 @@ async function withoutScript(browser,name) {
     await told(page,'Importação concluída: 1 organizações e 1 contactos novos.');
     await page.getByRole('link',{name:organisation,exact:true}).click();
     await page.locator('#contactos').getByText('Ana',{exact:true}).first().waitFor();
+    await page.goto(base+'/subscricoes/planos/novo');
+    await page.locator('#name').fill('Simples '+name);
+    await page.locator('#yearly').fill('1200');
+    await save(page);
+    await told(page,'Plano guardado.');
+    await page.goto(base+'/subscricoes/nova');
+    await page.locator('#organisation_id').selectOption({label:organisation});
+    await page.locator('#plan_id').selectOption({label:'Simples '+name+' · 1\u00a0200,00\u00a0€ por ano'});
+    await page.locator('#interval').selectOption('anual');
+    await save(page);
+    await told(page,'Subscrição guardada.');
+    await page.locator('#pagamentos').getByRole('button',{name:'Recebido hoje'}).click();
+    await told(page,'Pagamento marcado como recebido hoje.');
   } finally {await context.close();}
 }
 
@@ -135,6 +219,12 @@ async function run(engine,name) {
       ...[[{width:1440,height:1000},'light'],[{width:390,height:844},'dark']].map(async([viewport,colorScheme])=>{
         const {context,page,failures}=await open(browser,{viewport,colorScheme},'seller');
         await customers(page,name,viewport.width<700);
+        assert.deepEqual(failures,[],name+' script errors');
+        await context.close();
+      }),
+      ...[[{width:1440,height:1000},'dark'],[{width:390,height:844},'light']].map(async([viewport,colorScheme])=>{
+        const {context,page,failures}=await open(browser,{viewport,colorScheme},'seller');
+        await subscriptions(browser,page,name,viewport.width<700);
         assert.deepEqual(failures,[],name+' script errors');
         await context.close();
       }),
@@ -150,6 +240,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, import without JavaScript and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, import without JavaScript and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

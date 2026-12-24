@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from flask import abort, current_app, has_app_context
 from flask_login import current_user
 from .i18n import gettext as _
-from .money import format_money
+from .money import format_money, format_percent
 
 MONTHS = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -36,12 +36,12 @@ def admin_required(view):
     return wrapper
 
 
-def area_required(area, edit=False):
-    """Limit a view to administrators and people given the business area."""
+def area_required(*areas, edit=False):
+    """Limit a view to administrators and people given one of these business areas."""
     def decorator(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            if not current_user.is_authenticated or not current_user.can(area, edit):
+            if not current_user.is_authenticated or not any(current_user.can(area, edit) for area in areas):
                 abort(403)
             return view(*args, **kwargs)
 
@@ -121,6 +121,7 @@ def register_template_helpers(app):
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
     app.jinja_env.filters["money"] = format_money
+    app.jinja_env.filters["percent"] = format_percent
     app.jinja_env.filters["d"] = lambda v: v.strftime("%d/%m/%Y") if v else ""
     app.jinja_env.filters["dt"] = lambda v: v.strftime("%d/%m/%Y %H:%M") if v else ""
     app.jinja_env.filters["weekday"] = lambda v: _(WEEKDAYS[v.weekday()]) if v else ""

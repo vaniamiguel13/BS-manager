@@ -9,6 +9,13 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 3, "date": date(2026, 12, 24), "items": (
+        ("Subscrições", "Quem paga o quê, desde quando e quando renova. Pode começar com um teste gratuito.", "subscriptions.index", "comercial"),
+        ("Planos", "Os preços de partida por mês, trimestre ou ano. Mudar um plano não altera o que já foi acordado.", "subscriptions.plans", "comercial"),
+        ("Renovações a decidir", "Aparecem 60 dias antes, com o prazo para avisar o cliente, na página inicial e em Subscrições.", "subscriptions.index", "comercial"),
+        ("Pagamentos previstos", "Um por período. Marque o que recebeu e veja o que está em atraso.", "subscriptions.charges", "financas"),
+        ("Receita recorrente", "Receita mensal e anual, o que entrou, mudou ou se perdeu em cada mês, e a previsão para um ano.", "subscriptions.revenue", "financas"),
+    )},
     {"number": 2, "date": date(2026, 12, 24), "items": (
         ("Organizações", "Hospitais, clínicas e parceiros numa só ficha: contactos, conversas, próximos passos, pilotos e ficheiros.", "customers.index", "comercial"),
         ("Oportunidades", "Acompanhe cada possível venda num quadro ou numa lista. Arraste o cartão ou use Mudar fase.", "opportunities.index", "comercial"),

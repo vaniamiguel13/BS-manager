@@ -2,8 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. Customers and sales opportunities were added next. Subscriptions,
-finance and the other modules follow the [roadmap](docs/ROADMAP.md).
+administration. Customers, sales opportunities and subscriptions were added next. Finance
+and the other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 
@@ -15,7 +15,7 @@ The synthetic preview was updated to the reviewed application release on
 pre-update backup has been restored successfully in an isolated Mac database. No real staff records should be entered yet.
 Runtime/restart recovery and an operator-confirmed public sign-in passed. Broader
 hosted role/identity acceptance, company policy sign-off, production placement and
-independent off-host backup ownership remain production gates. Hosted CI has not run. See the
+independent off-host backup ownership remain production gates. Hosted CI runs on every push to `develop`. See the
 [remaining-work tracker](docs/TASKS.md) for current implementation and release gaps.
 The [2026-11-01 release validation](docs/RELEASE_READINESS.md) records the latest
 checks and distinguishes local acceptance, verified deployment and remaining

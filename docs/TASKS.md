@@ -51,8 +51,8 @@ and verification boundaries.
 - [ ] Select independent encrypted-backup storage, recovery-key custody,
   schedule/retention, failure alerts and measured RPO/RTO. The actual off-VM restore
   passed; a recurring independently operated disaster-recovery service is not set up.
-- [ ] Run hosted CI after separately authorizing a push; local checks do not prove
-  hosted CI success.
+- [x] Run hosted CI. Every push to `develop` runs it; check the result of
+  the newest commit before relying on it.
 
 New modules are planned in [ROADMAP.md](ROADMAP.md), which records what is built.
 Updating the demo to a release needs separate approval and an operator on the VM.

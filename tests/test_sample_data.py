@@ -4,14 +4,14 @@ from datetime import timedelta
 import pytest
 
 from app import db, sample_data
-from app.models import (Activity, AreaAccess, AttendanceAudit, AttendanceRequest, Contact, Event, Feedback, FollowUp,
-                        LeaveRequest, Opportunity, Organisation, OrganisationFile, Pilot, TaskEntry, User, WorkSession)
+from app.models import (Activity, AreaAccess, AttendanceAudit, AttendanceRequest, Charge, Contact, Event, Feedback, FollowUp,
+                        LeaveRequest, Opportunity, Organisation, OrganisationFile, Pilot, Plan, Subscription, TaskEntry, User, WorkSession)
 from app.utils import today
 
 from test_resilience import build, login
 
 TABLES = (User, WorkSession, AttendanceAudit, AttendanceRequest, TaskEntry, LeaveRequest, Event, Feedback, AreaAccess,
-          Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile)
+          Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Plan, Subscription, Charge)
 
 
 @pytest.fixture
@@ -71,7 +71,8 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
     assert counts(app) == first
     admin = login(app, "admin")
     assert all(admin.get(path).status_code == 200 for path in ("/", "/picagens/", "/tarefas/", "/ferias/", "/calendario/", "/comentarios/", "/organizacoes/",
-                                                                   "/organizacoes/1", "/oportunidades/", "/oportunidades/relatorio"))
+                                                                   "/organizacoes/1", "/oportunidades/", "/oportunidades/relatorio", "/subscricoes/", "/subscricoes/1",
+                                                                   "/subscricoes/planos", "/subscricoes/pagamentos", "/subscricoes/receita"))
 
 
 def test_running_later_adds_only_the_missing_days(demo, monkeypatch):

@@ -6,14 +6,15 @@ from pathlib import Path
 from app import history, models, navigation
 from app.countries import COUNTRIES
 from app.i18n import CATALOG
-from app.routes import opportunities
+from app.models.subscriptions import INTERVALS
+from app.routes import opportunities, subscriptions
 from app.routes.releases import RELEASES
 from app.services.customers import COLUMNS
 
 APP = Path(__file__).parent.parent / "app"
 QUOTED = r"""(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"""
 CALLS = (re.compile(r"\b_\(\s*" + QUOTED), re.compile(r"\bflash\(\s*" + QUOTED), re.compile(r"\.fail\(\s*[^,()]+,\s*" + QUOTED),
-         re.compile(r"\bdone\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\bmessage = " + QUOTED))
+         re.compile(r"\bdone\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\b_paid\(\s*" + QUOTED), re.compile(r"raise SubscriptionError\(\s*" + QUOTED), re.compile(r"\bmessage = " + QUOTED))
 IGNORED = {
     "—", "error",  # A sign, and the category of a message.
     "{label}: {time} ocorre duas vezes por causa da mudança de hora. ",  # The rest of this text is on the next line.
@@ -34,9 +35,12 @@ def listed_in_data():
         for name, value in vars(model).items():
             if name.isupper() and isinstance(value, dict):
                 yield from ((label, model.__name__) for label in value.values())
-    for source in (COUNTRIES, history.KINDS, history.ACTIONS, history.FIELDS, opportunities.STATES):
+    for source in (COUNTRIES, history.KINDS, history.ACTIONS, history.FIELDS, opportunities.STATES, subscriptions.STATES, subscriptions.CHARGES, subscriptions.OUTCOMES,
+                   subscriptions.PER, subscriptions.STEP_DONE, INTERVALS):
         yield from ((label, "list") for label in source.values())
-    yield from ((name, "CSV column") for name in COLUMNS)
+    yield from ((name, "CSV column") for name in (*COLUMNS, *subscriptions.CHARGE_COLUMNS))
+    for _action, heading, _states, button in subscriptions.STEPS.values():
+        yield from ((heading, "subscriptions.py"), (button, "subscriptions.py"))
     for pages in ((*navigation.DAILY, navigation.CALENDAR, *navigation.ADMINISTRATION), *(area[3] for area in navigation.AREAS)):
         yield from ((page[2], "menu") for page in pages)
     for release in RELEASES:

@@ -110,6 +110,34 @@ class Form:
             return None
         return value
 
+    def integer(self, name, minimum, maximum):
+        """A whole number within limits."""
+        raw = self.raw(name)
+        value = int(raw) if raw.isascii() and raw.isdigit() and len(raw) < 10 else None
+        if value is None or not minimum <= value <= maximum:
+            self.fail(name, "Indique um número entre {minimum} e {maximum}.", minimum=minimum, maximum=maximum)
+            return None
+        return value
+
+    def percent(self, name):
+        """A percentage up to 100 in hundredths, so 7,5 is 750. Empty is zero."""
+        try:
+            value = parse_money(self.raw(name).replace("%", "") or "0")
+        except ValueError:
+            value = None
+        if value is None or value > 10000:
+            self.fail(name, "Indique uma percentagem entre 0 e 100.")
+            return None
+        return value
+
+    def day(self, name, first, last):
+        """A date within limits."""
+        value = self.date(name, required=True)
+        if value and not first <= value <= last:
+            self.fail(name, "Indique uma data entre {first} e {last}.", first=first.strftime("%d/%m/%Y"), last=last.strftime("%d/%m/%Y"))
+            return None
+        return value
+
     def moment(self, name, required=True):
         """A local date and time that has already passed, as a UTC instant."""
         value = parse_datetime(self.raw(name))

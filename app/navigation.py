@@ -16,7 +16,12 @@ AREAS = (
     ("comercial", "Comercial", "briefcase", (
         ("customers", "building", "Organizações", "customers.index"),
         ("opportunities", "target", "Oportunidades", "opportunities.index"),
+        ("subscriptions", "repeat", "Subscrições", "subscriptions.index"),
         ("sales_report", "chart", "Relatório comercial", "opportunities.report"),
+    )),
+    ("financas", "Finanças", "euro", (
+        ("charges", "euro", "Pagamentos previstos", "subscriptions.charges"),
+        ("revenue", "chart", "Receita recorrente", "subscriptions.revenue"),
     )),
 )
 ADMINISTRATION = (

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Receita recorrente') }} · Management{% endblock %}
+{% block content %}
+{% macro bar(value, top) %}<td class="bar-cell" aria-hidden="true"><span class="project-bar"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span></td>{% endmacro %}
+<div class="page-header"><h1>{{ _('Receita recorrente') }}</h1><div class="actions"><a class="btn btn-light" href="{{ url_for('subscriptions.index') }}">{{ _('Subscrições') }}</a></div></div>
+{% if not any_items %}
+<section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('chart') }}</span><h3>{{ _('Ainda não há subscrições') }}</h3><p>{{ _('A receita e a previsão aparecem com a primeira subscrição.') }}</p></div></section>
+{% else %}
+<section class="card">
+  <div class="summary-strip summary-money">
+    <p>{{ _('Receita mensal') }} <strong>{{ (yearly / 12)|money(0) }}</strong></p>
+    <p>{{ _('Receita anual') }} <strong>{{ yearly|money(0) }}</strong></p>
+    <p>{{ _('Subscrições pagas') }} <strong>{{ paying }}</strong></p>
+    <p>{{ _('Em teste') }} <strong>{{ trials }}</strong></p>
+  </div>
+  <p class="form-help">{{ _('Sem IVA. Um plano anual conta um doze avos em cada mês.') }}</p>
+</section>
+<section class="card">
+  <h2>{{ _('Receita mensal nos últimos 12 meses') }}</h2>
+  {% set top = past|map(attribute='yearly')|max %}
+  {% macro moved(value, sign) %}{% if value %}{{ sign }}{{ (value / 12)|money(0) }}{% else %}<span class="muted">—</span>{% endif %}{% endmacro %}
+  <table class="data-table revenue-table">
+    <thead><tr><th>{{ _('Mês') }}</th><th aria-hidden="true"></th><th class="data-number">{{ _('Receita mensal') }}</th><th class="data-number">{{ _('Nova') }}</th><th class="data-number">{{ _('Alterada') }}</th><th class="data-number">{{ _('Perdida') }}</th></tr></thead>
+    <tbody>{% for row in past|reverse %}<tr>
+      <td class="data-main">{{ row.month|month_label }}{% if loop.first %}<span class="entry-note">{{ _('até hoje') }}</span>{% endif %}</td>{{ bar(row.yearly, top) }}
+      <td data-label="{{ _('Receita mensal') }}" class="data-number"><strong>{{ (row.yearly / 12)|money(0) }}</strong></td>
+      <td data-label="{{ _('Nova') }}" class="data-number{{ ' is-none' if not row.new }}">{{ moved(row.new, '+') }}</td>
+      <td data-label="{{ _('Alterada') }}" class="data-number{{ ' is-none' if not row.changed }}">{{ moved(row.changed, '+' if row.changed > 0 else '') }}</td>
+      <td data-label="{{ _('Perdida') }}" class="data-number{{ ' is-none' if not row.lost }}">{{ moved(-row.lost, '') }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="form-help">{{ _('Uma pausa conta como perdida e, quando é retomada, como nova.') }}</p>
+</section>
+<section class="card">
+  <h2>{{ _('Previsão para os próximos 12 meses') }}</h2>
+  {% set top = future|map(attribute='charged')|max %}
+  <table class="data-table revenue-table">
+    <thead><tr><th>{{ _('Mês') }}</th><th aria-hidden="true"></th><th class="data-number">{{ _('A cobrar') }}</th><th class="data-number">{{ _('Receita mensal') }}</th></tr></thead>
+    <tbody>{% for row in future %}<tr>
+      <td class="data-main">{{ row.month|month_label }}</td>{{ bar(row.charged, top) }}
+      <td data-label="{{ _('A cobrar') }}" class="data-number"><strong>{{ row.charged|money(0) }}</strong></td>
+      <td data-label="{{ _('Receita mensal') }}" class="data-number{{ ' is-none' if loop.previtem and loop.previtem.yearly == row.yearly }}">{{ (row.yearly / 12)|money(0) }}</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><th scope="row" colspan="2">{{ _('Total') }}</th><td class="data-number"><strong>{{ future|map(attribute='charged')|sum|money(0) }}</strong></td><td></td></tr></tfoot>
+  </table>
+  <p class="form-help">{{ _('Conta com a renovação de todas as subscrições atuais e com as alterações já marcadas. Os testes não contam.') }}</p>
+</section>
+{% endif %}
+{% endblock %}

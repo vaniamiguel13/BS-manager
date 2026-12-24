@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% from "subscriptions/_charges.html" import charge_table with context %}
+{% block title %}{{ subscription.organisation.name }} · {{ _('Subscrição') }} · Management{% endblock %}
+{% block content %}
+{% macro step(name, label, class) %}<a{% if class %} class="{{ class }}"{% endif %} href="{{ url_for('subscriptions.change', subscription_id=subscription.id, step=name) }}">{{ label }}</a>{% endmacro %}
+{% macro priced(change) %}{{ change.plan.name }} · {{ change.quantity }} × {{ price(change.unit_cents, change.interval) }}{% if change.discount_points %} · {{ _('desconto de {percent}', percent=change.discount_points|percent) }}{% endif %}{% endmacro %}
+<a class="back-link" href="{{ url_for('subscriptions.index') }}">{{ icon('back') }}{{ _('Subscrições') }}</a>
+<div class="page-header record-header">
+  <div>
+    <h1>{{ subscription.organisation.name }}</h1>
+    <p class="record-facts"><span class="badge badge-sub-{{ state }}">{{ _(states[state]) }}</span><span class="tag">{{ terms.plan.name }}</span></p>
+  </div>
+  {% if can_edit %}
+  <div class="actions">
+    {% if last_state == 'teste' %}{{ step('converter', _('Passar a paga'), 'btn btn-primary') }}{% elif last_state == 'ativa' %}{{ step('alterar', _('Alterar'), 'btn btn-primary') }}{% elif last_state == 'pausada' %}{{ step('retomar', _('Retomar'), 'btn btn-primary') }}{% endif %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      <a href="{{ url_for('subscriptions.edit', subscription_id=subscription.id) }}">{{ _('Editar condições') }}</a>
+      {% if last_state == 'ativa' %}{{ step('pausar', _('Pausar')) }}{% endif %}
+      {% if last_state != 'cancelada' %}{{ step('cancelar', _('Cancelar subscrição')) }}{% endif %}
+      {% if not paid %}{{ f.post(url_for('subscriptions.delete', subscription_id=subscription.id), _('Apagar'), subscription.version, confirm=_('Apagar esta subscrição? Use só se foi criada por engano.')) }}{% endif %}
+    </div></details>
+  </div>
+  {% endif %}
+</div>
+
+<dl class="card fact-list">
+  <div><dt>{{ _('Valor') }}</dt><dd>{{ price(terms.amount_cents, terms.interval) if terms.amount_cents else _('Sem cobrança') }}</dd></div>
+  <div class="fact-half"><dt>{{ _('Preço acordado') }}</dt><dd>{{ priced(terms) }}</dd></div>
+  <div><dt>{{ _('Início') }}</dt><dd>{{ subscription.changes[0].effective_on|d }}</dd></div>
+  {% if state == 'teste' %}<div><dt>{{ _('Fim do teste') }}</dt><dd>{{ subscription.trial_ends_on|d }}</dd></div>
+  {% else %}<div><dt>{{ _('Próxima renovação') }}</dt><dd>{% if renewal %}{{ renewal|d }}{% if renewal == subscription.renewal_confirmed_on %}<span class="entry-note">{{ _('Confirmada') }}</span>{% elif can_edit and (renewal - day).days <= 60 %}<span class="entry-actions">{{ f.post(url_for('subscriptions.confirm_renewal', subscription_id=subscription.id), _('Vai renovar'), subscription.version) }}</span>{% endif %}{% else %}{{ _('Não renova') }}{% endif %}</dd></div>{% endif %}
+  <div><dt>{{ _('Duração') }}</dt><dd>{{ _('{n} meses', n=subscription.term_months) }}</dd></div>
+  <div><dt>{{ _('Aviso prévio') }}</dt><dd>{{ _('{n} dias', n=subscription.notice_days) }}</dd></div>
+  <div><dt>{{ _('Prazo de pagamento') }}</dt><dd>{{ _('{n} dias', n=subscription.payment_days) }}</dd></div>
+  {% if subscription.note %}<div class="fact-wide"><dt>{{ _('Notas') }}</dt><dd class="pre-line">{{ subscription.note }}</dd></div>{% endif %}
+</dl>
+
+<div class="record-layout">
+<div class="record-side">
+  <section class="card" id="alteracoes">
+    <div class="card-header"><h2>{{ _('Acordo ao longo do tempo') }}</h2></div>
+    <ol class="plain history-line">
+      {% for change in subscription.changes|reverse %}
+      <li>
+        <p class="history-meta"><strong>{{ _(actions[change.action]) }}</strong> · {{ change.effective_on|d }}{% if change.effective_on > day %} · {{ _('marcado') }}{% endif %}</p>
+        <p class="history-body">{% if change.action not in ('pausa', 'cancelamento') %}{{ priced(change) }}{% endif %}{% if change.reason %}{% if change.action not in ('pausa', 'cancelamento') %}<br>{% endif %}{{ change.reason }}{% endif %}</p>
+        <span class="entry-note">{{ change.actor.name if change.actor else _('Sistema') }}, {{ change.recorded_at|attendance_local|dt }}</span>
+        {% if loop.first and not loop.last and can_edit and (not paid or paid < change.effective_on) %}<span class="entry-actions">{{ f.post(url_for('subscriptions.undo', subscription_id=subscription.id), _('Desfazer'), subscription.version, about=_(actions[change.action]), class='link danger', confirm=_('Desfazer esta alteração? Volta a valer o acordo anterior.')) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% if sees_customers %}<p class="record-link"><a href="{{ url_for('customers.show', organisation_id=subscription.organisation_id) }}">{{ _('Ver a ficha da organização') }}</a></p>{% endif %}
+</div>
+<div class="record-main">
+  <section class="card" id="pagamentos">
+    <div class="card-header"><h2>{{ _('Pagamentos previstos') }}</h2></div>
+    {% if subscription.charges %}
+    {{ charge_table(subscription.charges[:6], day, charge_states, can_charge) }}
+    {% if subscription.charges|length > 6 %}<details class="form-details"><summary>{{ _('Mais antigos') }} ({{ subscription.charges|length - 6 }})</summary>{{ charge_table(subscription.charges[6:], day, charge_states, can_charge) }}</details>{% endif %}
+    {% else %}<p class="muted">{{ _('Nada por cobrar nos próximos 31 dias.') }}</p>{% endif %}
+  </section>
+  {% include "_history.html" %}
+</div>
+</div>
+{% endblock %}
