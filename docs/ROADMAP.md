@@ -461,6 +461,13 @@ sooner.
 | Automated `axe-core` WCAG 2.2 AA audit across 70 routes in light and dark mode | Raised inactive-user table row contrast from 3.1:1 to 5.5:1 on light mode and underlined links inside `.notice` banners in both themes, eliminating all contrast and link-in-text-block violations |
 | Document reader queries, redirect validation and operator CLI commands | Loaded active users once on `/documentos/`, rejected non-root percent-encoded `next` targets in `local_target`, refused operator recovery commands on anonymised accounts and cleared lockouts in `create-admin` |
 
+### Round 9: WebKit sweep, PostgreSQL fuzzing, migration roundtrip and lock consistency (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Automated WebKit layout sweep across 70 routes at 320–1280px, PostgreSQL 17 adversarial GET/POST fuzzing (INT8 overflow IDs and NUL bytes across 845 requests) and full `0001..0013` PostgreSQL 17 migration roundtrip (`upgrade -> downgrade base -> upgrade`) | Zero overflows, zero console/page errors, zero HTTP 5xx responses and clean schema roundtrip |
+| Client-side JavaScript translation coverage and row-lock refreshes | Added a regression test checking that all `leave-preview.js` strings are unique in `i18n.CLIENT_MESSAGES` and translated in `CATALOG`, and ensured every `with_for_update` route query uses `populate_existing=True` |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
