@@ -79,6 +79,7 @@ async function customers(page,name,phone) {
   await page.locator('#title').fill('Venda '+label);
   await page.locator('#value').fill('1.250,50');
   await save(page);
+  await told(page,'Oportunidade guardada.');
   await page.goto(base+'/oportunidades/');
   const card=()=>page.locator('.board-card').filter({hasText:'Venda '+label});
   if(phone) {
