@@ -482,6 +482,14 @@ sooner.
 | Away-limit overlap warnings on holidays | Excluded national and company holidays from `leave.away()` crowded-day warnings so holidays are not flagged as over-limit working days |
 | Accountant ZIP pack timestamps and eager loading | Clamped `ZipInfo` timestamps to 1980+ so pre-1980 historical months do not raise `ValueError`, and eager-loaded expense projects and credit-note invoices |
 
+### Round 12: Date-boundary, overnight confirmation, template task and print-layout hardening (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Extreme date and month boundaries across calendar, attendance and sales reports | Rejected out-of-range `repeats_until`, skip days and month-closure form inputs (`1900..9998`), guarded `events.occurrences()` against `date.max`, and validated `/oportunidades/relatorio?ate=` before subtracting 364 days |
+| Overnight month-boundary shifts, break durations and project template tasks | Included overnight shifts crossing into last month in `hours.to_confirm()`, prevented negative break totals on overlapping intervals, and suppressed notifications and repeat spawns on project template tasks |
+| Print CSS audit across all 13 printable reports in light and dark mode at A4 width | Verified white background, dark ink, hidden chrome and zero clipped tables across all 26 renders in Linux Chromium |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
