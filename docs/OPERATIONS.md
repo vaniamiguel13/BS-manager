@@ -120,46 +120,67 @@ Review backup job failures, available storage, container health and updates;
 perform an isolated restore after backup/key/schema changes and periodically.
 Configure recipients and monitoring explicitly; these commands send no alerts.
 
-## Existing synthetic demo: image-only update
+## Updating the existing synthetic demo
 
-Prepared on 2026-11-01. `scripts/package-release.py` refuses a dirty tree and
-archives the exact committed source into a new directory outside the checkout.
-The reviewed archive digest and commit must be independently verified on the Mac
-before executing `scripts/update-demo.py` privately with sudo on
-`bs-manager-staging`. Transfer only source, the reviewed updater, a launcher and
-the public age recipient; keep its private recovery identity on the Mac.
+`scripts/update-demo.py` updates `bs-manager-staging`, including releases with new
+migrations. It runs on that VM with sudo, which asks for a password there.
 
-This bounded updater requires the existing `bs-manager-staging` Compose project,
-unchanged Compose/init definitions and migration head `0004_requests`. It never runs
-migrations (see below for a demo still at `0003_staff`), resets a database,
-resizes disks or changes Cloudflare. It snapshots
-the existing private environment into root-managed state, builds first, retains
-the previous image, briefly stops only web, fingerprints existing records and
-creates an encrypted full database dump before replacing web. Activation must pass
-readiness and exact image-revision checks; errors attempt restoration of the old
-image and deployment pointer independently of reporting errors.
+1. On the Mac, rehearse the update from the commit the demo runs now, then package
+   the exact commit:
 
-New authoritative source/state live under `/var/lib/bs-manager-staging`, with
-`current` pointing at the activated committed source. Root-private per-commit
-state retains the environment, encrypted backup and result. The historical
-`~/bs-manager-preview/current` pointer is preserved for the previous installer;
-do not use it as the current deployment revision after this update. An
-operator-readable copy of the result and encrypted archive is exported under
-`~/bs-manager-updates/<commit>/`, with private permissions. The original
-`preview.env`, database volume and host connector remain in place. Do not rerun
-the bootstrap/start-preview helper to update this deployment.
+   ```bash
+   python3 scripts/check-demo-update.py --from <deployed-commit>
+   python3 scripts/package-release.py <new-directory-outside-the-repository>
+   ```
 
-A demo at `0003_staff` cannot take a release containing `0004_requests` this way:
-the updater stops before building, because the migration sources and the schema
-head differ. Moving it needs a separately approved change that takes and verifies
-an encrypted backup, runs the release's `migrate` service with the owner
-credentials, and only then replaces web. Until the schema is upgraded, a newer
-image reports not-ready at `/health/ready`.
+   What it does: rehearses the update on a disposable copy of the demo host, then
+   writes `release.tar` and `release.json` with the commit and checksum.
 
-A failed/partial update directory must be inspected before retrying. Never delete
-it and rerun blindly. Off-VM restore verification, running-image checks, restart
-acceptance and public Access allow/deny tests are still required after the script
-reports healthy. Preserve the rollback image and encrypted backup until those
-checks and reviewer acceptance complete. Use the recorded rollback image with
-the exact trusted Compose definitions and private environment to recover; never
-restore a database over the existing deployment as an image rollback step.
+2. Copy `release.tar`, `scripts/update-demo.py`, `scripts/verify-demo.py` and the
+   public age recipient to the VM. Keep the private recovery key on the Mac.
+
+3. On the VM:
+
+   ```bash
+   sudo python3 update-demo.py --archive release.tar --sha256 <checksum> --commit <commit> --recipient-file <recipient>
+   sudo python3 verify-demo.py --commit <commit> --restart-web
+   ```
+
+   What it does: updates the demo and checks the result, restarting only its web
+   container. The site is unavailable for a short time. Run the second command before
+   anyone changes records, because it compares them with the snapshot from the update.
+
+4. Fill the demo, or bring earlier sample data up to today:
+
+   ```bash
+   sudo docker exec "$(sudo docker ps -q -f label=com.docker.compose.project=bs-manager-staging -f label=com.docker.compose.service=web)" flask --app wsgi sample-data
+   ```
+
+   What it does: adds invented people and records. It changes no existing records and
+   refuses to run on an instance that is not marked as a demo.
+
+The updater stops before changing anything if the Compose files, the database setup or
+an already applied migration differ from the running release, or if the release does not
+include the demo's current schema. After building, it:
+
+1. stops only the web container and takes an encrypted backup;
+2. decrypts that backup with a temporary key held only in memory, restores it into a
+   separate database and compares every record;
+3. runs the new migrations on the restored copy, then on the demo, with the owner role.
+   A migration that alters existing records is refused;
+4. starts the new version and checks readiness and the exact image revision.
+
+If a step fails, the previous database, image and release pointer come back, and
+`result.json` names the step. Command output stays in a root-only `failure.log`, because
+it can contain record details. Inspect a failed update before retrying, and never delete
+its directory blindly.
+
+New releases and state live under `/var/lib/bs-manager-staging`, where `current` points
+at the running release. Copies of the result and the encrypted backup go to
+`~/bs-manager-updates/<commit>/`. Do not use the older `~/bs-manager-preview/current`
+pointer, or the bootstrap helper, to update this deployment.
+
+After a successful migration, returning to the previous version means restoring the
+encrypted backup into an empty database ([BACKUP_RECOVERY.md](BACKUP_RECOVERY.md)); the
+previous image alone cannot use the new schema. Restoring the backup on the Mac with the
+private key and checking public Access remain manual steps.

@@ -163,6 +163,12 @@ balance while pending, reject active overlaps and split balance across years.
 Approval rechecks the balance; rejected/cancelled requests release reservations.
 These defaults need company confirmation before official timekeeping use.
 
+Everyone can send feedback from any page. It records the page and browser; administrators
+see the list, set a status and reply. “Novidades” in the account menu lists what changed
+in each version. Administrators also choose, per person, who may view or edit the Sales,
+Finance and People areas. Those areas have no pages yet. Migration `0005_feedback` adds
+both features and changes no existing records.
+
 Administrators create/deactivate accounts, change roles and reset passwords.
 Password and access changes revoke existing sessions. Users may change their
 own password; trusted operators have an interactive `reset-password` recovery
@@ -173,6 +179,21 @@ Backups use a public age recipient, streaming a PostgreSQL custom dump directly
 into encryption. The optional backup profile never receives the decryption key.
 See [backup/recovery](docs/BACKUP_RECOVERY.md) for setup, failure/freshness checks,
 full-schema restore rehearsal and remaining off-host responsibilities.
+
+## Sample data for a demo
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.demo.yml up -d --wait
+docker compose -f docker-compose.yml -f docker-compose.demo.yml exec web flask --app wsgi sample-data
+```
+
+What it does: marks the instance as a demo and adds invented people, attendance, work
+logs, leave, events and feedback. Run the second command again to bring them up to today;
+it never changes existing records. It needs an active administrator, and refuses to run
+without the demo mark (`DEMO_INSTANCE=1`). Never mark an instance that holds real data.
+
+Sample accounts have unknown passwords. To try the app as an employee, set a password for
+one of them under Utilizadores.
 
 ## Tests
 
@@ -210,6 +231,16 @@ python scripts/check-backup.py
 What it does: creates isolated synthetic source/target databases, encrypts a
 backup, rejects corrupt/wrong-key inputs, restores and verifies application login,
 totals and retained history, then removes only its own test resources.
+
+Before updating the demo server, rehearse the update from the commit it runs:
+
+```bash
+python3 scripts/check-demo-update.py --from <deployed-commit>
+```
+
+What it does: starts one privileged, disposable container that imitates the demo host,
+confirms that three broken releases are undone completely, then applies the committed
+release. It uses invented data and never contacts the demo.
 
 For local browser acceptance, install Playwright 1.64.1 and its Chromium/WebKit
 browsers in a separate test-tools directory, make the package available through

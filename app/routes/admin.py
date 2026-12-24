@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db
-from ..models import LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
+from ..models import AreaAccess, LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
 from ..utils import admin_required, today
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -68,6 +68,9 @@ def edit_user(user_id=None):
             errors.append('Escolha uma cor válida.')
         if user and user.id == current_user.id and (not is_admin or not active):
             errors.append('Não pode remover o seu próprio acesso de administrador.')
+        levels = {area: request.form.get('area_' + area, '') for area in AreaAccess.AREAS} if 'areas_present' in request.form else None
+        if levels and any(level not in ('', AreaAccess.VIEW, AreaAccess.EDIT) for level in levels.values()):
+            errors.append('Escolha um acesso válido para cada área.')
         if errors:
             for error in errors: flash(error, 'error')
             status = 400
@@ -118,6 +121,8 @@ def edit_user(user_id=None):
                     allowance = db.session.get(LeaveAllowance, (user.id, year))
                     if allowance:
                         db.session.delete(allowance)
+                if levels is not None:
+                    user.areas = [AreaAccess(user_id=user.id, area=area, level=level) for area, level in levels.items() if level]
                 still_open = None if active else user.open_session()
                 db.session.commit()
                 if user.id == current_user.id:
@@ -133,5 +138,6 @@ def edit_user(user_id=None):
                 flash(str(error) if isinstance(error, ValueError) else 'Conflito ao guardar. Recarregue a página.', 'error')
                 status = 400 if isinstance(error, ValueError) else 409
     return render_template('admin/user_edit.html', user=user,
+        areas=AreaAccess.AREAS, levels={access.area: access.level for access in user.areas} if user else {},
         default_vacation_days=current_app.config['DEFAULT_VACATION_DAYS'],
         allowances=LeaveAllowance.query.filter_by(user_id=user.id).order_by(LeaveAllowance.year).all() if user else []), status

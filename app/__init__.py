@@ -69,6 +69,8 @@ def create_app(config_overrides=None):
         DEFAULT_VACATION_DAYS=int(os.environ.get("DEFAULT_VACATION_DAYS", "22")),
         # Feriados extra (municipais, tolerâncias), formato "MM-DD", separados por vírgula.
         EXTRA_HOLIDAYS=os.environ.get("EXTRA_HOLIDAYS", ""),
+        # Marks an instance that holds invented data only; sample data is refused anywhere else.
+        DEMO_INSTANCE=os.environ.get("DEMO_INSTANCE", "0") == "1",
     )
     if config_overrides:
         app.config.update(config_overrides)
@@ -100,14 +102,16 @@ def create_app(config_overrides=None):
     login_manager.unauthorized_handler(_request_login)
 
     from . import models  # noqa: F401
-    from .routes import admin, attendance, auth, calendar, dashboard, leave, tasks
+    from .routes import admin, attendance, auth, calendar, dashboard, feedback, leave, releases, tasks
 
-    for module in (auth, dashboard, attendance, tasks, leave, calendar, admin):
+    for module in (auth, dashboard, attendance, tasks, leave, calendar, admin, feedback, releases):
         app.register_blueprint(module.bp)
 
+    from . import navigation
     from .utils import register_template_helpers
 
     register_template_helpers(app)
+    navigation.init_app(app)
     _register_error_handlers(app)
 
     _register_cli(app)
@@ -249,6 +253,21 @@ def _register_cli(app):
         upgrade()
         _bootstrap_admin(app)
         click.echo("Database initialized at the latest migration.")
+
+    @app.cli.command("sample-data")
+    def sample_data():
+        """Fill a demo with invented people and records, or bring earlier sample data up to today."""
+        from . import sample_data as samples
+
+        if not app.config["DEMO_INSTANCE"]:
+            raise click.ClickException("Sample data is only for a demo. Set DEMO_INSTANCE=1 on an instance without real data.")
+        try:
+            created = samples.fill()
+        except samples.SampleDataError as error:
+            db.session.rollback()
+            raise click.ClickException(str(error))
+        db.session.commit()
+        click.echo("Sample data ready: " + ", ".join(f"{count} {name}" for name, count in created.items()) + ".")
 
     @app.cli.command("reset-password")
     @click.option("--email", prompt="Email")

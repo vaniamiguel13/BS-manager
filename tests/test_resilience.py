@@ -347,4 +347,4 @@ def test_rejected_calendar_dialog_shows_the_message_beside_the_form(staff):
         "title": "Kept title", "start": "2026-03-10T10:00", "end": "2026-03-10T09:00"})
     assert response.status_code == 400
     assert "O fim tem de ser posterior ao início." in response.text and 'value="Kept title"' in response.text
-    assert "<dialog" not in response.text
+    assert 'id="event-dialog"' not in response.text

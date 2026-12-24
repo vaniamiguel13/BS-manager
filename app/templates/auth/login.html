@@ -11,6 +11,7 @@
   <section class="login-card card">
 <h2>{{ _('Iniciar sessão') }}</h2>
     <p class="muted login-intro">{{ _('Introduza o seu email e palavra-passe.') }}</p>
+    {% if config.DEMO_INSTANCE %}<p class="flash flash-info">{{ _('Demonstração com dados inventados. Não introduza dados reais.') }}</p>{% endif %}
     <form method="post">
       {{ csrf() }}
       <label>{{ _('Email') }} <input type="email" name="email" required autocomplete="username" autocapitalize="none" spellcheck="false" enterkeyhint="next" placeholder="{{ _('nome@empresa.pt') }}" value="{{ request.form.get('email', '') }}"></label>

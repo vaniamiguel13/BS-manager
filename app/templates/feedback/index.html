@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% set title = _('Comentários') if current_user.is_admin else _('Os meus comentários') %}
+{% block title %}{{ title }} · Management{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>{{ title }}</h1>
+  <div class="actions"><a class="btn btn-primary" href="{{ url_for('feedback.new', pagina=feedback_page()) }}" data-feedback>{{ _('+ Novo comentário') }}</a></div>
+</div>
+{% if any_items and current_user.is_admin %}
+<form method="get" class="filters">
+  <label>{{ _('Estado') }} <select name="estado"><option value="">{{ _('Por tratar') }}</option>{% for value, label in statuses.items() %}<option value="{{ value }}" {{ 'selected' if status == value }}>{{ _(label) }}</option>{% endfor %}<option value="todos" {{ 'selected' if status == 'todos' }}>{{ _('Todos') }}</option></select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+<section class="card feedback-list">
+  {% for item in items %}
+  <article class="request-item">
+    <div class="request-heading">
+      <div><strong>{{ _(feedback_kinds[item.kind]) }}</strong><p>{% if current_user.is_admin %}{{ item.user.name }} · {% endif %}{{ item.created_at|attendance_local|dt }} · <a href="{{ local_target(item.page) }}">{{ _('Página {page}', page=item.page) }}</a></p></div>
+      <span class="badge badge-feedback-{{ item.status }}">{{ _(statuses[item.status]) }}</span>
+    </div>
+    <p class="feedback-body">{{ item.body }}</p>
+    {% if item.reply %}<p class="request-note">{% if item.reviewer %}<strong>{{ item.reviewer.name }}</strong> · {{ item.reviewed_at|attendance_local|dt }}
+{% endif %}{{ item.reply }}</p>{% endif %}
+    {% if current_user.is_admin %}
+    <details class="form-details feedback-review">
+      <summary>{{ _('Responder ou mudar o estado') }}</summary>
+      <form method="post" action="{{ url_for('feedback.review', feedback_id=item.id) }}">
+        {{ csrf() }}<input type="hidden" name="version" value="{{ item.version }}"><input type="hidden" name="next" value="{{ feedback_page() }}">
+        <label>{{ _('Estado') }} <select name="status">{% for value, label in statuses.items() %}<option value="{{ value }}" {{ 'selected' if item.status == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+        <label>{{ _('Resposta') }} <span class="optional">{{ _('opcional') }}</span><textarea name="reply" rows="3" maxlength="1000">{{ item.reply }}</textarea></label>
+        <button class="btn btn-primary">{{ _('Guardar') }}</button>
+      </form>
+      {% if item.browser %}<p class="feedback-browser">{{ _('Navegador') }}: {{ item.browser }}</p>{% endif %}
+    </details>
+    {% endif %}
+  </article>
+  {% else %}
+  <div class="empty-state"><span class="balance-symbol">{{ icon('message') }}</span><h3>{{ _('Nada por tratar') if any_items else _('Ainda não há comentários') }}</h3><p>{{ _('Os comentários enviados a partir de qualquer página aparecem aqui, com o estado e a resposta.') }}</p></div>
+  {% endfor %}
+</section>
+{% endblock %}

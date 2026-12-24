@@ -1,0 +1,8 @@
+# Marks an instance that holds invented data only, which allows `flask sample-data`.
+services:
+  web:
+    environment:
+      DEMO_INSTANCE: "1"
+  migrate:
+    environment:
+      DEMO_INSTANCE: "1"

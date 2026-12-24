@@ -1,0 +1,97 @@
+"""Sample data is refused outside a demo, repeatable, and never touches existing records."""
+from datetime import timedelta
+
+import pytest
+
+from app import db, sample_data
+from app.models import (AreaAccess, AttendanceAudit, AttendanceRequest, Event, Feedback, LeaveRequest, TaskEntry, User,
+                        WorkSession)
+from app.utils import today
+
+from test_resilience import build, login
+
+TABLES = (User, WorkSession, AttendanceAudit, AttendanceRequest, TaskEntry, LeaveRequest, Event, Feedback, AreaAccess)
+
+
+@pytest.fixture
+def demo(database_url):
+    app, ids = build(database_url, DEMO_INSTANCE=True)
+    yield app, ids
+    with app.app_context():
+        db.session.remove()
+        db.engine.dispose()
+
+
+def run(app):
+    return app.test_cli_runner().invoke(args=["sample-data"])
+
+
+def counts(app):
+    with app.app_context():
+        return [model.query.count() for model in TABLES]
+
+
+def test_refused_unless_the_instance_is_marked_as_a_demo(demo):
+    app, _ = demo
+    app.config["DEMO_INSTANCE"] = False
+    before = counts(app)
+    result = run(app)
+    assert result.exit_code == 1 and "only for a demo" in result.output
+    assert counts(app) == before
+
+
+def test_needs_an_active_administrator(demo):
+    app, ids = demo
+    with app.app_context():
+        db.session.get(User, ids["admin"]).active = False
+        db.session.commit()
+    before = counts(app)
+    result = run(app)
+    assert result.exit_code == 1 and "create-admin" in result.output
+    assert counts(app) == before
+
+
+def test_fills_every_screen_and_repeating_adds_nothing(demo):
+    app, ids = demo
+    assert run(app).exit_code == 0
+    first = counts(app)
+    assert all(first)
+    with app.app_context():
+        people = User.query.filter(User.email.endswith(sample_data.DOMAIN)).all()
+        assert len(people) == len(sample_data.PEOPLE) and not any(user.is_admin for user in people)
+        assert WorkSession.query.filter(WorkSession.user_id.in_(ids.values())).count() == 0
+        assert WorkSession.query.count() == AttendanceAudit.query.count()
+        # Nobody is recorded as working during an approved absence.
+        for record in LeaveRequest.query.filter_by(status="aprovado"):
+            if not record.is_remote:
+                assert not any(record.overlaps(item.start.date(), item.start.date())
+                               for item in WorkSession.query.filter_by(user_id=record.user_id))
+    assert run(app).exit_code == 0
+    assert counts(app) == first
+    admin = login(app, "admin")
+    assert all(admin.get(path).status_code == 200 for path in ("/", "/picagens/", "/tarefas/", "/ferias/", "/calendario/", "/comentarios/"))
+
+
+def test_running_later_adds_only_the_missing_days(demo, monkeypatch):
+    app, _ = demo
+    assert run(app).exit_code == 0
+    with app.app_context():
+        before = {record.id for record in WorkSession.query}
+        latest = max(record.start for record in WorkSession.query)
+    monkeypatch.setattr(sample_data, "today", lambda: today() + timedelta(days=14))
+    # The services refuse work in the future, so only the fill itself is moved forward.
+    monkeypatch.setattr("app.services.attendance_requests.utc_now", lambda: latest + timedelta(days=30))
+    assert run(app).exit_code == 0
+    with app.app_context():
+        added = [record for record in WorkSession.query if record.id not in before]
+        assert added and before < {record.id for record in WorkSession.query}
+        for person in {record.user_id for record in added}:
+            days = [record.start for record in WorkSession.query.filter_by(user_id=person)]
+            assert len(days) == len(set(days))
+
+
+def test_login_page_warns_that_a_demo_holds_invented_data(demo):
+    app, _ = demo
+    assert "Não introduza dados reais" in app.test_client().get("/login").text
+    app.config["DEMO_INSTANCE"] = False
+    assert "Não introduza dados reais" not in app.test_client().get("/login").text

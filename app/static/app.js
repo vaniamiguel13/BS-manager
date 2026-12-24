@@ -1,17 +1,15 @@
 // Shared behaviour for every page. Forms, links and menus keep working without it.
 (() => {
-  const accountMenu = document.querySelector('.account-menu');
-  if (accountMenu) {
-    document.addEventListener('click', (event) => {
-      if (!accountMenu.contains(event.target)) accountMenu.open = false;
-    });
-    document.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && accountMenu.open) {
-        accountMenu.open = false;
-        accountMenu.querySelector('summary').focus();
-      }
-    });
-  }
+  const menus = [...document.querySelectorAll('.workspace-header details')];
+  document.addEventListener('click', (event) => {
+    for (const menu of menus) if (!menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', (event) => {
+    const menu = event.key === 'Escape' && menus.find((item) => item.open);
+    if (!menu) return;
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  });
 
   document.addEventListener('click', (event) => {
     event.target.closest('[data-close-dialog]')?.closest('dialog')?.close();

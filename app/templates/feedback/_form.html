@@ -1,0 +1,17 @@
+{% from "_macros.html" import csrf %}
+{# In the dialog the form is always blank: it is also part of pages whose own request could not be read. #}
+{% set kind = 'problema' if dialog else request.form.get('kind', 'problema') %}
+<form method="post" action="{{ url_for('feedback.new') }}" class="feedback-form" data-expired="{{ _('A sua sessão terminou. Copie o texto e inicie sessão novamente.') }}" data-failed="{{ _('Não foi possível enviar. O texto continua aqui; tente novamente.') }}">
+  {{ csrf() }}<input type="hidden" name="pagina" value="{{ page }}">
+  <p class="flash flash-error" role="alert" hidden></p>
+  <div class="chip-row" role="radiogroup" aria-label="{{ _('Tipo') }}">
+    {% for value, label in feedback_kinds.items() %}<label class="check"><input type="radio" name="kind" value="{{ value }}" required {{ 'checked' if kind == value }}>{{ _(label) }}</label>{% endfor %}
+  </div>
+  <label>{{ _('Comentário') }} <textarea name="body" rows="5" maxlength="2000" required placeholder="{{ _('O que aconteceu, ou o que faria de outra forma?') }}">{{ request.form.get('body', '') if not dialog }}</textarea></label>
+  <p class="form-help">{{ _('A página e o navegador que está a usar seguem com o comentário. Não inclua dados de doentes.') }}</p>
+  <div class="actions">
+    <button class="btn btn-primary">{{ _('Enviar') }}</button>
+    {% if dialog %}<button type="button" class="btn btn-light" data-close-dialog>{{ _('Cancelar') }}</button>{% else %}<a class="btn btn-light" href="{{ page }}">{{ _('Cancelar') }}</a>{% endif %}
+    <a class="feedback-list-link" href="{{ url_for('feedback.index') }}">{{ _('Ver comentários') }}</a>
+  </div>
+</form>

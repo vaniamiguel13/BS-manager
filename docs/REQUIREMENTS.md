@@ -108,6 +108,8 @@ visually inspected. Physical-device and hosted-deployment acceptance are separat
   PostgreSQL test schemas in a dedicated disposable database.
 - `python scripts/check-compose.py`: isolated Docker install/login/persistence.
 - `python scripts/check-backup.py`: isolated full-schema encrypted restore.
+- `python scripts/check-demo-update.py --from <commit>`: demo update, migration and rollback
+  on a disposable copy of the demo host.
 - `python scripts/check-browser.py`: isolated local Chromium/WebKit workflows
   (requires the separate Playwright test runtime).
 

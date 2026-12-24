@@ -184,5 +184,8 @@
   "Já existe um pedido pendente para esta picagem.": "There is already a pending request for this record.",
   "Já existe um pedido pendente para este período.": "There is already a pending request for this period.",
   "Este pedido já foi tratado. Recarregue a página.": "This request has already been handled. Reload the page.",
-  "A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.": "The record changed after this request, so it can no longer be approved."
+  "A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.": "The record changed after this request, so it can no longer be approved.",
+  "Comentário atualizado.": "Feedback updated.",
+  "Escolha um acesso válido para cada área.": "Choose a valid access level for each area.",
+  "Escolha o tipo e escreva o comentário (até 2000 caracteres).": "Choose the type and write your feedback (up to 2,000 characters)."
 }

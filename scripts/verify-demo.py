@@ -20,8 +20,6 @@ import urllib.request
 DOCKER = '/usr/bin/docker'
 MANAGED = Path('/var/lib/bs-manager-staging')
 PROJECT = 'bs-manager-staging'
-TABLES = ('user', 'work_session', 'attendance_audit', 'attendance_request', 'task_entry', 'leave_request',
-          'leave_audit', 'leave_allowance', 'event', 'alembic_version')
 
 
 def require(condition, message):
@@ -81,7 +79,7 @@ def main():
 
     def fingerprints():
         result = {}
-        for table in TABLES:
+        for table in record['after']:
             query = ("SET TIME ZONE 'UTC'; SELECT count(*)::text || ':' || "
                      "md5(COALESCE(string_agg(row_to_json(t)::text,E'\\n' ORDER BY row_to_json(t)::text),'')) "
                      'FROM "' + table + '" t;')
@@ -89,8 +87,8 @@ def main():
                                  '-At', '-v', 'ON_ERROR_STOP=1', '-c', query]).splitlines()[-1]
         return result
 
-    require(fingerprints() == record['before'],
-            'Records differ from pre-update snapshot; reconcile any concurrent demo edits before acceptance.')
+    require(fingerprints() == record['after'],
+            'Records differ from the snapshot taken by the update; reconcile any concurrent demo edits before acceptance.')
     if args.restart_web:
         print('Restarting only the demo web container; brief interruption expected.', flush=True)
         run([DOCKER, 'restart', '--time', '30', web])
@@ -105,7 +103,7 @@ def main():
     else:
         raise RuntimeError('Readiness did not recover; inspect the recorded rollback procedure.')
     require(container('web') == web, 'Web container changed during verification.')
-    require(fingerprints() == record['before'], 'Records changed during restart acceptance.')
+    require(fingerprints() == record['after'], 'Records changed during restart acceptance.')
     for service in ('cloudflared.service', 'docker.service', 'ssh.socket'):
         require(run(['systemctl', 'is-active', service]) == 'active', service + ' is not active.')
     token = Path('/etc/cloudflared/token').stat()
@@ -120,7 +118,7 @@ def main():
     }.items()), 'Effective SSH hardening differs.')
     result = {'source_commit': args.commit, 'image_id': record['image_id'],
               'verified_at': datetime.now(timezone.utc).isoformat(), 'runtime_hardening': True,
-              'loopback_only_web': True, 'database_not_published': True, 'tables_unchanged': len(TABLES),
+              'loopback_only_web': True, 'database_not_published': True, 'schema': record['schema'], 'tables_unchanged': len(record['after']),
               'rollback_image_retained': True, 'backup_digest_verified': True,
               'web_restart_verified': args.restart_web, 'readiness': 'ok',
               'connector_ssh_docker_active': True, 'key_only_ssh': True}

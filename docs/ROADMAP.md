@@ -1,6 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-23. Status: planned. Nothing below is built unless marked done.
+Updated: 2026-12-24. Release 1 is built. The demo has not been updated yet. Releases 2
+to 9 are planned.
 
 ## How we decide
 
@@ -38,18 +39,18 @@ follow each other. Releases 5 to 9 can be reordered by feedback.
 
 ## Release 1: Trying it out
 
-The demo was last recorded running `88b81e5` with schema `0003_staff`
-(2026-11-01). Its updater refuses any release with a new migration, so the current
-version, which adds `0004_requests`, cannot reach it yet.
+Built on 2026-12-24 with migration `0005_feedback`. The demo was last recorded running
+`88b81e5` with schema `0003_staff` (2026-11-01). Updating it is a separate, approved
+step described in [OPERATIONS.md](OPERATIONS.md#updating-the-existing-synthetic-demo).
 
 | ID | Feature | Size |
 | --- | --- | --- |
 | 1.1 | **Demo update with migrations.** Encrypted backup, restore test, migration with the owner role, then the new web version. Restores the previous state if a step fails | L |
-| 1.2 | **Sample data.** One command fills the demo with invented people, customers and amounts. It refuses to run unless the instance is marked as a demo | S |
+| 1.2 | **Sample data.** One command fills the demo with invented people and records, and brings them up to today when repeated. It refuses to run unless the instance is marked as a demo. Each later release adds its own records, such as customers and amounts | S |
 | 1.3 | **Send feedback.** A button on every page records the page, the comment and whether it is a problem or an idea. Administrators see the list, set a status and reply | M |
 | 1.4 | **What's new.** A short page per release with links to the screens to try | S |
 | 1.5 | **Access by area.** Per person: no access, view or edit for Commercial, Finance and People. Administrators keep full access and everyone else starts with none | M |
-| 1.6 | **Navigation that can grow.** Team and Business groups on desktop; on phones the four main items plus More. Works without JavaScript | M |
+| 1.6 | **Navigation that can grow.** Daily pages stay one click away and each new module adds a group; administration is the first. On phones, the four main items plus More. Works without JavaScript | M |
 
 Vânia also needs a named account on the demo. `TASKS.md` still lists the second
 reviewer's account as unconfirmed.

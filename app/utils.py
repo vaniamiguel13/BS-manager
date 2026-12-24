@@ -35,6 +35,20 @@ def admin_required(view):
     return wrapper
 
 
+def area_required(area, edit=False):
+    """Limit a view to administrators and people given the business area."""
+    def decorator(view):
+        @wraps(view)
+        def wrapper(*args, **kwargs):
+            if not current_user.is_authenticated or not current_user.can(area, edit):
+                abort(403)
+            return view(*args, **kwargs)
+
+        return wrapper
+
+    return decorator
+
+
 def parse_month(value):
     """Converte 'AAAA-MM' em (primeiro dia, primeiro dia do mês seguinte). Por omissão: mês atual."""
     try:

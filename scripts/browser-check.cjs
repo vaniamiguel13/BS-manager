@@ -93,6 +93,21 @@ async function run(engine, name, width, height) {
     await page.getByText('Pedido enviado.',{exact:false}).waitFor();
     await page.locator('.request-item').filter({hasText:'Synthetic missing record '+number}).getByText('Pendente',{exact:true}).waitFor();
     await screenshot(page,name+'-'+width+'-correction-sent');
+    // Feedback keeps what is already typed on the page behind it.
+    await page.goto(base+'/tarefas/nova');
+    await page.locator('main [name=title]').fill('Unsaved title');
+    if(width<700) {
+      await page.locator('main [name=title]').blur(); // The dock steps aside while a field is in use.
+      await page.locator('.nav-more > summary').click();await page.locator('.nav-more [data-feedback]').click();
+    }
+    else await page.locator('.feedback-button').click();
+    await page.locator('#feedback-dialog').getByText('Ideia',{exact:true}).click();
+    await page.locator('#feedback-dialog textarea').fill('Synthetic idea '+number);
+    await screenshot(page,name+'-'+width+'-feedback');
+    await page.locator('#feedback-dialog').getByRole('button',{name:'Enviar',exact:true}).click();
+    await page.locator('.feedback-sent').getByText('Comentário enviado. Obrigado.',{exact:true}).waitFor();
+    await page.locator('.feedback-sent').getByRole('button',{name:'Fechar',exact:true}).click();
+    assert.equal(await page.locator('main [name=title]').inputValue(),'Unsaved title','Sending feedback must not reload the page');
     await page.goto(base+'/tarefas/nova');
     await page.locator('[name=date]').fill('2026-10-29');
     await page.locator('[name=title]').fill(taskTitle);
@@ -201,6 +216,18 @@ async function run(engine, name, width, height) {
     await page.getByRole('button',{name:'Guardar',exact:true}).click();
     await employeeRow.getByText('Inativo',{exact:true}).waitFor();
 
+    await page.goto(base+'/novidades');
+    await page.getByRole('link',{name:/Responder a comentários$/}).click();
+    const idea=page.locator('.feedback-list .request-item').filter({hasText:'Synthetic idea '+number});
+    await idea.getByRole('link',{name:'Página /tarefas/nova',exact:true}).waitFor();
+    await idea.locator('summary').click();
+    await idea.locator('[name=status]').selectOption('planeado');
+    await idea.locator('[name=reply]').fill('Synthetic answer');
+    await screenshot(page,name+'-'+width+'-feedback-review');
+    await idea.getByRole('button',{name:'Guardar',exact:true}).click();
+    await page.getByText('Comentário atualizado.',{exact:true}).waitFor();
+    await idea.locator('.badge').getByText('Planeado',{exact:true}).waitFor();
+
     await page.goto(base+'/ferias/?ano=2026');
     const form=page.locator('.review-form').filter({has:page.locator('[name=decision][value=aprovar]')}).first();
     await form.locator('[name=review_note]').fill('Browser approval');
@@ -244,7 +271,7 @@ async function run(engine, name, width, height) {
     await page.locator('html[lang="en"]').waitFor({state:'attached'});
     assert.equal(new URL(page.url()).searchParams.get('mes'),'2026-10');
     await page.getByRole('heading',{name:'Work logs',exact:true}).waitFor();
-    for (const [endpoint,heading] of [['/','Hello, Synthetic'],['/picagens/','Attendance'],['/tarefas/nova','Log work'],['/ferias/','Leave and absences'],['/calendario/','Team calendar'],['/perfil','My profile'],['/admin/utilizadores','Users'],['/admin/utilizadores/novo','New user']]) {
+    for (const [endpoint,heading] of [['/','Hello, Synthetic'],['/picagens/','Attendance'],['/tarefas/nova','Log work'],['/ferias/','Leave and absences'],['/calendario/','Team calendar'],['/perfil','My profile'],['/comentarios/','Feedback'],['/novidades',"What's new"],['/admin/utilizadores','Users'],['/admin/utilizadores/novo','New user']]) {
       await page.goto(base+endpoint);
       if(endpoint==='/') await page.getByRole('heading').filter({hasText:'Hello,'}).first().waitFor();
       else await page.getByRole('heading',{name:heading,exact:true}).waitFor();

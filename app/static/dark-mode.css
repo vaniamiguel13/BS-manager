@@ -120,10 +120,12 @@ html[data-theme="dark"] th { color: #b4c6bd; }
 html[data-theme="dark"] tr.subtotal td { background: #25352d; }
 html[data-theme="dark"] tr.inactive { color: #a7b4ad; background: #202a25; }
 html[data-theme="dark"] .tag { background: #25354a; border-color: #3b5270; color: #c5d9fa; }
-html[data-theme="dark"] .badge-pendente { background: #49391f; color: #f0cf91; }
-html[data-theme="dark"] .badge-aprovado { background: #203a2d; color: #a9e3bf; }
+html[data-theme="dark"] .badge-pendente, html[data-theme="dark"] .badge-feedback-novo { background: #49391f; color: #f0cf91; }
+html[data-theme="dark"] .badge-aprovado, html[data-theme="dark"] .badge-feedback-feito { background: #203a2d; color: #a9e3bf; }
 html[data-theme="dark"] .badge-rejeitado { background: #482b35; color: #f2afbf; }
-html[data-theme="dark"] .badge-cancelado { background: #2b3739; color: #c1d0d1; }
+html[data-theme="dark"] .badge-cancelado, html[data-theme="dark"] .badge-feedback-recusado { background: #2b3739; color: #c1d0d1; }
+html[data-theme="dark"] .badge-feedback-planeado { background: #25354a; color: #c5d9fa; }
+html[data-theme="dark"] .nav-menu > .nav-item:not(.active) { color: var(--primary); }
 html[data-theme="dark"] .dot.striped { background: repeating-linear-gradient(45deg, #9dbdaf 0 3px, #293c32 3px 6px); }
 
 html[data-theme="dark"] .flash-success { background: #20392c; border-color: #365b45; color: #b0e4c2; }

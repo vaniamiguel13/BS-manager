@@ -43,6 +43,15 @@ class User(UserMixin, db.Model):
         foreign_keys="LeaveRequest.user_id",
     )
 
+    areas = db.relationship("AreaAccess", cascade="all, delete-orphan")
+
+    def can(self, area, edit=False):
+        """Whether this person may open a business area, or change it when edit is set."""
+        if area not in AreaAccess.AREAS:
+            raise ValueError(f"Unknown area: {area}")
+        level = AreaAccess.EDIT if self.is_admin else next((a.level for a in self.areas if a.area == area), None)
+        return level == AreaAccess.EDIT or (level == AreaAccess.VIEW and not edit)
+
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
         self.session_token = secrets.token_hex(32)
@@ -68,6 +77,21 @@ class User(UserMixin, db.Model):
 
     def vacation_balance(self, year):
         return self.entitlement(year) - self.vacation_used(year)
+
+
+class AreaAccess(db.Model):
+    """What someone who is not an administrator may open in a business area. No row means no access."""
+    AREAS = {"comercial": "Comercial", "financas": "Finanças", "pessoas": "Pessoas"}
+    VIEW = "ver"
+    EDIT = "editar"
+
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
+    area = db.Column(db.String(20), primary_key=True)
+    level = db.Column(db.String(10), nullable=False)
+    __table_args__ = (
+        db.CheckConstraint("area IN ('comercial','financas','pessoas')", name="ck_area_access_area"),
+        db.CheckConstraint("level IN ('ver','editar')", name="ck_area_access_level"),
+    )
 
 
 @login_manager.user_loader
@@ -293,3 +317,33 @@ class LoginThrottle(db.Model):
     failures = db.Column(db.Integer, nullable=False, default=0)
     window_start = db.Column(UTCDateTime(), nullable=False)
     blocked_until = db.Column(UTCDateTime())
+
+
+class Feedback(db.Model):
+    """A problem or idea about the app, sent from the page it concerns."""
+    KINDS = {"problema": "Problema", "ideia": "Ideia"}
+    NEW = "novo"
+    PLANNED = "planeado"
+    STATUSES = {NEW: "Novo", PLANNED: "Planeado", "feito": "Feito", "recusado": "Não avançamos"}
+    OPEN = (NEW, PLANNED)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    kind = db.Column(db.String(10), nullable=False)
+    body = db.Column(db.String(2000), nullable=False)
+    page = db.Column(db.String(500), nullable=False)
+    browser = db.Column(db.String(255), nullable=False, default="")
+    status = db.Column(db.String(10), nullable=False, default=NEW, index=True)
+    reply = db.Column(db.String(1000), nullable=False, default="")
+    created_at = db.Column(UTCDateTime(), nullable=False, default=utc_now)
+    reviewer_id = db.Column(db.Integer, db.ForeignKey("user.id"))
+    reviewed_at = db.Column(UTCDateTime())
+    version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": version}
+    __table_args__ = (
+        db.CheckConstraint("kind IN ('problema','ideia')", name="ck_feedback_kind"),
+        db.CheckConstraint("status IN ('novo','planeado','feito','recusado')", name="ck_feedback_status"),
+    )
+
+    user = db.relationship("User", foreign_keys=[user_id])
+    reviewer = db.relationship("User", foreign_keys=[reviewer_id])

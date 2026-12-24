@@ -38,7 +38,7 @@ async function geometry(page,width,role,label) {
       main:rect('main'), contentLeft:main.getBoundingClientRect().left+parseFloat(getComputedStyle(main).paddingLeft),
       heading:rect('h1'), toolbar:rect('.report-toolbar'),
       controls:[...document.querySelectorAll('.report-toolbar select, .report-toolbar .btn')].map(element=>{const r=element.getBoundingClientRect();return{bottom:r.bottom,height:r.height,left:r.left,right:r.right};}),
-      lastNav:rect('#workspace-nav .nav-item:last-child'),
+      lastNav:(()=>{const r=[...document.querySelectorAll('#workspace-nav .nav-item')].filter(element=>element.getClientRects().length).at(-1).getBoundingClientRect();return{right:r.right,bottom:r.bottom};})(),
       nav:rect('#workspace-nav'), navFixed:getComputedStyle(document.querySelector('#workspace-nav')).position==='fixed',
       navItems:[...document.querySelectorAll('#workspace-nav .nav-item')].filter(element=>element.getClientRects().length).map(element=>{const r=element.getBoundingClientRect();return{left:r.left,right:r.right,clipped:element.scrollWidth>element.clientWidth+1};}),
       viewportHeight:innerHeight, bottomPadding:parseFloat(getComputedStyle(main).paddingBottom),
@@ -152,10 +152,27 @@ async function run(engine,name) {
             await page.getByRole('link',{name:language==='pt'?'O meu perfil':'My profile',exact:true}).waitFor();
             await page.keyboard.press('Escape');
             assert.equal(await page.locator('.account-menu').getAttribute('open'),null);
+            if(width===1440) {
+              const group=page.locator('.nav-menu:not(.nav-more)');
+              assert.equal(await group.count(),role==='admin'?1:0);
+              if(role==='admin') {
+                await group.locator('summary').click();
+                await group.getByRole('link',{name:language==='pt'?'Utilizadores':'Users',exact:true}).waitFor();
+                await page.keyboard.press('Escape');
+                assert.equal(await group.getAttribute('open'),null);
+              }
+            }
             if(width===390) {
               assert(await page.locator('#workspace-nav').isVisible());
               assert.equal(await page.locator('#workspace-nav .nav-item:visible').count(),5);
-              assert.equal(await page.locator('.account-dropdown a[href="/admin/utilizadores"]').count(),role==='admin'?1:0);
+              // Everything that is not a daily page is behind "More", which opens inside the viewport.
+              await page.locator('.nav-more > summary').click();
+              const more=page.locator('.nav-more > .account-dropdown'),box=await more.boundingBox();
+              assert(box.x>=0 && box.x+box.width<=width && box.y>=0,label+' More menu leaves the viewport');
+              assert(await more.locator('a[href="/calendario/"]').isVisible());
+              assert.equal(await more.locator('a[href="/admin/utilizadores"]').count(),role==='admin'?1:0);
+              await page.keyboard.press('Escape');
+              assert(!(await more.isVisible()),label+' Escape must close the More menu');
               await page.locator('#workspace-nav a[href="/picagens/"]').click();
               await page.waitForURL(base+'/picagens/');
             }
