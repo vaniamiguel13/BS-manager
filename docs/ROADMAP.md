@@ -453,11 +453,12 @@ sooner.
 | Second-step sign-in during unconfirmed phone relink or concurrent account change | Required confirmed `two_step_since` in `two_step.accepts`, re-checked active status and session stamp after lock wait in `second_step`, and updated `SignIn.last_seen_at` via a direct SQL update so concurrent session revocation never fails |
 | Project template tasks and duplicate rows in work logs and weekly timesheets | Blocked logging worked hours on template project tasks in `/tarefas/nova` and `/tarefas/semana`, rejected duplicate lines in a single weekly grid submission, and separated rejected correction notification keys from work-session keys |
 
-### Round 8: Full-app responsive sweep, redirect and CLI recovery hardening (2026-12-24)
+### Round 8: Full-app responsive, accessibility, redirect and CLI recovery hardening (2026-12-24)
 
 | Check | Result |
 | --- | --- |
 | Automated Chromium layout sweep across 70 routes at 320–1280px in Portuguese and English | Found horizontal overflow on `/subscricoes/pagamentos` at 761–840px and allowed charge action links to wrap on tablet widths so all 1,120 renders fit without overflow or console errors |
+| Automated `axe-core` WCAG 2.2 AA audit across 70 routes in light and dark mode | Raised inactive-user table row contrast from 3.1:1 to 5.5:1 on light mode and underlined links inside `.notice` banners in both themes, eliminating all contrast and link-in-text-block violations |
 | Document reader queries, redirect validation and operator CLI commands | Loaded active users once on `/documentos/`, rejected non-root percent-encoded `next` targets in `local_target`, refused operator recovery commands on anonymised accounts and cleared lockouts in `create-admin` |
 
 ## Defaults
