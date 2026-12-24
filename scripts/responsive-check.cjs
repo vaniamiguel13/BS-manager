@@ -30,7 +30,7 @@ async function menuFits(page,label) {
     header.style.removeProperty('--body');
     return [last,tools].map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}));
   });
-  assert(last.right+4<=tools.left||last.top>=tools.bottom,label+' navigation overlaps toolbar with a wide font');
+  assert(last.right+4<=tools.left||last.top>=tools.bottom,label+' navigation overlaps toolbar with a wide font: '+JSON.stringify({last,tools}));
 }
 async function geometry(page,width,role,label) {
   await page.waitForLoadState('load');
