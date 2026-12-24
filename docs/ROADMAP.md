@@ -431,6 +431,13 @@ sooner.
 | Cash-flow forecast with `charges_from` and credit-note VAT rounding | Expected cash respects future `charges_from` dates, and partial credit-note VAT rounds halves up |
 | Scheduled backup verification race in CI | The backup rehearsal waits for the scheduled run and retention pruning to complete instead of matching the prior one-shot run |
 
+### Round 5: Query-string hardening and constant-query team views (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Adversarial query parameters (`endpoint`, `_method`, `_scheme`, `_external`) on paginated and CSV-exporting pages | Replaced untrusted `url_for(..., **request.args)` unpacking with a dedicated `query_url` helper so query parameters can never collide with Flask routing arguments |
+| SQL query counts on team and administration views | Batched multi-person hours and vacation balance queries so `/picagens/equipa`, `/gestao/semana`, `/admin/utilizadores` and `/ferias/transitar` run in a constant number of queries regardless of team size |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
