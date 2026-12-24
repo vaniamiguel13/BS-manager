@@ -127,7 +127,7 @@ async function run(engine,name) {
   const browser=await engine.launch({headless:true});
   try {
     await stableNavigation(browser,name);
-    for(const role of ['admin','worker']) {
+    await Promise.all(['admin','worker'].map(async role=>{
       const context=await browser.newContext({viewport:{width:1440,height:1000},colorScheme:'light',reducedMotion:'reduce'});
       const page=await context.newPage();page.setDefaultTimeout(12000);
       const errors=[];page.on('pageerror',error=>errors.push(error.message));
@@ -154,7 +154,7 @@ async function run(engine,name) {
           await geometry(page,width,role,label+'-dark');
           if(role==='admin' && [320,390,768,1440,1920].includes(width)) await capture(page,label+'-attendance-dark');
           if(width===390 || width===1440) {
-            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil',...(role==='admin'?['/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio','/subscricoes/','/subscricoes/nova','/subscricoes/pagamentos','/subscricoes/receita']:[])]) {
+            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil','/despesas/','/despesas/nova',...(role==='admin'?['/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio','/subscricoes/','/subscricoes/nova','/subscricoes/pagamentos','/subscricoes/receita','/financas/','/financas/banco','/financas/orcamentos','/financas/financiamentos','/faturas/','/faturas/nova','/despesas/empresa','/despesas/empresa/nova']:[])]) {
               await page.goto(base+endpoint);
               assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
               assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)),label+endpoint+' dark overflow');
@@ -180,17 +180,16 @@ async function run(engine,name) {
             }
           }
           if([761,1024,1361,1440,1920].includes(width)) {
-            // Tablets and computers open the groups from the top bar, in columns. Without groups, only the calendar needs it.
+            // Tablets and computers open the groups from the top bar, in columns.
             const more=page.locator('.nav-more'),menu=more.locator('.account-dropdown');
-            if(role==='admin' || width<1101) {
-              await more.locator('summary').click();
-              const box=await menu.boundingBox();
-              assert(box.x>=0 && box.x+box.width<=width && box.y+box.height<=1000,label+' More menu leaves the viewport');
-              assert.equal(await menu.locator('a[href="/calendario/"]').isVisible(),width<1101);
-              if(role==='admin')assert(await menu.locator('a[href="/admin/utilizadores"]').isVisible());
-              await page.keyboard.press('Escape');
-              assert.equal(await more.getAttribute('open'),null);
-            } else assert.equal(await more.isVisible(),false,label+' an empty More menu is shown');
+            await more.locator('summary').click();
+            const box=await menu.boundingBox();
+            assert(box.x>=0 && box.x+box.width<=width && box.y+box.height<=1000,label+' More menu leaves the viewport');
+            assert.equal(await menu.locator('a[href="/calendario/"]').isVisible(),width<1101);
+            assert(await menu.locator('a[href="/despesas/"]').isVisible());
+            assert.equal(await menu.locator('a[href="/admin/utilizadores"]').count(),role==='admin'?1:0);
+            await page.keyboard.press('Escape');
+            assert.equal(await more.getAttribute('open'),null);
           }
           await page.goto(base+'/picagens/?mes=2026-11');
           await page.locator('.theme-switch').click();
@@ -200,7 +199,7 @@ async function run(engine,name) {
       }
       assert.deepEqual(errors,[],name+' '+role+' runtime errors');
       await context.close();
-    }
+    }));
     // OS fallback, manual override, cross-tab synchronization and unavailable storage.
     const system=await browser.newContext({colorScheme:'dark',viewport:{width:390,height:844}});
     const page=await system.newPage();page.setDefaultTimeout(12000);

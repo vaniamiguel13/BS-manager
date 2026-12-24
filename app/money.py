@@ -30,10 +30,25 @@ def format_money(cents, decimals=2):
     return f"{sign}€{text}" if english else f"{sign}{text}\N{NO-BREAK SPACE}€"
 
 
+def vat_within(total, rate):
+    """The VAT included in a total, to the cent."""
+    return (2 * total * rate + 100 + rate) // (2 * (100 + rate))
+
+
+def vat_added(net, rate):
+    """The VAT to add to an amount, to the cent."""
+    return (2 * net * rate + 100) // 200
+
+
+def format_units(hundredths):
+    """1250 as 12,5 in Portuguese and 12.5 in English."""
+    text = f"{hundredths / 100:.2f}".rstrip("0").rstrip(".")
+    return text if get_language() == "en" else text.replace(".", ",")
+
+
 def format_percent(points):
     """750 hundredths of a percent as 7,5% in Portuguese and 7.5% in English."""
-    text = f"{points / 100:.2f}".rstrip("0").rstrip(".")
-    return (text if get_language() == "en" else text.replace(".", ",")) + "%"
+    return format_units(points) + "%"
 
 
 def edit_money(cents):

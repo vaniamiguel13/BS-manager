@@ -1,0 +1,11 @@
+{# Approve or reject one claim. #}
+{% from "_macros.html" import csrf %}
+{% macro decision_form(expense, next=none) %}
+<form method="post" action="{{ url_for('expenses.decide', expense_id=expense.id) }}" class="review-form">
+  {{ csrf() }}<input type="hidden" name="version" value="{{ expense.version }}">{% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  <label class="visually-hidden" for="note-{{ expense.id }}">{{ _('Nota da decisão para {name}', name=expense.person.name) }}</label>
+  <input id="note-{{ expense.id }}" name="note" placeholder="{{ _('Nota (obrigatória para rejeitar)') }}" maxlength="500">
+  <button name="decision" value="aprovar" class="btn btn-success btn-sm">{{ _('Aprovar') }}</button>
+  <button name="decision" value="rejeitar" class="btn btn-danger btn-sm">{{ _('Rejeitar') }}</button>
+</form>
+{% endmacro %}

@@ -101,13 +101,13 @@ def renewals_of(user, day):
 # ── Expected payments ──
 
 def sync_charges(subscription, day):
-    """Make the unpaid payments match the agreement. Payments received or cancelled never change."""
+    """Make the unpaid payments match the agreement. Those received, invoiced or cancelled never change."""
     until = day + AHEAD
     expected = {start: (end, change) for start, end, change in periods(subscription.changes, until)
                 if subscription.charges_from is None or start >= subscription.charges_from}
     existing = {charge.period_start: charge for charge in subscription.charges}
     for start, charge in existing.items():
-        if charge.paid_on or charge.voided_on:
+        if charge.settled:
             continue
         if start not in expected:
             subscription.charges.remove(charge)
@@ -155,7 +155,8 @@ def total(query):
 
 
 def last_paid_period(subscription):
-    return max((charge.period_start for charge in subscription.charges if charge.paid_on), default=None)
+    """The start of the last period that was received or invoiced, which can no longer change."""
+    return max((charge.period_start for charge in subscription.charges if charge.paid_on or charge.invoice_id), default=None)
 
 
 # ── Changes to the agreement ──

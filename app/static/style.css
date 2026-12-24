@@ -370,6 +370,7 @@ dd { margin: 4px 0 0; }
 .request-item:last-child { padding-bottom: 0; }
 .request-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .request-heading strong { font-size: 15px; overflow-wrap: anywhere; }
+.request-heading strong > a { display: inline-block; min-height: 24px; }
 .request-heading p { color: var(--muted); font-size: 13px; margin: 5px 0 0; }
 .request-heading .badge { flex-shrink: 0; }
 .request-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 15px; font-size: 13px; color: var(--muted); }
@@ -624,7 +625,7 @@ button, .btn, .nav-item, summary, .language-switch, label.check { -webkit-user-s
 @media (max-width: 1100px) { .nav-wide-only { display: none; } } /* Tablets and phones find the calendar under "Mais". */
 @media (min-width: 1101px) {
   /* The calendar has its own place in the row, so "Mais" is only for the groups. */
-  .nav-more .menu-calendar, .nav-more.is-calendar-only { display: none; }
+  .nav-more .menu-calendar { display: none; }
   .nav-more .nav-item.for-calendar { color: #d0e0d8; background: none; box-shadow: none; }
 }
 @media (min-width: 761px) {
@@ -702,7 +703,7 @@ button, .btn, .nav-item, summary, .language-switch, label.check { -webkit-user-s
 }
 
 /* ── Dashboard: running clock, hours per day, quick work log and absences. ── */
-:root { --bar: #bcd5c8; --bar-today: var(--forest); }
+:root { --bar: #bcd5c8; --bar-today: var(--forest); --bar-out: #7f95c4; }
 .clock-elapsed { margin: 0 0 6px; }
 .clock-elapsed strong { color: #fff; font: 600 54px/1 var(--display); letter-spacing: -2.2px; font-variant-numeric: tabular-nums; }
 .clock-seconds { margin-left: 7px; color: #a9cbb9; font-size: .4em; font-weight: 500; letter-spacing: 0; }
@@ -907,11 +908,11 @@ input[type=file]::file-selector-button { margin-right: 12px; padding: 6px 12px; 
 .data-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tags { display: inline-flex; flex-wrap: wrap; gap: 5px; margin-left: 10px; vertical-align: middle; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 0 0 20px; font-size: 13px; font-weight: 600; }
-.badge-kind-potencial, .badge-stage-novo, .badge-stage-contactado, .badge-stage-demonstracao, .badge-pilot-planeado, .badge-sub-marcada, .badge-sub-teste, .badge-charge-prevista, .badge-ahead { background: var(--info-soft); color: var(--info-ink); }
-.badge-kind-cliente, .badge-stage-ganho, .badge-pilot-sucesso, .badge-sub-ativa, .badge-charge-paga { background: var(--good-soft); color: var(--good-ink); }
-.badge-kind-parceiro, .badge-kind-fornecedor, .badge-pilot-cancelado, .badge-sub-cancelada, .badge-charge-anulada, .badge-quiet { background: var(--quiet-soft); color: var(--quiet-ink); }
-.badge-stage-piloto, .badge-stage-proposta, .badge-pilot-curso, .badge-sub-pausada, .badge-near { background: var(--wait-soft); color: var(--wait-ink); }
-.badge-stage-perdido, .badge-pilot-insucesso, .badge-charge-atraso, .badge-soon { background: var(--bad-soft); color: var(--bad-ink); }
+.badge-cost-porpagar, .badge-invoice-porreceber, .badge-kind-potencial, .badge-stage-novo, .badge-stage-contactado, .badge-stage-demonstracao, .badge-pilot-planeado, .badge-sub-marcada, .badge-sub-teste, .badge-charge-prevista, .badge-ahead { background: var(--info-soft); color: var(--info-ink); }
+.badge-cost-paga, .badge-invoice-paga, .badge-kind-cliente, .badge-stage-ganho, .badge-pilot-sucesso, .badge-sub-ativa, .badge-charge-paga { background: var(--good-soft); color: var(--good-ink); }
+.badge-cost-cancelada, .badge-invoice-anulada, .badge-kind-parceiro, .badge-kind-fornecedor, .badge-pilot-cancelado, .badge-sub-cancelada, .badge-charge-anulada, .badge-quiet { background: var(--quiet-soft); color: var(--quiet-ink); }
+.badge-cost-pendente, .badge-invoice-parcial, .badge-stage-piloto, .badge-stage-proposta, .badge-pilot-curso, .badge-sub-pausada, .badge-near { background: var(--wait-soft); color: var(--wait-ink); }
+.badge-cost-rejeitada, .badge-cost-atraso, .badge-invoice-atraso, .badge-stage-perdido, .badge-pilot-insucesso, .badge-charge-atraso, .badge-soon { background: var(--bad-soft); color: var(--bad-ink); }
 :root {
   --info-soft: #e6eefc; --info-ink: #3b5984;
   --good-soft: #e3f2e9; --good-ink: #275f45;
@@ -1024,6 +1025,27 @@ th.data-number, .revenue-table .data-number { text-align: right; }
 .record-link { font-size: 14px; font-weight: 600; }
 .card > .summary-strip:last-child, .card > .form-help:last-child { margin-bottom: 0; }
 .data-table + .form-help { margin-top: 16px; }
+.budget-list li { padding: 15px 0; border-top: 1px solid var(--border); }
+.budget-list li:first-child { padding-top: 0; border-top: 0; }
+.budget-list li:last-child { padding-bottom: 0; }
+.budget-list .project-bar { display: block; }
+.budget-list + .form-help { margin-top: 16px; }
+.budget-list .entry-note { margin: 7px 0 0; }
+.budget-head { display: flex; justify-content: space-between; gap: 16px; margin: 0 0 8px; font-size: 14px; overflow-wrap: anywhere; }
+.budget-head > span { font-weight: 700; font-variant-numeric: tabular-nums; }
+.budget-past { margin-top: 18px; }
+.project-bar.is-near span { background: var(--wait-ink); }
+.project-bar.is-over span { background: var(--danger); }
+.project-bar.is-out span { background: var(--bar-out); }
+.bar-key { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--bar); }
+.bar-key.is-out { background: var(--bar-out); }
+.bar-cell .project-bar + .project-bar { margin-top: 5px; }
+.is-in { color: var(--good-ink); }
+.payment-form { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border); }
+.bank-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-top: 10px; }
+.bank-actions .board-move { margin-top: 0; }
+.bank-match { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.bank-match > span, .bank-match select { flex: 1 1 240px; min-width: 0; width: auto; margin: 0; }
 .bar-cell { width: 34%; }
 .bar-cell .project-bar { display: inline-block; width: calc(100% - 34px); vertical-align: middle; }
 .bar-count { display: inline-block; width: 28px; text-align: right; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -1044,21 +1066,29 @@ th.data-number, .revenue-table .data-number { text-align: right; }
   .data-table tbody { display: block; }
   .data-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 15px 0; border-bottom: 1px solid var(--border); }
   .data-table tr:last-child { padding-bottom: 0; border-bottom: 0; }
-  .data-table td { display: block; padding: 0; border: 0; }
+  .data-table td { display: block; padding: 0; border: 0; white-space: normal; }
+  .data-table .data-number { white-space: nowrap; }
   .data-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 600; }
   .data-table .data-main, .data-table .data-actions { grid-column: 1 / -1; font-size: 15px; }
   .data-actions { width: auto; }
   .data-actions .entry-actions { justify-content: flex-start; font-size: 13px; }
   .data-table .data-wide { grid-column: 1 / -1; }
+  .compact-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 13px 0; }
   .summary-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .data-table td:empty, .revenue-table .bar-cell, .revenue-table .is-none { display: none; }
   .revenue-table .data-main { grid-column: auto; }
+  .compact-table .data-main { grid-column: 1 / -1; }
+  .compact-table .is-none { display: block; }
   .revenue-table .data-number { text-align: left; }
   .revenue-table tfoot { display: block; }
   .revenue-table tfoot th { padding: 0; }
   .tags { display: flex; margin: 7px 0 0; }
+  .more-actions { position: static; }
+  .page-header .actions { position: relative; }
   .more-list { right: auto; left: 0; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .entry-actions a, .entry-actions button, .step-actions a, .step-actions button { min-height: 44px; }
   .step-actions a { display: inline-flex; align-items: center; }
+  .bank-actions .board-move > summary { min-height: 44px; }
 }
+@media (max-width: 360px) { .compact-table tr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

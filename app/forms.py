@@ -119,6 +119,17 @@ class Form:
             return None
         return value
 
+    def quantity(self, name):
+        """An amount with up to two decimals, in hundredths, such as 12,5 kilometres."""
+        try:
+            value = parse_money(self.raw(name))
+        except ValueError:
+            value = 0
+        if not 0 < value <= 10_000_000:
+            self.fail(name, "Indique uma quantidade superior a zero.")
+            return None
+        return value
+
     def percent(self, name):
         """A percentage up to 100 in hundredths, so 7,5 is 750. Empty is zero."""
         try:

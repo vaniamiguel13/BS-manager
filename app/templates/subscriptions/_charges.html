@@ -1,7 +1,7 @@
 {% import "_forms.html" as f %}
 {# Expected payments as a table. With named, each row starts with its customer. #}
-{% macro charge_table(charges, day, states, can_charge, named=false, next=none) %}
-<table class="data-table charge-table">
+{% macro charge_table(charges, day, states, can_charge, can_invoice=false, named=false, next=none) %}
+<table class="data-table charge-table compact-table">
   <thead><tr>{% if named %}<th>{{ _('Organização') }}</th>{% endif %}<th>{{ _('Período') }}</th><th>{{ _('Vencimento') }}</th><th>{{ _('Valor') }}</th><th>{{ _('Estado') }}</th>{% if can_charge %}<th><span class="visually-hidden">{{ _('Ações') }}</span></th>{% endif %}</tr></thead>
   <tbody>
   {% for item in charges %}
@@ -14,7 +14,7 @@
       <td data-label="{{ _('Vencimento') }}"><span class="{{ 'is-late' if state == 'atraso' }}">{{ item.due_on|d }}</span></td>
       <td data-label="{{ _('Valor') }}" class="data-number">{{ item.amount_cents|money }}</td>
       <td data-label="{{ _('Estado') }}"><span class="badge badge-charge-{{ state }}">{{ _(states[state]) }}</span>{% if item.paid_on %}<span class="entry-note">{{ item.paid_on|d }}</span>{% endif %}</td>
-      {% if can_charge %}<td class="data-actions"><span class="entry-actions">{% if state in ('prevista', 'atraso') %}{{ f.post(url_for('subscriptions.mark_paid', charge_id=item.id), _('Recebido hoje'), item.version, about=about, next=next) }}{% endif %}<a href="{{ url_for('subscriptions.edit_charge', charge_id=item.id, next=next) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ about }}</span></a></span></td>{% endif %}
+      {% if can_charge %}<td class="data-actions"><span class="entry-actions">{% if item.invoice_id %}{% if current_user.can('financas') %}<a href="{{ url_for('invoices.show', invoice_id=item.invoice_id) }}">{{ _('Ver fatura') }}<span class="visually-hidden"> {{ item.invoice.number }}</span></a>{% else %}<span class="muted">{{ _('Faturada') }}</span>{% endif %}{% else %}{% if state in ('prevista', 'atraso') %}{% if can_invoice %}<a href="{{ url_for('invoices.edit', pagamento=item.id) }}">{{ _('Registar fatura') }}<span class="visually-hidden"> {{ about }}</span></a>{% endif %}{{ f.post(url_for('subscriptions.mark_paid', charge_id=item.id), _('Recebido hoje'), item.version, about=about, next=next) }}{% endif %}<a href="{{ url_for('subscriptions.edit_charge', charge_id=item.id, next=next) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ about }}</span></a>{% endif %}</span></td>{% endif %}
     </tr>
   {% endfor %}
   </tbody>

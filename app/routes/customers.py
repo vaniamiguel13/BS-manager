@@ -146,6 +146,9 @@ def show(organisation_id):
     timeline.sort(key=lambda item: item["at"], reverse=True)
     related = [organisation.id, *db.session.scalars(db.select(Organisation.id).filter_by(merged_into_id=organisation.id))]
     changes = RecordChange.query.filter(RecordChange.organisation_id.in_(related)).order_by(RecordChange.id.desc())
+    sees_invoices = current_user.can("financas")
+    if not sees_invoices:
+        changes = changes.filter(RecordChange.kind != "invoice")
     return render_template(
         "customers/show.html", organisation=organisation, can_edit=can_edit() and not organisation.archived_at,
         may_restore=can_edit(), timeline=timeline[:limit], more=not everything and (len(timeline) > 20 or len(activities) == 20 or len(met) == 20),
@@ -153,6 +156,7 @@ def show(organisation_id):
         history=[history.describe(item) for item in changes.limit(limit)],
         last_contact=customers.last_contacts([organisation.id]).get(organisation.id),
         subscriptions=[(item, subscriptions.state_on(item, today()), subscriptions.terms_on(item, today()) or item.changes[0]) for item in organisation.subscriptions],
+        invoices=organisation.invoices if sees_invoices else [], can_invoice=current_user.can("financas", edit=True) and not organisation.archived_at,
         kinds=Organisation.KINDS, countries=COUNTRIES, activity_kinds=Activity.KINDS, activity_form=Form(_activity_defaults()))
 
 

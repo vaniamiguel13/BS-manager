@@ -116,12 +116,15 @@ class Charge(db.Model):
     paid_on = db.Column(db.Date, index=True)
     voided_on = db.Column(db.Date)
     note = db.Column(db.String(200), nullable=False, default="")
+    # Once invoiced, what is received is recorded on the invoice.
+    invoice_id = db.Column(db.Integer, db.ForeignKey("invoice.id", name="fk_charge_invoice"), index=True)
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
     __table_args__ = (db.UniqueConstraint("subscription_id", "period_start", name="uq_charge_period"),
                       db.CheckConstraint("amount_cents > 0 AND period_end >= period_start", name="ck_charge_values"),
                       db.CheckConstraint("paid_on IS NULL OR voided_on IS NULL", name="ck_charge_state"))
     subscription = db.relationship("Subscription", back_populates="charges")
+    invoice = db.relationship("Invoice", back_populates="charges")
 
     # The history lists a payment under its customer, by the first day of its period.
     @property
@@ -131,6 +134,10 @@ class Charge(db.Model):
     @property
     def title(self):
         return self.period_start.strftime("%d/%m/%Y")
+
+    @property
+    def settled(self):
+        return bool(self.paid_on or self.voided_on or self.invoice_id)
 
     def state(self, day):
         if self.voided_on:

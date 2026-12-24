@@ -11,15 +11,23 @@ DAILY = (
 )
 # Beside the daily pages on a computer, inside "Mais" on a phone.
 CALENDAR = ("calendar", "calendar", "Calendário", "calendar.index")
-# Pages of each business area, shown to the people given that area.
+# Pages of each business area: those for everyone, then those for people given that area.
 AREAS = (
-    ("comercial", "Comercial", "briefcase", (
+    ("comercial", "Comercial", (), (
         ("customers", "building", "Organizações", "customers.index"),
         ("opportunities", "target", "Oportunidades", "opportunities.index"),
         ("subscriptions", "repeat", "Subscrições", "subscriptions.index"),
         ("sales_report", "chart", "Relatório comercial", "opportunities.report"),
     )),
-    ("financas", "Finanças", "euro", (
+    ("financas", "Finanças", (
+        ("expenses", "receipt", "As minhas despesas", "expenses.index"),
+    ), (
+        ("finance", "chart", "Visão mensal", "finance.index"),
+        ("invoices", "file", "Faturas emitidas", "invoices.index"),
+        ("company_expenses", "receipt", "Despesas e contas", "expenses.company"),
+        ("bank", "bank", "Extrato bancário", "finance.bank_lines"),
+        ("budgets", "target", "Orçamentos", "finance.budgets"),
+        ("grants", "spark", "Financiamentos", "finance.grants"),
         ("charges", "euro", "Pagamentos previstos", "subscriptions.charges"),
         ("revenue", "chart", "Receita recorrente", "subscriptions.revenue"),
     )),
@@ -28,17 +36,27 @@ ADMINISTRATION = (
     ("admin", "users", "Utilizadores", "admin.users"),
     ("feedback", "message", "Comentários", "feedback.index"),
 )
+# Pages reached from an entry of the menu whose name is not that of their blueprint.
+BELOW = {
+    "company_expenses": ("expenses.edit_company", "expenses.classify", "finance.recurring", "finance.edit_recurring", "finance.rates", "finance.edit_rate"),
+    "budgets": ("finance.edit_budget",),
+    "grants": ("finance.grant", "finance.edit_grant", "finance.edit_grant_line", "finance.edit_deadline"),
+    "bank": ("finance.import_statement",),
+}
 
 
 def groups():
     """Named groups of pages this person may open."""
-    shown = [(title, icon, pages) for area, title, icon, pages in AREAS if current_user.can(area)]
-    return shown + [("Gestão", "users", ADMINISTRATION)] if current_user.is_admin else shown
+    shown = [(title, everyone + (pages if current_user.can(area) else ())) for area, title, everyone, pages in AREAS]
+    if current_user.is_admin:
+        shown.append(("Gestão", ADMINISTRATION))
+    return [group for group in shown if group[1]]
 
 
 def current():
-    """The menu entry of this page: its own endpoint when listed, otherwise its blueprint."""
-    own = {page[3]: page[0] for _area, _title, _icon, pages in AREAS for page in pages}
+    """The menu entry of this page: its own endpoint when listed, otherwise the page it belongs to or its blueprint."""
+    own = {page[3]: page[0] for _area, _title, everyone, pages in AREAS for page in everyone + pages}
+    own |= {endpoint: name for name, endpoints in BELOW.items() for endpoint in endpoints}
     return own.get(request.endpoint, request.blueprint)
 
 

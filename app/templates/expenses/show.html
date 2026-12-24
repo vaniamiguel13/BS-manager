@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% from "expenses/_decision.html" import decision_form with context %}
+{% block title %}{{ expense.description }} · Management{% endblock %}
+{% block content %}
+{% set back = url_for('expenses.index') if mine else url_for('expenses.company') %}
+<a class="back-link" href="{{ back }}">{{ icon('back') }}{{ _('As minhas despesas') if mine else _('Despesas e contas') }}</a>
+<div class="page-header record-header">
+  <div><h1>{{ expense.description }}</h1><p class="record-facts"><span class="badge badge-cost-{{ state }}">{{ _(states[state]) }}</span><span class="tag">{{ _(kinds[expense.kind]) }}</span></p></div>
+  <div class="actions">
+    {% if can_edit %}<a class="btn btn-light" href="{{ url_for({'empresa': 'expenses.edit_company', 'reembolso': 'expenses.edit', 'deslocacao': 'expenses.travel'}[expense.kind], expense_id=expense.id) }}">{{ _('Editar') }}</a>
+    {{ f.post(url_for('expenses.cancel', expense_id=expense.id), _('Cancelar despesa'), expense.version, class='btn btn-light', confirm=_('Cancelar esta despesa? Fica guardada, mas deixa de contar.')) }}{% endif %}
+    {% if can_manage and expense.is_claim and expense.status in ('pendente', 'aprovada') %}<a class="btn btn-light" href="{{ url_for('expenses.classify', expense_id=expense.id) }}">{{ _('Classificar') }}</a>{% endif %}
+  </div>
+</div>
+{% if expense.decision_note or expense.decided_by %}<p class="notice">{{ (_('Aprovada por {name}.', name=expense.decided_by.name) if expense.status == 'aprovada' else _('Rejeitada por {name}.', name=expense.decided_by.name)) if expense.status in ('aprovada', 'rejeitada') }} {{ expense.decision_note }}</p>{% endif %}
+<dl class="card fact-list">
+  <div><dt>{{ _('Total') }}</dt><dd>{{ expense.total_cents|money }}</dd></div>
+  <div><dt>{{ _('IVA') }}</dt><dd>{% if expense.kind == 'deslocacao' %}—{% else %}{{ expense.vat_cents|money }} ({{ _(vat_rates[expense.vat_rate]) }}){% endif %}</dd></div>
+  <div><dt>{{ _('Data') }}</dt><dd>{{ expense.spent_on|d }}</dd></div>
+  <div><dt>{{ _('Pessoa') if expense.is_claim else _('Registada por') }}</dt><dd>{{ expense.person.name }}</dd></div>
+  {% if expense.kind == 'deslocacao' %}<div class="fact-half"><dt>{{ _('Contas') }}</dt><dd>{{ expense.travel_units|units }} {{ _('km') if expense.travel_rate.unit == 'km' else _('dias') }} × {{ expense.travel_cents|money }} · {{ expense.travel_rate.name }}</dd></div>{% endif %}
+  <div><dt>{{ _('Categoria') }}</dt><dd>{{ _(categories[expense.category]) }}</dd></div>
+  <div><dt>{{ _('Projeto') }}</dt><dd>{{ expense.project or '—' }}</dd></div>
+  {% if expense.kind != 'deslocacao' %}<div><dt>{{ _('Fornecedor') }}</dt><dd>{{ expense.supplier or '—' }}</dd></div>{% endif %}
+  {% if expense.due_on %}<div><dt>{{ _('Pagar até') }}</dt><dd>{{ expense.due_on|d }}</dd></div>{% endif %}
+  {% if expense.paid_on %}<div><dt>{{ _('Pago em') }}</dt><dd>{{ expense.paid_on|d }}</dd></div>{% endif %}
+  {% if expense.grant_line and sees_finance %}<div class="fact-half"><dt>{{ _('Financiamento') }}</dt><dd><a href="{{ url_for('finance.grant', grant_id=expense.grant_line.grant_id) }}">{{ expense.grant_line.grant.name }}</a> · {{ expense.grant_line.name }}</dd></div>{% endif %}
+  <div class="fact-wide"><dt>{{ _('Documento') }}</dt><dd>{% if expense.file %}<a href="{{ url_for('expenses.receipt', expense_id=expense.id) }}">{{ expense.file.name }}</a> ({{ expense.file.size|file_size }}){% else %}{{ _('Sem documento') }}{% endif %}</dd></div>
+</dl>
+{% if can_decide %}
+<section class="card"><h2>{{ _('Decidir') }}</h2>{{ decision_form(expense) }}</section>
+{% elif can_manage and mine and expense.status == 'pendente' %}
+<p class="notice">{{ _('Outra pessoa de Finanças tem de aprovar este pedido. Ninguém aprova as próprias despesas.') }}</p>
+{% endif %}
+{% if can_manage and expense.status == 'aprovada' %}
+<section class="card"><h2>{{ _('Pagamento') }}</h2>
+  {% if expense.paid_on %}<p>{{ _('Pago em {date}.', date=expense.paid_on|d) }}</p>{% if not expense.bank_line %}{{ f.post(url_for('expenses.pay', expense_id=expense.id), _('Retirar o pagamento'), expense.version) }}{% else %}<p class="form-help">{{ _('Conferido com o movimento do banco de {date}.', date=expense.bank_line.booked_on|d) }}</p>{% endif %}
+  {% else %}<form method="post" action="{{ url_for('expenses.pay', expense_id=expense.id) }}" class="filters">{{ csrf() }}<input type="hidden" name="version" value="{{ expense.version }}"><label>{{ _('Pago em') }} <input type="date" name="paid_on" value="{{ day.isoformat() }}" max="{{ day.isoformat() }}" required></label><button class="btn btn-primary">{{ _('Marcar como paga') }}</button></form>{% endif %}
+</section>
+{% endif %}
+{% if budgets %}
+<section class="card"><h2>{{ _('Orçamentos') }}</h2>{% include "finance/_usage.html" %}</section>
+{% endif %}
+{% include "_history.html" %}
+{% endblock %}

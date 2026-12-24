@@ -1,0 +1,2 @@
+{# Expects form, and expense or invoice as record when it already exists. #}
+{{ f.file(form, 'file', label, '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg', 10485760, required=false, help=_('PDF ou fotografia, até 10 MB. Substitui {name}.', name=record.file.name) if record and record.file else _('PDF ou fotografia, até 10 MB.')) }}

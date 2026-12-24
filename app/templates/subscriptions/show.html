@@ -58,8 +58,8 @@
   <section class="card" id="pagamentos">
     <div class="card-header"><h2>{{ _('Pagamentos previstos') }}</h2></div>
     {% if subscription.charges %}
-    {{ charge_table(subscription.charges[:6], day, charge_states, can_charge) }}
-    {% if subscription.charges|length > 6 %}<details class="form-details"><summary>{{ _('Mais antigos') }} ({{ subscription.charges|length - 6 }})</summary>{{ charge_table(subscription.charges[6:], day, charge_states, can_charge) }}</details>{% endif %}
+    {{ charge_table(subscription.charges[:6], day, charge_states, can_charge, can_invoice) }}
+    {% if subscription.charges|length > 6 %}<details class="form-details"><summary>{{ _('Mais antigos') }} ({{ subscription.charges|length - 6 }})</summary>{{ charge_table(subscription.charges[6:], day, charge_states, can_charge, can_invoice) }}</details>{% endif %}
     {% else %}<p class="muted">{{ _('Nada por cobrar nos próximos 31 dias.') }}</p>{% endif %}
   </section>
   {% include "_history.html" %}

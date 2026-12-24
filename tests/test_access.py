@@ -89,4 +89,4 @@ def test_menu_shows_administration_only_to_administrators(staff):  # noqa: F811
     assert nav.count('<summary class="nav-item active">') == 1
     nav = re.search(r'<nav id="workspace-nav".*?</nav>', login(app).get("/calendario/").text, re.S)[0]
     assert "/admin/" not in nav and "Gestão" not in nav and "Mais" in nav
-    assert "is-calendar-only" in nav and nav.count('<summary class="nav-item active for-calendar">') == 1
+    assert "As minhas despesas" in nav and nav.count('<summary class="nav-item active for-calendar">') == 1

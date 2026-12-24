@@ -1,0 +1,11 @@
+{# What an expense is for. Expects form, categories, projects and grant_lines. #}
+<div class="grid grid-2">
+  {{ f.select(form, 'category', _('Categoria'), categories, empty=_('Escolha uma categoria')) }}
+  {{ f.text(form, 'project', _('Projeto'), limit=120, suggestions=projects) }}
+</div>
+{% if grant_lines %}
+<div class="grid grid-2">
+  {{ f.select(form, 'grant_line_id', _('Financiamento'), grant_lines, required=false, empty=_('Nenhum')) }}
+  {{ f.money(form, 'eligible', _('Valor elegível'), help=_('Em branco, conta o valor sem IVA.')) }}
+</div>
+{% endif %}

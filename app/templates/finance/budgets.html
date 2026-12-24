@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Orçamentos') }} · Management{% endblock %}
+{% block content %}
+{% set with_actions = true %}
+<div class="page-header"><h1>{{ _('Orçamentos') }}</h1>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.edit_budget') }}">{{ _('+ Novo orçamento') }}</a></div>{% endif %}</div>
+<section class="card">
+{% if current %}{% with budgets = current %}{% include "finance/_usage.html" %}{% endwith %}
+  <p class="form-help">{{ _('Contam as despesas aprovadas pela sua data, com IVA. A partir de 80% há um aviso.') }}</p>
+{% elif past %}<p class="muted">{{ _('Nenhum orçamento em vigor.') }}</p>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('target') }}</span><h3>{{ _('Ainda não há orçamentos') }}</h3><p>{{ _('Defina um limite para uma categoria ou um projeto e veja quanto já foi gasto.') }}</p></div>{% endif %}
+</section>
+{% if past %}<details class="card change-history"><summary><h2>{{ _('Terminados') }} ({{ past|length }})</h2></summary><div class="budget-past">{% with budgets = past %}{% include "finance/_usage.html" %}{% endwith %}</div></details>{% endif %}
+{% endblock %}

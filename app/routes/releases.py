@@ -9,6 +9,15 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 4, "date": date(2026, 12, 24), "items": (
+        ("As minhas despesas", "Pagou algo pela empresa? Envie o recibo ou uma deslocação e acompanhe a aprovação e o reembolso.", "expenses.index", ""),
+        ("Despesas e contas", "O que a empresa paga, os pedidos por aprovar e as despesas que se repetem, como a renda.", "expenses.company", "financas"),
+        ("Faturas emitidas", "Registe as faturas do programa certificado e veja o que falta receber. A aplicação não emite faturas.", "invoices.index", "financas"),
+        ("Visão mensal", "O que entrou, o que saiu e o que se espera nos próximos três meses. Inclui o ficheiro mensal para o contabilista.", "finance.index", "financas"),
+        ("Extrato bancário", "Importe o CSV do banco e confirme a que fatura ou despesa corresponde cada movimento.", "finance.bank_lines", "financas"),
+        ("Orçamentos", "Um limite por categoria ou projeto, com aviso a partir de 80%.", "finance.budgets", "financas"),
+        ("Financiamentos", "Rubricas, despesas elegíveis e prazos dos relatórios de cada apoio.", "finance.grants", "financas"),
+    )},
     {"number": 3, "date": date(2026, 12, 24), "items": (
         ("Subscrições", "Quem paga o quê, desde quando e quando renova. Pode começar com um teste gratuito.", "subscriptions.index", "comercial"),
         ("Planos", "Os preços de partida por mês, trimestre ou ano. Mudar um plano não altera o que já foi acordado.", "subscriptions.plans", "comercial"),

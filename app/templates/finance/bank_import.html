@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ _('Importar extrato') }} · Management{% endblock %}
+{% block content %}
+{% set back = url_for('finance.bank_lines') %}
+<div class="page-intro"><div><h1>{{ _('Importar extrato') }}</h1></div></div>
+{% if lines is none %}
+<form method="post" class="card form-narrow" enctype="multipart/form-data">
+  {{ csrf() }}
+  <p class="form-help">{{ _('No site do banco, exporte os movimentos em CSV. O ficheiro precisa de colunas com data, descrição e valor, ou débito e crédito. Antes de guardar, verá o que foi lido.') }}</p>
+  {{ f.file(form, 'file', _('Ficheiro CSV'), '.csv,.txt,text/csv,text/plain', 1048576) }}
+  {{ f.buttons(back, _('Ver os movimentos')) }}
+</form>
+{% else %}
+{% set new = lines|rejectattr('known')|list %}
+<section class="card">
+  <div class="summary-strip summary-money">
+    <p>{{ _('Movimentos novos') }} <strong>{{ new|length }}</strong></p>
+    <p>{{ _('Já importados') }} <strong>{{ lines|length - new|length }}</strong></p>
+    <p>{{ _('Entradas') }} <strong>{{ new|map(attribute='amount_cents')|select('gt', 0)|sum|money }}</strong></p>
+    <p>{{ _('Saídas') }} <strong>{{ (-(new|map(attribute='amount_cents')|select('lt', 0)|sum))|money }}</strong></p>
+  </div>
+  {% if new %}
+  <form method="post" enctype="multipart/form-data" class="import-confirm">
+    {{ csrf() }}<input type="hidden" name="confirmed" value="1"><textarea name="text" hidden>
+{{ text }}</textarea>
+    <div class="actions"><button class="btn btn-primary">{{ _('Importar') }}</button><a class="btn btn-light" href="{{ url_for('finance.import_statement') }}">{{ _('Escolher outro ficheiro') }}</a></div>
+  </form>
+  {% else %}<p class="notice">{{ _('Não há nada de novo neste ficheiro.') }}</p><a class="btn btn-light" href="{{ url_for('finance.import_statement') }}">{{ _('Escolher outro ficheiro') }}</a>{% endif %}
+</section>
+{% if new %}
+<section class="card">
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Descrição') }}</th><th>{{ _('Data') }}</th><th>{{ _('Valor') }}</th><th>{{ _('Saldo') }}</th></tr></thead>
+    <tbody>{% for line in new[:100] %}<tr>
+      <td class="data-main"><strong>{{ line.description }}</strong></td><td data-label="{{ _('Data') }}">{{ line.booked_on|d }}</td>
+      <td data-label="{{ _('Valor') }}" class="data-number">{{ line.amount_cents|money }}</td><td data-label="{{ _('Saldo') }}" class="data-number">{{ line.balance_cents|money if line.balance_cents is not none else '—' }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% if new|length > 100 %}<p class="form-help">{{ _('Mostram-se os primeiros 100. São importados todos.') }}</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

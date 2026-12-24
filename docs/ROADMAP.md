@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 3 are built. The demo has not been updated yet.
-Releases 4 to 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 4 are built. The demo has not been updated yet.
+Releases 5 to 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -120,8 +120,30 @@ Data: `plan`, `subscription`, `subscription_change`, `charge`.
 
 ## Release 4: Finance
 
-This is internal control, not official accounting. See
-[What we will not build](#what-we-will-not-build).
+Built on 2026-12-24 with migration `0008_finance`, except 4.12. This is internal control,
+not official accounting. See [What we will not build](#what-we-will-not-build).
+
+Everyone has My expenses, for what they ask to be repaid. The other pages are under
+Finanças, for people given that area.
+
+- Only the person who asked and Finance can see a claim and its receipt. The author can
+  change it until it is decided, and nobody approves their own.
+- An invoice is copied from the certified program. When it covers a subscription period,
+  payments are recorded on the invoice and the period follows.
+- Finance sets the travel rates. The app does not check them against tax-free limits. A
+  claim keeps the rate of the day it was sent.
+- A repeating cost appears 31 days ahead. Changing it never touches a period that is due,
+  paid or has a document.
+- Budgets count approved expenses with VAT and warn from 80%. A warning blocks nothing.
+- A grant counts the eligible amount, which is the amount before VAT unless another is given.
+- The monthly view uses the day money moved. A subscription payment without an invoice
+  counts with 23% VAT for customers in Portugal and without VAT for others.
+- A bank movement belongs to one invoice payment or one expense. The app only suggests,
+  and importing the same movements twice adds nothing. Column names of common Portuguese
+  exports are recognised, but no real statement has been tried yet.
+- Projects are free text until Release 5.
+
+4.12 is open. It needs a contract and an account with the certified provider.
 
 | ID | Feature | Size |
 | --- | --- | --- |
@@ -138,7 +160,8 @@ This is internal control, not official accounting. See
 | 4.11 | **Bank import.** CSV statement matched to invoices and expenses, always confirmed by a person | L |
 | 4.12 | **Certified invoicing connection.** Create the invoice in the company's certified provider and store the result here | L |
 
-Data: `expense`, `expense_claim`, `invoice_record`, `payment`, `bill`, `budget`.
+Data: `expense` (claims, trips and bills), `travel_rate`, `recurring_cost`, `invoice`,
+`payment`, `budget`, `funding_grant`, `grant_line`, `grant_deadline`, `bank_line`.
 
 ## Release 5: Projects and tasks
 
@@ -230,7 +253,7 @@ Choices made so work can start. All can change after Vânia tries them.
 | --- | --- |
 | Who sees customers and money? | Only administrators and people given that area |
 | Sales stages | New, Contacted, Demonstration, Pilot, Proposal, Won, Lost |
-| Currency and VAT | Euro only. Amounts entered before VAT, with 23% preselected and editable |
+| Currency and VAT | Euro only. Prices and invoices are entered before VAT and receipts with VAT, with 23% preselected and editable |
 | Cancelling a subscription | Takes effect at the end of the paid period |
 | New subscriptions | 12 months, 30 days' notice, 30 days to pay. All three are editable |
 | Approving expenses | Never your own claim |

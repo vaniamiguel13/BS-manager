@@ -1,0 +1,6 @@
+{# The total paid and the VAT inside it. Expects form and vat_rates. #}
+<div class="grid grid-2">
+  {{ f.money(form, 'total', _('Total pago'), required=true, help=_('Com IVA, como no recibo.')) }}
+  {{ f.select(form, 'vat_rate', _('IVA'), vat_rates) }}
+</div>
+<div data-when="vat_rate=outra">{{ f.money(form, 'vat', _('Valor do IVA'), help=_('Só para outra taxa ou várias taxas no mesmo recibo.')) }}</div>

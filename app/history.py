@@ -7,19 +7,24 @@ from . import db
 from .countries import COUNTRIES
 from .i18n import gettext as _
 from .models import Opportunity, Organisation, OrganisationFile, Pilot, RecordChange
+from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
 from .models.subscriptions import INTERVALS
-from .money import format_money, format_percent
+from .money import format_money, format_percent, format_units
 from .utils import format_recorded
 
 KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
     "follow_up": "Próximo passo", "organisation_file": "Ficheiro", "activity": "Registo de contacto",
     "plan": "Plano", "subscription": "Subscrição", "charge": "Pagamento",
+    "expense": "Despesa", "invoice": "Fatura", "budget": "Orçamento", "recurring_cost": "Despesa recorrente", "travel_rate": "Valor de deslocação",
+    "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
     "arquivou": "{person} arquivou", "reativou": "{person} reativou", "juntou": "{person} juntou outra organização",
     "importou": "{person} importou", "corrigiu": "{person} corrigiu", "desfez": "{person} desfez uma alteração",
+    "aprovou": "{person} aprovou", "rejeitou": "{person} rejeitou", "recebeu": "{person} registou um pagamento",
+    "creditou": "{person} registou uma nota de crédito", "retirou": "{person} apagou um pagamento",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -33,14 +38,23 @@ FIELDS = {
     "amount_cents": "Valor por período", "effective_on": "A partir de", "reason": "Motivo", "trial_ends_on": "Fim do teste",
     "term_months": "Duração do contrato (meses)", "notice_days": "Aviso prévio (dias)", "payment_days": "Prazo de pagamento (dias)",
     "charges_from": "Acompanhar pagamentos desde", "note": "Notas", "renewal_confirmed_on": "Renovação confirmada", "paid_on": "Recebido em",
-    "voided_on": "Anulado em",
+    "voided_on": "Anulado em", "supplier": "Fornecedor", "category": "Categoria", "project": "Projeto", "spent_on": "Data", "total_cents": "Total",
+    "vat_rate": "IVA", "vat_cents": "Valor do IVA", "net_cents": "Valor sem IVA", "travel_rate": "Tipo", "travel_units": "Quilómetros ou dias",
+    "travel_cents": "Valor por unidade", "decision_note": "Nota da decisão", "grant_line": "Financiamento", "eligible_cents": "Valor elegível", "file": "Documento",
+    "number": "Número da fatura", "organisation": "Organização", "issued_on": "Data", "unit": "Pago por", "cents": "Valor", "first_on": "De", "last_on": "Até",
+    "funder": "Entidade financiadora", "reference": "Referência", "done_on": "Cumprido em",
+    # The same field may have another name on one kind of record.
+    ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
+    ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar",
 }
 # Fields whose stored code stands for a label.
 CHOICES = {
     ("organisation", "kind"): Organisation.KINDS, ("organisation", "country"): COUNTRIES,
     ("opportunity", "stage"): Opportunity.STAGES, ("opportunity", "lost_reason"): Opportunity.LOST_REASONS,
     ("pilot", "status"): Pilot.STATUSES, ("organisation_file", "kind"): OrganisationFile.KINDS,
-    ("subscription", "interval"): INTERVALS,
+    ("subscription", "interval"): INTERVALS, ("recurring_cost", "interval"): INTERVALS, ("expense", "status"): Expense.STATES | {Expense.APPROVED: "Aprovada"},
+    ("travel_rate", "unit"): TravelRate.UNITS, **{(kind, "category"): CATEGORIES for kind in ("expense", "recurring_cost", "budget")},
+    **{(kind, "vat_rate"): VAT_RATES for kind in ("expense", "recurring_cost", "invoice")},
 }
 
 
@@ -96,8 +110,10 @@ def _shown(kind, name, value):
         return _("Sim")
     if (kind, name) in CHOICES:
         return _(CHOICES[kind, name].get(value, value))
-    if name.endswith("_cents"):
+    if name.endswith("cents"):
         return format_money(value)
+    if name.endswith("_units"):
+        return format_units(value)
     if name.endswith("_points"):
         return format_percent(value)
     return format_recorded(value)
@@ -108,7 +124,7 @@ def describe(entry):
     person = entry.actor.name if entry.actor else _("Sistema")
     fields = []
     for name, values in entry.changes.items():
-        label = _(FIELDS.get(name, name))
+        label = _(FIELDS.get((entry.kind, name)) or FIELDS.get(name, name))
         # Personal details are never copied into the history, only the fact that they changed.
         fields.append((label, None) if values is None else (label, [_shown(entry.kind, name, value) for value in values]))
     return {"sentence": _(ACTIONS[entry.action], person=person), "kind": _(KINDS.get(entry.kind, entry.kind)),

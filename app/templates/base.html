@@ -54,11 +54,11 @@
     {% set current = nav_current == prefix %}
     <a href="{{ url_for(endpoint) }}" class="nav-item{{ ' active' if current }}{{ ' nav-wide-only' if prefix == 'calendar' }}" {% if current %}aria-current="page"{% endif %}><span class="nav-glyph">{{ icon(glyph) }}{% if prefix == 'attendance' and clocked_in %}<span class="nav-live" title="{{ _('A trabalhar') }}"></span>{% endif %}</span>{% if prefix == 'dashboard' %}<span class="nav-wide">{{ _('Página inicial') }}</span><span class="nav-short">{{ _('Início') if language == 'pt' else _('Página inicial') }}</span>{% else %}<span>{{ _(label) }}</span>{% endif %}{% if prefix == 'attendance' and clocked_in %}<span class="visually-hidden"> · {{ _('A trabalhar') }}</span>{% endif %}</a>
     {% endfor %}
-    <details class="nav-more{{ ' is-calendar-only' if not nav_groups }}" name="workspace-menu">
-      <summary class="nav-item{% if nav_current == 'calendar' %} active for-calendar{% elif nav_groups|map(attribute=2)|sum(start=())|map('first')|select('equalto', nav_current)|list %} active{% endif %}"><span class="nav-glyph">{{ icon('menu') }}</span><span>{{ _('Mais') }}</span></summary>
+    <details class="nav-more" name="workspace-menu">
+      <summary class="nav-item{% if nav_current == 'calendar' %} active for-calendar{% elif nav_groups|map(attribute=1)|sum(start=())|map('first')|select('equalto', nav_current)|list %} active{% endif %}"><span class="nav-glyph">{{ icon('menu') }}</span><span>{{ _('Mais') }}</span></summary>
       <div class="account-dropdown">
         <div class="menu-calendar">{{ menu_link(*nav_calendar) }}</div>
-        {% for title, glyph, pages in nav_groups %}<div class="menu-group"><p class="menu-title">{{ _(title) }}</p>{% for page in pages %}{{ menu_link(*page) }}{% endfor %}</div>{% endfor %}
+        {% for title, pages in nav_groups %}<div class="menu-group"><p class="menu-title">{{ _(title) }}</p>{% for page in pages %}{{ menu_link(*page) }}{% endfor %}</div>{% endfor %}
         <a class="menu-separate" href="{{ url_for('feedback.new', pagina=feedback_page()) }}" data-feedback>{{ icon('message') }}{{ _('Enviar comentário') }}</a>
       </div>
     </details>

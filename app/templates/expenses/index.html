@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('As minhas despesas') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('As minhas despesas') }}</h1><div class="actions"><a class="btn btn-primary" href="{{ url_for('expenses.edit') }}">{{ _('+ Pedir reembolso') }}</a>{% if has_rates %}<a class="btn btn-light" href="{{ url_for('expenses.travel') }}">{{ _('+ Deslocação') }}</a>{% endif %}</div></div>
+<section class="card">
+{% if page.total %}
+  <div class="summary-strip summary-money">
+    <p>{{ _('Por aprovar') }} <strong>{{ waiting[1]|money }}</strong></p>
+    <p>{{ _('Por reembolsar') }} <strong>{{ repay[1]|money }}</strong></p>
+  </div>
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Data') }}</th><th>{{ _('Total') }}</th><th>{{ _('Estado') }}</th></tr></thead>
+    <tbody>{% for item in page.items %}{% set state = item.state(day) %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ _(categories[item.category]) }}{% if item.project %} · {{ item.project }}{% endif %}</span></td>
+        <td data-label="{{ _('Data') }}">{{ item.spent_on|d }}</td>
+        <td data-label="{{ _('Total') }}" class="data-number">{{ item.total_cents|money }}</td>
+        <td data-label="{{ _('Estado') }}"><span class="badge badge-cost-{{ state }}">{{ _(states[state]) }}</span>{% if item.paid_on %}<span class="entry-note">{{ item.paid_on|d }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('receipt') }}</span><h3>{{ _('Ainda não pediu reembolsos') }}</h3><p>{{ _('Pagou algo pela empresa? Envie o recibo e acompanhe aqui a aprovação e o pagamento.') }}</p></div>{% endif %}
+</section>
+{{ f.pager(page) }}
+{% endblock %}

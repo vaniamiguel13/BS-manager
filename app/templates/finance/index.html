@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import month_nav with context %}
+{% block title %}{{ _('Visão mensal') }} · Management{% endblock %}
+{% block content %}
+{% macro bar(value, top) %}<td class="bar-cell" aria-hidden="true"><span class="project-bar"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span></td>{% endmacro %}
+{% macro amount(label, cents, strong=false) %}<td data-label="{{ label }}" class="data-number{{ ' is-none' if not cents }}">{% if cents %}{% if strong %}<strong{% if cents < 0 %} class="is-late"{% endif %}>{{ cents|money(0) }}</strong>{% else %}{{ cents|money(0) }}{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>{% endmacro %}
+<div class="page-header"><h1>{{ _('Visão mensal') }}</h1><div class="actions"><a class="btn btn-light" href="{{ url_for('finance.accountant', mes=first.strftime('%Y-%m')) }}">{{ _('Ficheiro para o contabilista') }}</a></div></div>
+{{ month_nav('finance.index', first, previous.strftime('%Y-%m'), following.strftime('%Y-%m'), current=day) }}
+<div class="record-layout">
+<div class="record-main">
+<section class="card">
+  <div class="summary-strip summary-money">
+    <p>{{ _('Recebido') }} <strong>{{ month.received|money }}</strong></p>
+    <p>{{ _('Pago') }} <strong>{{ month.spent|money }}</strong></p>
+    <p>{{ _('Diferença') }} <strong{% if month.result < 0 %} class="is-late"{% endif %}>{{ month.result|money }}</strong></p>
+  </div>
+  <p class="form-help">{{ _('Com IVA, pela data em que o dinheiro entrou ou saiu.') }}</p>
+</section>
+<section class="card">
+  <h2>{{ _('Previsão') }}</h2>
+  <table class="data-table revenue-table compact-table">
+    <thead><tr><th>{{ _('Mês') }}</th><th class="data-number">{{ _('A receber') }}</th><th class="data-number">{{ _('A pagar') }}</th><th class="data-number">{{ _('Diferença') }}</th>{% if statement %}<th class="data-number">{{ _('Saldo no fim') }}</th>{% endif %}</tr></thead>
+    <tbody>{% for row in outlook %}<tr>
+      <td class="data-main">{{ row.month|month_label }}</td>{{ amount(_('A receber'), row.received) }}{{ amount(_('A pagar'), row.spent) }}{{ amount(_('Diferença'), row.result, true) }}{% if statement %}{{ amount(_('Saldo no fim'), row.balance, true) }}{% endif %}</tr>{% endfor %}</tbody>
+  </table>
+  <p class="form-help">{% if statement %}{{ _('Parte do saldo de {amount} no extrato de {date}.', amount=statement.balance_cents|money, date=statement.booked_on|d) }} {% endif %}{{ _('Conta com faturas por receber, subscrições, despesas por pagar e despesas recorrentes. O que está em atraso conta no mês atual.') }}</p>
+</section>
+<section class="card">
+  <h2>{{ _('Últimos 12 meses') }}</h2>
+  {% set top = (past|map(attribute='received')|list + past|map(attribute='spent')|list)|max %}
+  <table class="data-table revenue-table compact-table">
+    <thead><tr><th>{{ _('Mês') }}</th><th aria-hidden="true"></th><th class="data-number"><span class="bar-key"></span>{{ _('Recebido') }}</th><th class="data-number"><span class="bar-key is-out"></span>{{ _('Pago') }}</th><th class="data-number">{{ _('Diferença') }}</th></tr></thead>
+    <tbody>{% for row in past|reverse %}<tr>
+      <td class="data-main"><a href="{{ url_for('finance.index', mes=row.month.strftime('%Y-%m')) }}">{{ row.month|month_label }}</a></td>
+      <td class="bar-cell" aria-hidden="true"><span class="project-bar"><span style="width: {{ (100 * row.received / top)|round|int if top else 0 }}%"></span></span><span class="project-bar is-out"><span style="width: {{ (100 * row.spent / top)|round|int if top else 0 }}%"></span></span></td>
+      {{ amount(_('Recebido'), row.received) }}{{ amount(_('Pago'), row.spent) }}{{ amount(_('Diferença'), row.result, true) }}</tr>{% endfor %}</tbody>
+  </table>
+</section>
+</div>
+<div class="record-side">
+<section class="card">
+  <h2>{{ _('Pago por categoria') }}</h2>
+  {% if categories %}<table class="bar-table"><tbody>{% for label, cents in categories %}<tr><th scope="row">{{ _(label) }}</th>{{ bar(cents, categories[0][1]) }}<td class="data-number">{{ cents|money(0) }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}<p class="muted">{{ _('Nada pago neste mês.') }}</p>{% endif %}
+</section>
+{% if tight %}
+<section class="card">
+  <div class="card-header"><h2>{{ _('Orçamentos no limite') }}</h2></div>
+  {% with budgets = tight %}{% include "finance/_usage.html" %}{% endwith %}
+</section>
+{% endif %}
+</div>
+</div>
+{% endblock %}

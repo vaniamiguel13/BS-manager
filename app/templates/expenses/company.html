@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% from "expenses/_decision.html" import decision_form with context %}
+{% block title %}{{ _('Despesas e contas') }} · Management{% endblock %}
+{% block content %}
+{% set here = language_return_url() %}
+<div class="page-header"><h1>{{ _('Despesas e contas') }}</h1><div class="actions">
+  {% if can_manage %}<a class="btn btn-primary" href="{{ url_for('expenses.edit_company') }}">{{ _('+ Nova despesa') }}</a>{% endif %}
+  <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list"><a href="{{ url_for('finance.recurring') }}">{{ _('Despesas recorrentes') }}</a><a href="{{ url_for('finance.rates') }}">{{ _('Valores de deslocação') }}</a><a href="{{ url_for('expenses.export', **request.args) }}">{{ _('Exportar CSV') }}</a></div></details>
+</div></div>
+{% if pending %}
+<section class="card" aria-labelledby="pending-title"><div class="card-header"><h2 id="pending-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div>
+  <div class="review-list">{% for item in pending %}
+    <article class="review-item">
+      <div class="request-heading"><div><strong><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a></strong><p>{{ item.person.name }} · {{ item.spent_on|d }} · {{ _(categories[item.category]) }}{% if item.project %} · {{ item.project }}{% endif %}</p></div><span class="request-days">{{ item.total_cents|money }}</span></div>
+      <p class="request-note">{% if item.file %}<a href="{{ url_for('expenses.receipt', expense_id=item.id) }}">{{ item.file.name }}</a>{% else %}{{ _('Sem documento') }}{% endif %}</p>
+      {{ decision_form(item, here) }}
+    </article>{% endfor %}</div>
+</section>
+{% endif %}
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if filters.state == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Categoria') }} <select name="categoria"><option value="">{{ _('Todas') }}</option>{% for value, label in categories.items() %}<option value="{{ value }}" {{ 'selected' if filters.category == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  {% if projects %}<label>{{ _('Projeto') }} <select name="projeto"><option value="">{{ _('Todos') }}</option>{% for name in projects %}<option {{ 'selected' if filters.project == name }}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+  <label>{{ _('De') }} <input type="date" name="de" value="{{ filters.first.isoformat() if filters.first }}"></label>
+  <label>{{ _('Até') }} <input type="date" name="ate" value="{{ filters.last.isoformat() if filters.last }}"></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+<section class="card">
+{% if page.total %}
+  <div class="summary-strip summary-money"><p>{{ _('Total') }} <strong>{{ total[1]|money }}</strong> {{ _('1 despesa') if total[0] == 1 else _('{n} despesas', n=total[0]) }}</p></div>
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Data') }}</th><th>{{ _('Total') }}</th><th>{{ _('Estado') }}</th></tr></thead>
+    <tbody>{% for item in page.items %}{% set state = item.state(day) %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ [item.person.name if item.is_claim else item.supplier, _(categories[item.category]), item.project, _('recorrente') if item.recurring_id else '']|select|join(' · ') }}</span></td>
+        <td data-label="{{ _('Data') }}">{{ item.spent_on|d }}</td>
+        <td data-label="{{ _('Total') }}" class="data-number">{{ item.total_cents|money }}</td>
+        <td data-label="{{ _('Estado') }}"><span class="badge badge-cost-{{ state }}">{{ _(expense_states[state]) }}</span>{% if item.paid_on %}<span class="entry-note">{{ item.paid_on|d }}</span>{% elif item.due_on and state in ('porpagar', 'atraso') %}<span class="entry-note">{{ _('até {date}', date=item.due_on|d) }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table>
+{% elif any_items %}<p class="muted">{{ _('Nenhuma despesa com estes filtros.') }}</p>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('receipt') }}</span><h3>{{ _('Ainda não há despesas') }}</h3><p>{{ _('Registe o que a empresa paga. Os pedidos de reembolso da equipa também aparecem aqui.') }}</p></div>{% endif %}
+</section>
+{{ f.pager(page) }}
+{% endblock %}

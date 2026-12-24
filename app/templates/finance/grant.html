@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ grant.name }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('finance.grants') }}">{{ icon('back') }}{{ _('Financiamentos') }}</a>
+<div class="page-header record-header"><div><h1>{{ grant.name }}</h1></div>
+  {% if may_restore %}<div class="actions">{% if can_manage %}<a class="btn btn-light" href="{{ url_for('finance.edit_grant', grant_id=grant.id) }}">{{ _('Editar') }}</a>{% endif %}{{ f.post(url_for('finance.archive_grant', grant_id=grant.id), _('Reativar') if grant.archived_at else _('Arquivar'), grant.version, class='btn btn-light') }}</div>{% endif %}</div>
+{% if grant.archived_at %}<p class="notice">{{ _('Financiamento arquivado. Reative-o para voltar a alterar.') }}</p>{% endif %}
+<dl class="card fact-list">
+  <div><dt>{{ _('Entidade financiadora') }}</dt><dd>{{ grant.funder or '—' }}</dd></div>
+  <div><dt>{{ _('Referência') }}</dt><dd>{{ grant.reference or '—' }}</dd></div>
+  <div><dt>{{ _('Início') }}</dt><dd>{{ grant.starts_on|d }}</dd></div>
+  <div><dt>{{ _('Fim') }}</dt><dd>{{ grant.ends_on|d }}</dd></div>
+  {% if grant.note %}<div class="fact-wide"><dt>{{ _('Notas') }}</dt><dd class="pre-line">{{ grant.note }}</dd></div>{% endif %}
+</dl>
+<div class="record-layout">
+<div class="record-side">
+<section class="card" id="prazos">
+  <div class="card-header"><h2>{{ _('Prazos') }}</h2>{% if can_manage %}<a class="btn btn-light btn-sm" href="{{ url_for('finance.edit_deadline', grant_id=grant.id) }}">{{ _('+ Novo') }}<span class="visually-hidden"> {{ _('prazo') }}</span></a>{% endif %}</div>
+  {% if grant.deadlines %}<ul class="plain step-list">{% for item in grant.deadlines %}<li{% if item.done_on %} class="is-done"{% endif %}>
+    <div class="step-copy"><strong>{{ item.title }}</strong><span class="entry-note{{ ' is-late' if not item.done_on and item.due_on < day }}">{% if item.done_on %}{{ _('Cumprido em {date}', date=item.done_on|d) }}{% else %}{{ item.due_on|d }}{% endif %}</span></div>
+    {% if can_manage %}<div class="step-actions">{% if not item.done_on %}<a href="{{ url_for('finance.edit_deadline', deadline_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.title }}</span></a>{% endif %}{{ f.post(url_for('finance.finish_deadline', deadline_id=item.id), _('Reabrir') if item.done_on else _('Concluir'), item.version, about=item.title) }}</div>{% endif %}</li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ _('Nada marcado.') }}</p>{% endif %}
+</section>
+</div>
+<div class="record-main">
+<section class="card" id="rubricas">
+  <div class="card-header"><h2>{{ _('Rubricas') }}</h2>{% if can_manage %}<a class="btn btn-light btn-sm" href="{{ url_for('finance.edit_grant_line', grant_id=grant.id) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('rubrica') }}</span></a>{% endif %}</div>
+  {% if rows %}<ul class="plain budget-list">{% for row in rows %}<li>
+    <p class="budget-head">{% if can_manage %}<a href="{{ url_for('finance.edit_grant_line', line_id=row.line.id) }}"><strong>{{ row.line.name }}</strong></a>{% else %}<strong>{{ row.line.name }}</strong>{% endif %}<span class="{{ 'is-late' if row.left < 0 }}">{{ row.percent }}%</span></p>
+    <span class="project-bar{{ ' is-over' if row.left < 0 }}" aria-hidden="true"><span style="width: {{ [row.percent, 100]|min }}%"></span></span>
+    <p class="entry-note">{{ _('{spent} de {amount}', spent=row.used|money, amount=row.line.amount_cents|money) }} · {% if row.left < 0 %}<span class="is-late">{{ _('{amount} acima', amount=(-row.left)|money) }}</span>{% else %}{{ _('faltam {amount}', amount=row.left|money) }}{% endif %}</p></li>{% endfor %}</ul>
+    <p class="form-help">{{ _('Conta o valor elegível das despesas aprovadas.') }}</p>
+  {% else %}<p class="muted">{{ _('Acrescente as rubricas do orçamento aprovado para lhes associar despesas.') }}</p>{% endif %}
+</section>
+<section class="card" id="despesas">
+  <div class="card-header"><h2>{{ _('Despesas associadas') }}</h2></div>
+  {% if expenses %}<ul class="plain entry-list">{% for item in expenses %}{% set state = item.state(day) %}<li class="entry-row">
+    <div><a href="{{ url_for('expenses.show', expense_id=item.id) }}"><strong>{{ item.description }}</strong></a><span class="entry-note">{{ item.spent_on|d }} · {{ item.grant_line.name }}</span></div>
+    <div class="entry-side"><strong>{{ (item.eligible_cents if item.eligible_cents is not none else item.net_cents)|money }}</strong><span class="badge badge-cost-{{ state }}">{{ _(states[state]) }}</span></div></li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ _('Nenhuma. Escolha o financiamento ao registar ou classificar uma despesa.') }}</p>{% endif %}
+</section>
+</div>
+</div>
+{% endblock %}

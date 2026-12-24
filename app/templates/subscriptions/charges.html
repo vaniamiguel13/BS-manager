@@ -23,7 +23,7 @@
     {% if not state %}<p>{{ _('Dos quais em atraso') }} <strong>{{ late[1]|money }}</strong> {{ counted(late[0]) }}</p>{% endif %}
   </div>
   {% if page.items %}
-  {{ charge_table(page.items, day, charge_states, can_charge, named=true, next=here) }}
+  {{ charge_table(page.items, day, charge_states, can_charge, can_invoice, named=true, next=here) }}
   {% else %}<p class="muted">{{ _('Nenhum pagamento neste estado.') }}</p>{% endif %}
 </section>
 {{ f.pager(page) }}

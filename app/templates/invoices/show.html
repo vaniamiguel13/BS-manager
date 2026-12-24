@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ invoice.number }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('invoices.index') }}">{{ icon('back') }}{{ _('Faturas emitidas') }}</a>
+<div class="page-header record-header">
+  <div><h1>{{ invoice.number }}</h1><p class="record-facts"><span class="badge badge-invoice-{{ state }}">{{ _(states[state]) }}</span></p></div>
+  {% if can_manage %}<div class="actions">
+    {% if not invoice.voided_on %}<a class="btn btn-light" href="{{ url_for('invoices.edit', invoice_id=invoice.id) }}">{{ _('Editar') }}</a>{% endif %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      {{ f.post(url_for('invoices.void', invoice_id=invoice.id), _('Repor fatura') if invoice.voided_on else _('Marcar como anulada'), invoice.version, confirm=none if invoice.voided_on else _('Marcar como anulada? Faça-o só depois de a anular no programa certificado.')) }}
+      {{ f.post(url_for('invoices.delete', invoice_id=invoice.id), _('Apagar do registo'), invoice.version, confirm=_('Apagar esta fatura do registo? Use só se foi registada por engano.')) }}
+    </div></details>
+  </div>{% endif %}
+</div>
+<dl class="card fact-list">
+  <div class="fact-half"><dt>{{ _('Organização') }}</dt><dd>{% if sees_customers %}<a href="{{ url_for('customers.show', organisation_id=invoice.organisation_id) }}">{{ invoice.organisation.name }}</a>{% else %}{{ invoice.organisation.name }}{% endif %}{% if invoice.organisation.tax_number %} · {{ _('NIF') }} {{ invoice.organisation.tax_number }}{% endif %}</dd></div>
+  <div><dt>{{ _('Data') }}</dt><dd>{{ invoice.issued_on|d }}</dd></div>
+  <div><dt>{{ _('Vencimento') }}</dt><dd>{{ invoice.due_on|d }}</dd></div>
+  <div><dt>{{ _('Valor sem IVA') }}</dt><dd>{{ invoice.net_cents|money }}</dd></div>
+  <div><dt>{{ _('IVA') }}</dt><dd>{{ invoice.vat_cents|money }} ({{ _(vat_rates[invoice.vat_rate]) }})</dd></div>
+  <div><dt>{{ _('Total') }}</dt><dd><strong>{{ invoice.total_cents|money }}</strong></dd></div>
+  <div><dt>{{ _('Por receber') }}</dt><dd><strong>{{ invoice.balance_cents|money }}</strong></dd></div>
+  {% if invoice.charges %}<div class="fact-half"><dt>{{ _('Subscrição') }}</dt><dd>{% for charge in invoice.charges %}<a href="{{ url_for('subscriptions.show', subscription_id=charge.subscription_id) }}#pagamentos">{{ charge.period_start|d }} – {{ charge.period_end|d }}</a>{% endfor %}</dd></div>{% endif %}
+  <div class="fact-half"><dt>{{ _('Documento') }}</dt><dd>{% if invoice.file %}<a href="{{ url_for('invoices.document', invoice_id=invoice.id) }}">{{ invoice.file.name }}</a> ({{ invoice.file.size|file_size }}){% else %}{{ _('Sem documento') }}{% endif %}</dd></div>
+  {% if invoice.note %}<div class="fact-wide"><dt>{{ _('Notas') }}</dt><dd class="pre-line">{{ invoice.note }}</dd></div>{% endif %}
+</dl>
+{% if invoice.payments or not invoice.voided_on %}
+<section class="card" id="pagamentos">
+  <div class="card-header"><h2>{{ _('Pagamentos') }}</h2></div>
+  {% if invoice.payments %}<ul class="plain entry-list">{% for item in invoice.payments %}<li class="entry-row">
+    <div><strong>{{ _(kinds[item.kind]) }}</strong><span class="entry-note">{{ item.paid_on|d }}{% if item.note %} · {{ item.note }}{% endif %}{% if item.bank_line %} · {{ _('conferido no banco') }}{% endif %}</span></div>
+    <div class="entry-side"><strong>{{ item.amount_cents|money }}</strong>{% if can_manage and not item.bank_line %}{{ f.post(url_for('invoices.remove_payment', payment_id=item.id), _('Apagar'), about=_(kinds[item.kind]) ~ ' ' ~ item.amount_cents|money, class='link danger', confirm=_('Apagar este pagamento?')) }}{% endif %}</div></li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ _('Ainda não foi recebido nada.') }}</p>{% endif %}
+  {% if can_manage and invoice.balance_cents %}
+  <form method="post" action="{{ url_for('invoices.add_payment', invoice_id=invoice.id) }}" class="payment-form">
+    {% with form = payment_form %}{{ f.hidden(form) }}
+    <h3>{{ _('Registar pagamento') }}</h3>
+    <div class="grid grid-2">
+      {{ f.select(form, 'kind', _('Tipo'), kinds) }}{{ f.money(form, 'amount', _('Valor'), required=true) }}
+      {{ f.date(form, 'paid_on', _('Data'), required=true) }}{{ f.text(form, 'note', _('Nota'), limit=200, placeholder=_('ex.: número da nota de crédito')) }}
+    </div>{% endwith %}
+    <button class="btn btn-primary">{{ _('Guardar') }}</button>
+  </form>{% endif %}
+</section>
+{% endif %}
+{% include "_history.html" %}
+{% endblock %}

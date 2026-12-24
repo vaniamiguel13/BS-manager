@@ -82,7 +82,7 @@
 </div>
 </div>
 
-{% if steps or expiring or renewals or late_payments %}
+{% if steps or expiring or renewals or money or deadlines %}
 <div class="dashboard-sales">
 {% if steps %}<section class="card">
   <div class="card-header"><h2>{{ _('Os meus próximos passos') }}</h2><span class="section-icon">{{ icon('target') }}</span></div>
@@ -96,10 +96,12 @@
   <div class="card-header"><h2>{{ _('Renovações e testes a decidir') }}</h2><span class="section-icon">{{ icon('repeat') }}</span></div>
   <ul class="plain step-list">{% for item in renewals %}{{ attention_item(item) }}{% endfor %}</ul>
 </section>{% endif %}
-{% if late_payments %}<section class="card">
-  <div class="card-header"><h2>{{ _('Pagamentos em atraso') }}</h2><span class="section-icon">{{ icon('euro') }}</span></div>
-  <ul class="plain entry-list">{% for charge in late_payments[:5] %}<li class="entry-row"><div><a href="{{ url_for('subscriptions.show', subscription_id=charge.subscription_id) }}#pagamentos"><strong>{{ charge.subscription.organisation.name }}</strong></a><span class="entry-note"><span class="is-late">{{ _('Venceu em {date}', date=charge.due_on|d) }}</span></span></div><div class="entry-side"><strong>{{ charge.amount_cents|money }}</strong></div></li>{% endfor %}</ul>
-  {% if late_payments|length > 5 %}<a class="btn btn-light card-more" href="{{ url_for('subscriptions.charges', estado='atraso') }}">{{ _('Mostrar tudo') }}</a>{% endif %}
+{% if money or deadlines %}<section class="card">
+  <div class="card-header"><h2>{{ _('Finanças a tratar') }}</h2><span class="section-icon">{{ icon('euro') }}</span></div>
+  <ul class="plain entry-list">
+    {% for item in money %}<li class="entry-row"><div><a href="{{ url_for(item.endpoint, **item['values']) }}"><strong>{{ item.text }}</strong></a> <span class="count-pill">{{ item.count }}</span></div><div class="entry-side"><strong{% if item.late %} class="is-late"{% endif %}>{{ item.cents|money }}</strong></div></li>{% endfor %}
+    {% for item in deadlines %}<li class="entry-row"><div><a href="{{ url_for('finance.grant', grant_id=item.grant_id) }}"><strong>{{ item.title }}</strong></a><span class="entry-note">{{ item.grant.name }}</span></div><div class="entry-side"><span class="{{ 'is-late' if item.due_on < day }}">{{ item.due_on|d }}</span></div></li>{% endfor %}
+  </ul>
 </section>{% endif %}
 </div>
 {% endif %}

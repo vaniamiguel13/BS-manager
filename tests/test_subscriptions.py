@@ -348,7 +348,7 @@ def test_home_page_shows_each_person_their_own_renewals(shop):
         db.session.commit()
     assert "Renova em 01/04/2026" not in other.get("/").text and "Renova em 01/04/2026" in login(app).get("/").text
     # Overdue payments are for people who follow the money.
-    assert "Pagamentos em atraso" not in other.get("/").text and "Pagamentos em atraso" in login(app, "admin").get("/").text
+    assert "Subscrições em atraso" not in other.get("/").text and "Subscrições em atraso" in login(app, "admin").get("/").text
 
 
 # ── Payments ──

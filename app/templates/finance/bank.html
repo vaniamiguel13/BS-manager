@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Extrato bancário') }} · Management{% endblock %}
+{% block content %}
+{% set here = language_return_url() %}
+{# What a suggested record is, in one line. #}
+{% macro about(kind, item) %}{% if kind == 'expense' %}{{ item.description }} · {{ _('paga em {date}', date=item.paid_on|d) if item.paid_on else _('por pagar') }}{% elif kind == 'payment' %}{{ _('Pagamento da fatura {number}', number=item.invoice.number) }} · {{ item.invoice.organisation.name }} · {{ item.paid_on|d }}{% else %}{{ _('Fatura {number}', number=item.number) }} · {{ item.organisation.name }} · {{ _('falta {amount}', amount=item.balance_cents|money) }}{% endif %}{% endmacro %}
+<div class="page-header"><div><h1>{{ _('Extrato bancário') }}</h1>{% if newest %}<p class="muted">{{ _('Saldo de {amount} em {date}', amount=newest.balance_cents|money, date=newest.booked_on|d) }}</p>{% endif %}</div>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.import_statement') }}">{{ _('Importar extrato') }}</a></div>{% endif %}</div>
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if state == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+<section class="card">
+{% if page.total %}
+  <ul class="plain entry-list bank-list">
+  {% for line in page.items %}{% set found = suggestions.get(line.id, []) %}
+    <li>
+      <div class="entry-row"><div><strong>{{ line.description }}</strong><span class="entry-note">{{ line.booked_on|d }}</span></div><div class="entry-side"><strong class="{{ 'is-in' if line.amount_cents > 0 }}">{{ '+' if line.amount_cents > 0 }}{{ line.amount_cents|money }}</strong></div></div>
+      {% if line.payment %}<p class="entry-note"><a href="{{ url_for('invoices.show', invoice_id=line.payment.invoice_id) }}">{{ _('Fatura {number}', number=line.payment.invoice.number) }}</a> · {{ line.payment.invoice.organisation.name }}</p>
+      {% elif line.expense %}<p class="entry-note"><a href="{{ url_for('expenses.show', expense_id=line.expense_id) }}">{{ line.expense.description }}</a></p>
+      {% elif line.ignored_reason %}<p class="entry-note">{{ line.ignored_reason }}</p>{% endif %}
+      {% if can_manage and state != 'porconferir' %}<span class="entry-actions">{{ f.post(url_for('finance.release_line', line_id=line.id), _('Desligar') if state == 'conferido' else _('Voltar a conferir'), line.version, about=line.description, next=here) }}</span>{% endif %}
+      {% if can_manage and state == 'porconferir' %}
+      <div class="bank-actions">
+        {% if found %}
+        <form method="post" action="{{ url_for('finance.match_line', line_id=line.id) }}" class="bank-match">{{ csrf() }}<input type="hidden" name="version" value="{{ line.version }}"><input type="hidden" name="next" value="{{ here }}">
+          {% if found|length == 1 %}<input type="hidden" name="record" value="{{ found[0][0] }}:{{ found[0][1].id }}"><span>{{ about(*found[0]) }}</span>
+          {% else %}<label class="visually-hidden" for="record-{{ line.id }}">{{ _('Registo para {description}', description=line.description) }}</label><select id="record-{{ line.id }}" name="record">{% for kind, item in found %}<option value="{{ kind }}:{{ item.id }}">{{ about(kind, item) }}</option>{% endfor %}</select>{% endif %}
+          <button class="btn btn-success btn-sm">{{ _('É este') }}<span class="visually-hidden">: {{ line.description }}</span></button></form>
+        {% endif %}
+        <div class="entry-actions">{% if line.amount_cents < 0 %}<a href="{{ url_for('expenses.edit_company', linha=line.id, next=here) }}">{{ _('Registar despesa') }}<span class="visually-hidden"> {{ line.description }}</span></a>{% elif not found %}<a href="{{ url_for('invoices.index', estado='porreceber') }}">{{ _('Ver faturas por receber') }}</a>{% endif %}
+        <details class="board-move"><summary>{{ _('Sem registo') }}<span class="visually-hidden"> {{ line.description }}</span></summary>
+          <form method="post" action="{{ url_for('finance.ignore_line', line_id=line.id) }}">{{ csrf() }}<input type="hidden" name="version" value="{{ line.version }}"><input type="hidden" name="next" value="{{ here }}"><label class="visually-hidden" for="reason-{{ line.id }}">{{ _('Motivo') }}</label><input id="reason-{{ line.id }}" name="reason" maxlength="200" required placeholder="{{ _('ex.: transferência entre contas') }}"><button class="btn btn-light btn-sm">{{ _('Guardar') }}</button></form></details></div>
+      </div>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+{% elif any_items %}<p class="muted">{{ _('Está tudo conferido.') if state == 'porconferir' else _('Nenhum movimento.') }}</p>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('bank') }}</span><h3>{{ _('Ainda não há movimentos') }}</h3><p>{{ _('Importe o ficheiro CSV do banco. A aplicação sugere a fatura ou despesa de cada movimento.') }}</p></div>{% endif %}
+</section>
+{{ f.pager(page) }}
+{% endblock %}

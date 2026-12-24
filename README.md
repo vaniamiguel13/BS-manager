@@ -2,8 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. Customers, sales opportunities and subscriptions were added next. Finance
-and the other modules follow the [roadmap](docs/ROADMAP.md).
+administration. Customers, sales opportunities, subscriptions and finance were added
+next. The other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 

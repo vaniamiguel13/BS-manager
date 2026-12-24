@@ -1,0 +1,12 @@
+{% if charge %}<input type="hidden" name="pagamento" value="{{ charge.id }}"><p class="notice">{{ _('Para o período de {first} a {last} da subscrição. O pagamento da fatura marca também o período como pago.', first=charge.period_start|d, last=charge.period_end|d) }}</p>{% endif %}
+<div class="grid grid-2">
+  {{ f.text(form, 'number', _('Número da fatura'), required=true, limit=60, placeholder=_('ex.: FT 2026/15')) }}
+  {{ f.select(form, 'organisation_id', _('Organização'), organisations, empty=_('Escolha uma organização')) }}
+  {{ f.date(form, 'issued_on', _('Data'), required=true) }}
+  {{ f.date(form, 'due_on', _('Vencimento'), required=true) }}
+  {{ f.money(form, 'net', _('Valor sem IVA'), required=true) }}
+  {{ f.select(form, 'vat_rate', _('IVA'), vat_rates) }}
+</div>
+<div data-when="vat_rate=outra">{{ f.money(form, 'vat', _('Valor do IVA'), help=_('Só para outra taxa ou várias taxas na mesma fatura.')) }}</div>
+{{ f.area(form, 'note', _('Notas'), 500, rows=2) }}
+{% with label = _('Fatura em PDF'), record = invoice %}{% include "expenses/_file.html" %}{% endwith %}

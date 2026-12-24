@@ -1,0 +1,282 @@
+"""The month in numbers, the outlook, the file for the accountant and the bank statement."""
+import csv
+import io
+import threading
+import zipfile
+from datetime import date, datetime
+
+import pytest
+
+from app import db
+from app.models import BankLine, Charge, Expense, Invoice, Payment, Plan
+from app.services import bank, finance
+
+from test_customers import PDF, add, version  # noqa: F401
+from test_expenses import claim, cost, cost_form, decide, money, recurring_form  # noqa: F401
+from test_invoices import books, invoice_form, receive, register, state  # noqa: F401
+from test_resilience import login, staff  # noqa: F401
+from test_subscriptions import subscribe
+
+STATEMENT = """Conta;0000 0000 0000
+Data Mov.;Data Valor;Descrição do Movimento;Débito;Crédito;Saldo Contabilístico
+09-03-2026;09-03-2026;TRF DE HOSPITAL NORTE FT 2026/1;;123,00;1.110,70
+06-03-2026;06-03-2026;COMPRA LOJA;12,30;;987,70
+02-03-2026;02-03-2026;COMISSÃO;1,00;;1.000,00
+02-03-2026;02-03-2026;COMISSÃO;1,00;;1.001,00
+Total;;;14,30;123,00;
+"""
+
+
+def numbers(app, day=date(2026, 3, 10)):
+    with app.app_context():
+        return [(row.month.isoformat()[:7], row.received, row.spent) for row in finance.by_month(day) if row.received or row.spent]
+
+
+# ── The month ──
+
+def test_month_adds_what_really_came_in_and_went_out(books):
+    app, _ids, first, second = books
+    client, admin = login(app, "finance"), login(app, "admin")
+    paid = register(client, first)
+    receive(app, client, paid, "23", paid_on="2026-02-20")
+    receive(app, client, paid, "50")
+    receive(app, client, paid, "50", kind="credito")  # A credit note is not money.
+    cost(client, total="30", paid_on="2026-03-02", spent_on="2026-03-01")
+    cost(client, total="99")  # Not paid yet.
+    plan_id, = add(app, Plan(name="Base", monthly_cents=10000))
+    for organisation_id in (first, second):
+        subscription_id = subscribe(admin, plan_id, organisation_id)
+        admin.get(f"/subscricoes/{subscription_id}")
+    with app.app_context():
+        charges = [item.id for item in Charge.query.filter(Charge.period_start == date(2026, 3, 10))]
+    for charge_id in charges:  # Received without an invoice in the register: with VAT in Portugal, without it abroad.
+        assert client.post(f"/subscricoes/pagamentos/{charge_id}/recebido", data={"version": "1"}).status_code == 302
+    assert numbers(app) == [("2026-02", 2300, 0), ("2026-03", 5000 + 12300 + 10000, 3000)]
+    page = client.get("/financas/?mes=2026-03").text
+    assert "273,00\N{NO-BREAK SPACE}€" in page and "243,00\N{NO-BREAK SPACE}€" in page and "Software e serviços online" in page
+    assert client.get("/financas/?mes=2025-01").status_code == 200 and client.get("/financas/?mes=nada").status_code == 200
+
+
+def test_outlook_counts_late_expected_and_repeating_amounts(books):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    register(client, first, due_on="2026-03-05")  # Late: counts in this month.
+    register(client, first, number="FT 2026/2", due_on="2026-04-05", net="10")
+    cost(client, total="40", due_on="2026-04-20")
+    client.post("/financas/recorrentes/nova", data=recurring_form(starts_on="2026-03-20", total="100", payment_days="0"))
+    plan_id, = add(app, Plan(name="Base", monthly_cents=10000))
+    subscribe(login(app, "admin"), plan_id, first, starts_on="2026-03-15", payment_days="0")
+    with app.app_context():
+        db.session.add(BankLine(booked_on=date(2026, 3, 9), description="Saldo", amount_cents=1, balance_cents=50000, fingerprint="x", imported_by_id=1))
+        db.session.commit()
+        rows, statement = finance.outlook(date(2026, 3, 10))
+        assert [(row.month.month, row.received, row.spent) for row in rows] == [
+            (3, 12300 + 12300, 10000), (4, 1230 + 12300, 4000 + 10000), (5, 12300, 10000)]
+        assert statement.balance_cents == 50000 and [row.balance for row in rows] == [64600, 64130, 66430]
+
+
+def test_home_page_lists_what_finance_has_to_do(books):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    register(client, first, issued_on="2026-01-01", due_on="2026-02-01")
+    cost(client, due_on="2026-03-12")
+    claim(login(app))
+    decide(app, client, claim(login(app, "other")))
+    page = client.get("/").text
+    for text in ("Finanças a tratar", "Despesas por aprovar", "Reembolsos por pagar", "Contas a pagar nos próximos 7 dias", "Faturas em atraso"):
+        assert text in page, text
+    assert "Finanças a tratar" not in login(app).get("/").text
+
+
+# ── For the accountant ──
+
+def test_pack_has_the_month_with_totals_and_documents(books):
+    app, _ids, first, second = books
+    client = login(app, "finance")
+    invoice_id = register(client, first, file=(io.BytesIO(PDF), "fatura.pdf"))
+    register(client, second, number="FT 2026/2", vat_rate="0", issued_on="2026-03-10")
+    register(client, second, number="FT 2025/9", vat_rate="0", issued_on="2026-02-28", due_on="2026-03-30")
+    voided = register(client, first, number="FT 2026/3")
+    client.post(f"/faturas/{voided}/anular", data={"version": "1"})
+    receive(app, client, invoice_id, "24,60", kind="credito")
+    cost(client, description="=CMD()", supplier="../../etc", total="106", vat_rate="6", spent_on="2026-03-05", paid_on="2026-03-06", file=(io.BytesIO(PDF), "x.pdf"))
+    claim(login(app))  # Not approved, so it is not a cost yet.
+    response = client.get("/financas/contabilista?mes=2026-03")
+    assert response.status_code == 200 and response.headers["Content-Disposition"] == "attachment; filename=contabilidade-2026-03.zip"
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        assert archive.testzip() is None
+        names = archive.namelist()
+        tables = {name: list(csv.reader(io.StringIO(archive.read(name).decode("utf-8-sig")), delimiter=";")) for name in names if name.endswith(".csv")}
+        documents = [name for name in names if not name.endswith(".csv")]
+        assert all(archive.read(name) == PDF for name in documents)
+    assert set(tables) == {"faturas.csv", "despesas.csv", "iva.csv"}
+    assert len(documents) == 2 and all(".." not in name and name.count("/") == 1 and name.endswith(".pdf") for name in documents)
+    assert [row[0] for row in tables["faturas.csv"][1:]] == ["FT 2026/1", "FT 2026/3", "FT 2026/2"]
+    assert tables["faturas.csv"][1][5:12] == ["100,00", "23%", "23,00", "123,00", "0,00", "24,60", "Paga em parte"]
+    assert tables["despesas.csv"][1][3] == "'=CMD()" and len(tables["despesas.csv"]) == 2
+    assert tables["iva.csv"][1:] == [["Faturas emitidas", "23%", "100,00", "23,00", "123,00"], ["Faturas emitidas", "Isento ou 0%", "100,00", "0,00", "100,00"],
+                                     ["Notas de crédito", "23%", "-20,00", "-4,60", "-24,60"], ["Despesas", "6%", "100,00", "6,00", "106,00"]]
+    client.post("/language", data={"language": "en", "next": "/"})
+    with zipfile.ZipFile(io.BytesIO(client.get("/financas/contabilista?mes=2026-03").data)) as archive:
+        assert "vat.csv" in archive.namelist()
+
+
+# ── Reading a statement ──
+
+@pytest.fixture
+def reader(money):  # noqa: F811
+    app, _ids = money
+
+    def read(text):
+        with app.app_context():
+            return [(line["booked_on"].isoformat(), line["amount_cents"], line["balance_cents"]) for line in bank.read_statement(text)]
+    return read
+
+
+@pytest.mark.parametrize("text", [
+    "Data;Descrição;Montante;Saldo\n2026-03-01;A;-10,50;89,50\n2026-03-02;B;1.200,00;1.289,50\n",
+    "Data;Descrição;Montante;Saldo\n02/03/2026;B;+1 200,00 EUR;1.289,50\n01/03/2026;A;10,50-;89,50\n",
+    "Extrato de março\n\nDATA LANÇ.\tDATA VALOR\tDESCRIÇÃO\tVALOR\tSALDO\n01-03-2026\t01-03-2026\tA\t-10,50\t89,50\n02-03-2026\t02-03-2026\tB\t1.200,00\t1.289,50\n",
+    'Date,Description,Amount,Balance\n2026-03-01,A,-10.50,89.50\n2026-03-02,B,"1,200.00","1,289.50"\n',
+    "Data mov.;Descritivo;Débito;Crédito;Saldo\n01.03.2026;A;10,50;;89,50\n02.03.2026;B;;1.200,00;1.289,50\nSaldo final;;;;1.289,50\n",
+])
+def test_statements_of_several_banks_are_read(reader, text):
+    assert reader(text) == [("2026-03-01", -1050, 8950), ("2026-03-02", 120000, 128950)]
+
+
+@pytest.mark.parametrize("text,message", [
+    ("Nome;Valor\nA;1\n", "Não foram encontradas as colunas"), ("Data;Descrição;Valor\n01-03-2026;A;dez\n", "nas linhas"),
+    ("Data;Descrição;Valor\nTotal;;5\n", "O ficheiro não tem movimentos."), ("\x00\x01", "Não foram encontradas as colunas"),
+])
+def test_unreadable_statements_are_explained(reader, text, message):
+    with pytest.raises(bank.StatementError, match=message):
+        reader(text)
+
+
+def import_text(client, text):
+    preview = client.post("/financas/banco/importar", data={"file": (io.BytesIO(text.encode("cp1252")), "extrato.csv")})
+    assert preview.status_code == 200 and "Movimentos novos" in preview.text, preview.text
+    return client.post("/financas/banco/importar", data={"confirmed": "1", "text": text})
+
+
+def lines(app, *names):
+    with app.app_context():
+        return [tuple(getattr(line, name) for name in names) for line in BankLine.query.order_by(BankLine.id)]
+
+
+def test_import_shows_first_and_never_repeats_a_movement(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    preview = client.post("/financas/banco/importar", data={"file": (io.BytesIO(STATEMENT.encode("cp1252")), "extrato.csv")})
+    assert "COMISSÃO" in preview.text and lines(app, "id") == []
+    assert import_text(client, STATEMENT).status_code == 302
+    # Two equal commissions on the same day are two movements.
+    assert lines(app, "amount_cents", "balance_cents") == [(-100, 100100), (-100, 100000), (-1230, 98770), (12300, 111070)]
+    assert "1\N{NO-BREAK SPACE}110,70\N{NO-BREAK SPACE}€" in client.get("/financas/banco").text
+    later = STATEMENT.replace("09-03-2026;09-03-2026;TRF", "10-03-2026;10-03-2026;MB WAY;5,00;;1.105,70\n09-03-2026;09-03-2026;TRF", 1)
+    assert import_text(client, later).status_code == 302 and len(lines(app, "id")) == 5
+    assert "Não há nada de novo neste ficheiro." in client.post("/financas/banco/importar", data={"file": (io.BytesIO(later.encode()), "x.csv")}).text
+    for data in ({"file": (io.BytesIO(b""), "x.csv")}, {}, {"file": (io.BytesIO(b"Data;Valor\n" + b"x" * 1100000), "x.csv")}, {"file": (io.BytesIO(b"nada"), "x.csv")}):
+        assert client.post("/financas/banco/importar", data=data).status_code == 400
+    assert len(lines(app, "id")) == 5
+
+
+def test_a_statement_of_a_whole_year_is_imported(money):  # noqa: F811
+    app, _ids = money
+    text = "Data;Descrição;Montante;Saldo\n" + "".join(f"{1 + number % 28:02d}-{1 + number % 12:02d}-2025;Movimento número {number} {'x' * 120};-1,{number % 100:02d};\n" for number in range(5000))
+    assert len(text) > 700_000
+    assert import_text(login(app, "finance"), text).status_code == 302
+    with app.app_context():
+        assert BankLine.query.count() == 5000
+    assert login(app, "finance").post("/financas/banco/importar", data={"confirmed": "1", "text": text + "01-01-2025;Mais um;1,00;\n"}).status_code == 400
+
+
+def test_simultaneous_imports_add_each_movement_once(money):  # noqa: F811
+    app, _ids = money
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+    clients, barrier, statuses = [login(app, "finance"), login(app, "admin")], threading.Barrier(2), []
+
+    def send(client):
+        barrier.wait()
+        statuses.append(client.post("/financas/banco/importar", data={"confirmed": "1", "text": STATEMENT}).status_code)
+
+    threads = [threading.Thread(target=send, args=(client,)) for client in clients]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert statuses == [302, 302] and len(lines(app, "id")) == 4
+
+
+# ── What each movement was ──
+
+def match(app, client, line_id, record):
+    return client.post(f"/financas/banco/{line_id}/conferir", data={"version": version(app, BankLine, line_id), "record": record}, follow_redirects=True)
+
+
+def test_movements_are_matched_with_invoices_and_expenses(books):
+    app, _ids, first, second = books
+    client = login(app, "finance")
+    invoice_id, other = register(client, first), register(client, second, number="FT 2026/2", vat_rate="0", net="123")
+    expense_id = cost(client, due_on="2026-03-08")
+    import_text(client, STATEMENT)
+    commission, _again, purchase, transfer = [item for item, in lines(app, "id")]
+    page = client.get("/financas/banco").text
+    # Both invoices have this amount, and the one named in the movement comes first.
+    assert page.index(f"invoice:{invoice_id}") < page.index(f"invoice:{other}") and f"expense:{expense_id}" in page
+    assert "O valor deste registo não corresponde ao movimento." in match(app, client, commission, f"expense:{expense_id}").text
+    assert "O valor deste registo não corresponde ao movimento." in match(app, client, purchase, f"invoice:{invoice_id}").text
+    for wrong in ("", "expense:", "expense:x", "user:1", "invoice:99999"):
+        assert match(app, client, transfer, wrong).status_code in (400, 404), wrong
+    assert "Movimento conferido." in match(app, client, transfer, f"invoice:{invoice_id}").text
+    assert state(app, invoice_id) == ("paga", 12300, 0)
+    assert "Movimento conferido." in match(app, client, purchase, f"expense:{expense_id}").text
+    with app.app_context():
+        assert db.session.get(Expense, expense_id).paid_on == date(2026, 3, 6) and Payment.query.one().paid_on == date(2026, 3, 9)
+        payment_id = Payment.query.one().id
+    assert client.post(f"/financas/banco/{transfer}/conferir", data={"version": version(app, BankLine, transfer), "record": f"invoice:{other}"}, follow_redirects=True).text.count("já está tratado") == 1
+    # Neither side can be undone while they are linked.
+    client.post(f"/faturas/pagamentos/{payment_id}/apagar")
+    client.post(f"/despesas/{expense_id}/pagamento", data={"version": version(app, Expense, expense_id)})
+    assert client.post(f"/despesas/empresa/{expense_id}/editar", data=cost_form(total="13", paid_on="2026-03-06", version=version(app, Expense, expense_id))).status_code == 400
+    assert state(app, invoice_id)[0] == "paga"
+    for line_id in (transfer, purchase):
+        assert client.post(f"/financas/banco/{line_id}/desligar", data={"version": version(app, BankLine, line_id)}).status_code == 302
+    # The payment stays, and is now suggested as it is, so it is not recorded twice.
+    assert f"payment:{payment_id}" in client.get("/financas/banco").text
+    match(app, client, transfer, f"payment:{payment_id}")
+    with app.app_context():
+        assert Payment.query.count() == 1
+
+
+def test_movement_becomes_a_new_expense_or_needs_no_record(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    import_text(client, STATEMENT)
+    commission, again, _purchase, transfer = [item for item, in lines(app, "id")]
+    page = client.get(f"/despesas/empresa/nova?linha={commission}").text
+    assert 'value="1,00"' in page and 'value="COMISSÃO"' in page
+    form = cost_form(linha=commission, total="1", spent_on="2026-03-02", paid_on="2026-03-02", category="servicos", vat_rate="0")
+    assert client.post("/despesas/empresa/nova", data=form | {"total": "2"}).status_code == 400
+    assert client.post("/despesas/empresa/nova", data=form).status_code == 302
+    assert client.post(f"/financas/banco/{again}/ignorar", data={"version": "1", "reason": ""}, follow_redirects=True).text.count("Escreva porque") == 1
+    assert client.post(f"/financas/banco/{again}/ignorar", data={"version": "1", "reason": "Já registada"}).status_code == 302
+    assert client.post(f"/financas/banco/{again}/ignorar", data={"version": "2", "reason": "Outra vez"}).status_code == 409
+    assert [item for item, in lines(app, "state")] == ["conferido", "ignorado", "porconferir", "porconferir"]
+    assert client.post(f"/financas/banco/{transfer}/desligar", data={"version": "1"}).status_code == 409
+    assert "Já registada" in client.get("/financas/banco?estado=ignorado").text
+    refused = login(app, "viewer")
+    assert {refused.post(f"/financas/banco/{again}/{name}", data={"version": "2"}).status_code for name in ("conferir", "ignorar", "desligar")} == {403}
+    assert "Sem registo</summary>" not in refused.get("/financas/banco").text
+
+
+def test_old_months_do_not_depend_on_today(books, monkeypatch):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    receive(app, client, register(client, first), "123")
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 8, 1, 12))
+    assert "123,00\N{NO-BREAK SPACE}€" in client.get("/financas/?mes=2026-03").text
+    with app.app_context():
+        assert Invoice.query.one().state(date(2026, 8, 1)) == "paga"

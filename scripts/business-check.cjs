@@ -185,6 +185,90 @@ async function subscriptions(browser,page,name,phone) {
   } finally {await finance.context.close();}
 }
 
+async function finance(browser,page,name,phone) {
+  const label=name+(phone?'-fin-phone':'-fin-desktop'),clinic='Centro '+label,number='FT '+label,viewport={viewport:page.viewportSize()};
+  const seller=await open(browser,viewport,'seller');
+  try {
+    await seller.page.goto(base+'/organizacoes/nova');
+    await seller.page.locator('#name').fill(clinic);
+    await save(seller.page);
+    await seller.page.getByRole('heading',{name:clinic,exact:true}).waitFor();
+  } finally {await seller.context.close();}
+
+  // Somebody without any area asks to be repaid, and Finance decides.
+  const worker=await open(browser,viewport,'worker');
+  try {
+    await worker.page.locator('.nav-more > summary').click();
+    await worker.page.locator('details[open]').getByRole('link',{name:'As minhas despesas',exact:true}).click();
+    await worker.page.locator('main').getByRole('link',{name:'+ Pedir reembolso'}).click();
+    await worker.page.locator('#description').fill('Comboio '+label);
+    await worker.page.locator('#vat').waitFor({state:'hidden'}); // Only another rate needs its own amount.
+    await worker.page.locator('#total').fill('24,60');
+    await worker.page.locator('#category').selectOption('deslocacoes');
+    await worker.page.locator('#file').setInputFiles({...pdf,name:'recibo.pdf'});
+    await worker.page.getByRole('button',{name:'Enviar para aprovação'}).click();
+    await told(worker.page,'Despesa guardada.');
+    await worker.page.locator('.fact-list').getByText('4,60\u00a0€ (23%)').waitFor();
+    await page.goto(base+'/despesas/empresa');
+    const request=page.locator('.review-item').filter({hasText:'Comboio '+label});
+    await request.getByRole('button',{name:'Aprovar'}).click();
+    await told(page,'Despesa aprovada.');
+    await page.goto(worker.page.url());
+    await page.getByRole('button',{name:'Marcar como paga'}).click();
+    await told(page,'Despesa marcada como paga.');
+    await worker.page.goto(base+'/despesas/');
+    await worker.page.locator('.data-table tr').filter({hasText:'Comboio '+label}).getByText('Paga',{exact:true}).waitFor();
+    await capture(worker.page,label+'-mine');
+    assert.equal((await worker.page.goto(base+'/despesas/empresa')).status(),403);
+  } finally {await worker.context.close();}
+
+  await page.goto(base+'/despesas/empresa/nova');
+  await page.locator('#description').fill('Licença '+label);
+  await page.locator('#total').fill('50');
+  await page.locator('#vat_rate').selectOption('outra');
+  await page.locator('#vat').fill('60');
+  await page.locator('#category').selectOption('software');
+  await save(page);
+  await page.getByText('O IVA não pode ser maior do que o total.').waitFor();
+  await page.locator('#vat').fill('6');
+  await save(page);
+  await told(page,'Despesa guardada.');
+
+  await page.goto(base+'/faturas/nova');
+  await page.locator('#number').fill(number);
+  await page.locator('#organisation_id').selectOption({label:clinic});
+  await page.locator('#net').fill('1.000');
+  await save(page);
+  await told(page,'Fatura guardada.');
+  const invoice=page.url().split('#')[0];
+  await page.locator('#amount').fill('230');
+  await save(page);
+  await told(page,'Pagamento registado.');
+  await page.locator('.badge-invoice-parcial').waitFor();
+  await capture(page,label+'-invoice');
+
+  // The bank received the rest. The suggestion with this invoice number comes first.
+  await page.goto(base+'/financas/banco/importar');
+  await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from('Data;Descrição;Montante;Saldo\n'+day(0)+';TRF '+number+';1.000,00;5.000,00\n'+day(0)+';COMISSAO '+label+';-1,50;4.998,50\n')});
+  await page.getByRole('button',{name:'Ver os movimentos'}).click();
+  await page.getByRole('button',{name:'Importar',exact:true}).click();
+  await told(page,'2 movimentos importados.');
+  const movement=text=>page.locator('.bank-list > li').filter({hasText:text});
+  await capture(page,label+'-bank');
+  await movement('TRF '+number).getByRole('button',{name:'É este'}).click();
+  await told(page,'Movimento conferido.');
+  await movement('COMISSAO '+label).locator('summary').click();
+  await movement('COMISSAO '+label).locator('[name=reason]').fill('Comissão do banco');
+  await movement('COMISSAO '+label).getByRole('button',{name:'Guardar'}).click();
+  await told(page,'Movimento marcado como sem registo.');
+  await page.goto(invoice);
+  await page.locator('.badge-invoice-paga').waitFor();
+  await page.goto(base+'/financas/');
+  await capture(page,label+'-month');
+  const pack=await page.request.get(base+await page.getByRole('link',{name:'Ficheiro para o contabilista'}).getAttribute('href'));
+  assert(pack.headers()['content-type'].startsWith('application/zip')&&(await pack.body()).subarray(0,2).toString()==='PK','The accountant file must be a ZIP');
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -228,6 +312,12 @@ async function run(engine,name) {
         assert.deepEqual(failures,[],name+' script errors');
         await context.close();
       }),
+      ...[[{width:1440,height:1000},'light'],[{width:390,height:844},'dark']].map(async([viewport,colorScheme])=>{
+        const {context,page,failures}=await open(browser,{viewport,colorScheme},'finance');
+        await finance(browser,page,name,viewport.width<700);
+        assert.deepEqual(failures,[],name+' script errors');
+        await context.close();
+      }),
       withoutScript(browser,name),
       (async()=>{
         const {context,page}=await open(browser,{viewport:{width:1440,height:1000}},'worker');
@@ -240,6 +330,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, import without JavaScript and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, import without JavaScript and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

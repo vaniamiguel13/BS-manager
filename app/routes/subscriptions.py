@@ -34,6 +34,10 @@ def can_charge():
     return can_edit() or current_user.can("financas", edit=True)
 
 
+def can_invoice():
+    return current_user.can("financas", edit=True)
+
+
 def agreement(subscription_id, archived=False):
     """A subscription, locked while this request changes it. Archived customers are for looking up only."""
     found = db.get_or_404(Subscription, subscription_id)
@@ -99,7 +103,7 @@ def show(subscription_id):
         terms=subscriptions.terms_on(item, day) or item.changes[0], last=item.changes[-1], actions=SubscriptionChange.ACTIONS,
         scheduled=subscriptions.scheduled(item, day), last_state=item.changes[-1].state, paid=subscriptions.last_paid_period(item),
         history=[history.describe(entry) for entry in changed.limit(100)], charge_states=Charge.STATES,
-        can_edit=can_edit() and not item.organisation.archived_at, can_charge=can_charge(), sees_customers=current_user.can("comercial"))
+        can_edit=can_edit() and not item.organisation.archived_at, can_charge=can_charge(), can_invoice=can_invoice(), sees_customers=current_user.can("comercial"))
 
 
 def _plans(*current):
@@ -295,7 +299,7 @@ def charges():
     query = subscriptions.expected_payments(day, state)
     return render_template("subscriptions/charges.html", page=query.paginate(per_page=PAGE, error_out=False), state=state, states=CHARGES, day=day,
                            total=subscriptions.total(query), late=subscriptions.total(subscriptions.expected_payments(day, "atraso")),
-                           any_items=Charge.query.first() is not None, charge_states=Charge.STATES, can_charge=can_charge())
+                           any_items=Charge.query.first() is not None, charge_states=Charge.STATES, can_charge=can_charge(), can_invoice=can_invoice())
 
 
 @bp.route("/pagamentos/exportar")
@@ -328,7 +332,7 @@ def _paid(message, item):
 def mark_paid(charge_id):
     item = payment(charge_id)
     same_version(item)
-    if item.paid_on or item.voided_on:
+    if item.settled:
         abort(409)
     history.save(item, paid_on=today())
     return _paid("Pagamento marcado como recebido hoje.", item)
@@ -339,6 +343,9 @@ def mark_paid(charge_id):
 @area_required(*SEEN_BY, edit=True)
 def edit_charge(charge_id):
     item, day = payment(charge_id), today()
+    if item.invoice_id:
+        # What is received for an invoice is recorded there.
+        return redirect(url_for("invoices.show", invoice_id=item.invoice_id)) if current_user.can("financas") else abort(409)
     state = "anulada" if item.voided_on else "paga" if item.paid_on else "prevista"
     form = Form({"state": state, "paid_on": item.paid_on or day, "note": item.note}, submitted(), item.version)
     if form.submitted is not None:

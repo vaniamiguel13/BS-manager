@@ -1,0 +1,11 @@
+{% if line %}<input type="hidden" name="linha" value="{{ line.id }}"><p class="notice">{{ _('A partir do movimento de {date} no banco: {description}.', date=line.booked_on|d, description=line.description) }}</p>{% endif %}
+{{ f.text(form, 'description', _('Descrição'), required=true, limit=200) }}
+{{ f.text(form, 'supplier', _('Fornecedor'), limit=200, suggestions=suppliers) }}
+{% include "expenses/_amounts.html" %}
+<div class="grid grid-3">
+  {{ f.date(form, 'spent_on', _('Data do documento'), required=true) }}
+  {{ f.date(form, 'due_on', _('Pagar até')) }}
+  {{ f.date(form, 'paid_on', _('Pago em')) }}
+</div>
+{% include "expenses/_labels.html" %}
+{% with label = _('Fatura ou recibo'), record = expense %}{% include "expenses/_file.html" %}{% endwith %}

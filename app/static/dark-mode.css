@@ -197,6 +197,7 @@ html[data-theme="dark"] {
   --dock-active: #bfe5ce;
   --dock-active-ink: #173f38;
   --bar: #3f5c50;
+  --bar-out: #8ea3d6;
   --bar-today: #bfe5ce;
   --info-soft: #25354a; --info-ink: #c5d9fa;
   --good-soft: #203a2d; --good-ink: #a9e3bf;

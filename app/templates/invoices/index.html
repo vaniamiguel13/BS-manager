@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Faturas emitidas') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Faturas emitidas') }}</h1><div class="actions">{% if can_manage %}<a class="btn btn-primary" href="{{ url_for('invoices.edit') }}">{{ _('+ Registar fatura') }}</a>{% endif %}{% if any_items %}<a class="btn btn-light" href="{{ url_for('invoices.export', **request.args) }}">{{ _('Exportar CSV') }}</a>{% endif %}</div></div>
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label class="filter-search">{{ _('Procurar') }} <input type="search" name="q" value="{{ filters.text }}" placeholder="{{ _('Número ou organização') }}"></label>
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if filters.state == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  {% if organisation %}<input type="hidden" name="organizacao" value="{{ organisation.id }}">{% endif %}
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+<section class="card">
+{% if any_items %}
+  <div class="summary-strip summary-money">
+    <p>{{ _('Por receber') }} <strong>{{ total[2]|money }}</strong> {{ _('1 fatura') if total[0] == 1 else _('{n} faturas', n=total[0]) }}</p>
+    {% if late[0] %}<p>{{ _('Em atraso') }} <strong class="is-late">{{ late[2]|money }}</strong> <a href="{{ url_for('invoices.index', estado='atraso') }}">{{ _('Ver faturas em atraso') }}</a></p>{% endif %}
+  </div>
+  {% if organisation %}<p class="list-count">{{ organisation.name }} · <a href="{{ url_for('invoices.index') }}">{{ _('Mostrar tudo') }}</a></p>{% endif %}
+{% endif %}
+{% if page.total %}
+  <table class="data-table compact-table">
+    <thead><tr><th>{{ _('Fatura') }}</th><th>{{ _('Data') }}</th><th>{{ _('Vencimento') }}</th><th>{{ _('Total') }}</th><th>{{ _('Por receber') }}</th><th>{{ _('Estado') }}</th></tr></thead>
+    <tbody>{% for item in page.items %}{% set state = item.state(day) %}<tr>
+      <td class="data-main"><a href="{{ url_for('invoices.show', invoice_id=item.id) }}">{{ item.number }}</a><span class="entry-note">{{ item.organisation.name }}</span></td>
+      <td data-label="{{ _('Data') }}">{{ item.issued_on|d }}</td>
+      <td data-label="{{ _('Vencimento') }}">{{ item.due_on|d }}</td>
+      <td data-label="{{ _('Total') }}" class="data-number">{{ item.total_cents|money }}</td>
+      <td data-label="{{ _('Por receber') }}" class="data-number">{{ item.balance_cents|money if item.balance_cents else '—' }}</td>
+      <td data-label="{{ _('Estado') }}"><span class="badge badge-invoice-{{ state }}">{{ _(invoice_states[state]) }}</span></td></tr>{% endfor %}</tbody>
+  </table>
+{% elif any_items %}<p class="muted">{{ _('Nenhuma fatura com estes filtros.') }}</p>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('file') }}</span><h3>{{ _('Ainda não há faturas') }}</h3><p>{{ _('Emita as faturas no programa certificado e registe-as aqui para acompanhar o que falta receber.') }}</p></div>{% endif %}
+</section>
+{{ f.pager(page) }}
+{% endblock %}

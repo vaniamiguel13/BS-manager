@@ -114,6 +114,24 @@
   </section>
   {% endif %}
 
+  {% if invoices or can_invoice %}
+  <section class="card" id="faturas">
+    <div class="card-header"><h2>{{ _('Faturas') }}</h2>{% if can_invoice %}<a class="btn btn-light btn-sm" href="{{ url_for('invoices.edit', organizacao=organisation.id, next=here) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('fatura') }}</span></a>{% endif %}</div>
+    {% if invoices %}
+    <ul class="plain entry-list">
+      {% for item in invoices[:5] %}{% set state = item.state(today) %}
+      <li class="entry-row">
+        <div><a href="{{ url_for('invoices.show', invoice_id=item.id) }}"><strong>{{ item.number }}</strong></a>
+        <span class="entry-note">{{ item.issued_on|d }} · {{ _('Vence em {date}', date=item.due_on|d) }}</span></div>
+        <div class="entry-side"><strong>{{ item.total_cents|money }}</strong><span class="badge badge-invoice-{{ state }}">{{ _(item.STATES[state]) }}</span></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if invoices|length > 5 %}<a class="btn btn-light card-more" href="{{ url_for('invoices.index', organizacao=organisation.id) }}">{{ _('Mostrar tudo') }}</a>{% endif %}
+    {% else %}<p class="muted">{{ _('Sem faturas.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+
   {% if organisation.pilots or can_edit %}
   <section class="card" id="pilotos">
     <div class="card-header"><h2>{{ _('Pilotos') }}</h2>{{ add('customers.edit_pilot', _('+ Novo'), _('piloto')) }}</div>

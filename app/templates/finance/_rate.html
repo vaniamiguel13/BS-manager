@@ -1,0 +1,2 @@
+{{ f.text(form, 'name', _('Nome'), required=true, limit=120, placeholder=_('ex.: Viatura própria')) }}
+<div class="grid grid-2">{{ f.select(form, 'unit', _('Pago por'), units) }}{{ f.money(form, 'amount', _('Valor'), required=true) }}</div>

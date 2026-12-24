@@ -4,14 +4,16 @@ from datetime import timedelta
 import pytest
 
 from app import db, sample_data
-from app.models import (Activity, AreaAccess, AttendanceAudit, AttendanceRequest, Charge, Contact, Event, Feedback, FollowUp,
-                        LeaveRequest, Opportunity, Organisation, OrganisationFile, Pilot, Plan, Subscription, TaskEntry, User, WorkSession)
+from app.models import (Activity, AreaAccess, AttendanceAudit, AttendanceRequest, BankLine, Budget, Charge, Contact, Event, Expense, Feedback, FollowUp,
+                        Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Opportunity, Organisation, OrganisationFile, Payment, Pilot, Plan,
+                        RecurringCost, Subscription, TaskEntry, TravelRate, User, WorkSession)
 from app.utils import today
 
 from test_resilience import build, login
 
 TABLES = (User, WorkSession, AttendanceAudit, AttendanceRequest, TaskEntry, LeaveRequest, Event, Feedback, AreaAccess,
-          Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Plan, Subscription, Charge)
+          Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Plan, Subscription, Charge,
+          Invoice, Payment, Expense, TravelRate, RecurringCost, Budget, Grant, GrantLine, GrantDeadline, BankLine)
 
 
 @pytest.fixture
@@ -72,7 +74,9 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
     admin = login(app, "admin")
     assert all(admin.get(path).status_code == 200 for path in ("/", "/picagens/", "/tarefas/", "/ferias/", "/calendario/", "/comentarios/", "/organizacoes/",
                                                                    "/organizacoes/1", "/oportunidades/", "/oportunidades/relatorio", "/subscricoes/", "/subscricoes/1",
-                                                                   "/subscricoes/planos", "/subscricoes/pagamentos", "/subscricoes/receita"))
+                                                                   "/subscricoes/planos", "/subscricoes/pagamentos", "/subscricoes/receita", "/despesas/", "/despesas/empresa",
+                                                                   "/despesas/1", "/financas/", "/financas/banco", "/financas/orcamentos", "/financas/recorrentes",
+                                                                   "/financas/deslocacoes", "/financas/financiamentos/1", "/financas/contabilista", "/faturas/", "/faturas/1"))
 
 
 def test_running_later_adds_only_the_missing_days(demo, monkeypatch):

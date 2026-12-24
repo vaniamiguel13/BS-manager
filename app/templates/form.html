@@ -1,0 +1,13 @@
+{# One form in one card. Expects heading, form, part (the fields) and back; optional subtitle, button and upload. #}
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% block title %}{{ heading }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ heading }}</h1>{% if subtitle %}<p class="muted">{{ subtitle }}</p>{% endif %}</div></div>
+<form method="post" class="card form-narrow"{% if upload %} enctype="multipart/form-data"{% endif %}>
+  {{ f.hidden(form, request.values.get('next')) }}
+  {% include part %}
+  {{ f.buttons(back, button) }}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

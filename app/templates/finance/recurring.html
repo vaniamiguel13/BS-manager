@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Despesas recorrentes') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('expenses.company') }}">{{ icon('back') }}{{ _('Despesas e contas') }}</a>
+<div class="page-header"><h1>{{ _('Despesas recorrentes') }}</h1>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.edit_recurring') }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('despesa recorrente') }}</span></a></div>{% endif %}</div>
+<section class="card">
+{% if costs %}
+  <table class="data-table">
+    <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Categoria') }}</th><th>{{ _('Valor') }}</th><th>{{ _('Início') }}</th><th>{{ _('Fim') }}</th></tr></thead>
+    <tbody>{% for item in costs %}<tr{% if item.ends_on and item.ends_on < day %} class="inactive"{% endif %}>
+      <td class="data-main">{% if can_manage %}<a href="{{ url_for('finance.edit_recurring', cost_id=item.id) }}">{{ item.description }}</a>{% else %}<strong>{{ item.description }}</strong>{% endif %}{% if item.supplier %}<span class="entry-note">{{ item.supplier }}</span>{% endif %}</td>
+      <td data-label="{{ _('Categoria') }}">{{ _(categories[item.category]) }}{% if item.project %}<span class="entry-note">{{ item.project }}</span>{% endif %}</td>
+      <td data-label="{{ _('Valor') }}" class="data-number">{{ item.total_cents|money }}<span class="entry-note">{{ _(intervals[item.interval]) }}</span></td>
+      <td data-label="{{ _('Início') }}">{{ item.starts_on|d }}</td>
+      <td data-label="{{ _('Fim') }}">{{ item.ends_on|d or '—' }}</td></tr>{% endfor %}</tbody>
+  </table>
+  <p class="form-help">{{ _('Cada período aparece em Despesas e contas até 31 dias antes, por pagar.') }}</p>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('repeat') }}</span><h3>{{ _('Ainda não há despesas recorrentes') }}</h3><p>{{ _('Registe uma vez a renda ou uma licença e cada período aparece sozinho nas contas a pagar.') }}</p></div>{% endif %}
+</section>
+{% endblock %}

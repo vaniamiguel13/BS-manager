@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Valores de deslocação') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('expenses.company') }}">{{ icon('back') }}{{ _('Despesas e contas') }}</a>
+<div class="page-header"><h1>{{ _('Valores de deslocação') }}</h1>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.edit_rate') }}">{{ _('+ Novo valor') }}</a></div>{% endif %}</div>
+<section class="card">
+{% if rates %}
+  <ul class="plain entry-list">{% for item in rates %}<li class="entry-row">
+    <div><strong>{{ item.name }}</strong>{% if item.archived_at %} <span class="badge badge-quiet">{{ _('Arquivado') }}</span>{% endif %}
+    {% if can_manage %}<span class="entry-actions"><a href="{{ url_for('finance.edit_rate', rate_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.name }}</span></a>{{ f.post(url_for('finance.archive_rate', rate_id=item.id), _('Reativar') if item.archived_at else _('Arquivar'), item.version, about=item.name) }}</span>{% endif %}</div>
+    <div class="entry-side"><strong>{{ item.cents|money }}</strong><span class="entry-note">{{ _(units[item.unit]) }}</span></div></li>{% endfor %}</ul>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('target') }}</span><h3>{{ _('Ainda não há valores') }}</h3><p>{{ _('Defina quanto a empresa paga por quilómetro ou por dia. Só depois a equipa pode pedir deslocações.') }}</p></div>{% endif %}
+</section>
+<p class="form-help">{{ _('Confirme com o contabilista os valores isentos de imposto. A aplicação não os verifica.') }}</p>
+{% endblock %}

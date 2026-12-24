@@ -1,0 +1,9 @@
+{% if not rates %}<p class="notice">{{ _('Ainda não há valores por quilómetro ou por dia. São definidos em Finanças.') }}</p>{% endif %}
+{{ f.text(form, 'description', _('Percurso e motivo'), required=true, limit=200, placeholder=_('ex.: Coimbra – Porto, demonstração no hospital')) }}
+<div class="grid grid-2">
+  {{ f.date(form, 'spent_on', _('Data'), required=true) }}
+  {{ f.text(form, 'project', _('Projeto'), limit=120, suggestions=projects) }}
+  {{ f.select(form, 'rate_id', _('Tipo'), rates, empty=_('Escolha um tipo')) }}
+  {{ f.text(form, 'units', _('Quilómetros ou dias'), required=true, limit=10, mode='decimal') }}
+</div>
+{% with label = _('Documento'), record = expense %}{% include "expenses/_file.html" %}{% endwith %}

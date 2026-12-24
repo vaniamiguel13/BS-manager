@@ -5,12 +5,13 @@ import secrets
 from types import SimpleNamespace
 
 from . import db, history
-from .attendance_time import local_to_utc, to_local
+from .attendance_time import local_to_utc, to_local, utc_now
 from .holidays import holidays
-from .models import (Activity, AreaAccess, AttendanceRequest, Contact, Event, Feedback, FollowUp, LeaveRequest, Opportunity,
-                     Organisation, OrganisationFile, OrganisationTag, Pilot, Plan, StoredFile, Subscription, SubscriptionChange,
-                     TaskEntry, User, WorkSession)
-from .services import attendance, attendance_requests, leave, subscriptions
+from .models import (Activity, AreaAccess, AttendanceRequest, BankLine, Budget, Contact, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline,
+                     GrantLine, Invoice, LeaveRequest, Opportunity, Organisation, OrganisationFile, OrganisationTag, Payment, Pilot, Plan,
+                     RecurringCost, StoredFile, Subscription, SubscriptionChange, TaskEntry, TravelRate, User, WorkSession)
+from .money import edit_money, vat_added, vat_within
+from .services import attendance, attendance_requests, bank, expenses, invoices, leave, subscriptions
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -100,6 +101,33 @@ SUBSCRIPTIONS = (
 )
 # The organisation that pays late, so there is something to follow up.
 LATE_PAYER = 5
+# Organisation, issued how many days ago, euros before VAT, note, payments (days after the invoice, percent).
+INVOICES = (
+    (0, 75, 1500, "Formação da equipa de radiologia", ((28, 100),)),
+    (5, 48, 980, "Instalação e configuração", ((25, 50),)),
+    (0, 12, 640, "Dia adicional de apoio", ()),
+)
+# Description, supplier, category, project, days ago, euros with VAT, VAT rate, days until due (None when paid), grant line.
+COSTS = (
+    ("Portátil para desenvolvimento", "Loja Bits & Peças", "equipamento", "Plataforma", 64, 1390, "23", None, "Equipamento"),
+    ("Servidor de testes, 3 meses", "Nuvem Atlântica", "software", "Plataforma", 41, 474, "23", None, "Serviços e software"),
+    ("Stand na feira de saúde", "Eventos do Cais", "eventos", "Comunicação", 27, 1180, "23", None, None),
+    ("Contabilidade do trimestre", "Contas Certas", "servicos", "", 18, 369, "23", 5, None),
+    ("Auscultadores para a equipa", "Loja Bits & Peças", "equipamento", "", 33, 215, "23", -3, None),
+)
+# Person, description, supplier, category, project, days ago, cents with VAT, VAT rate, status, decision note.
+CLAIMS = (
+    ("rui", "Comboio para a demonstração", "Caminhos do Litoral", "deslocacoes", "Plataforma", 3, 3420, "6", "pendente", ""),
+    ("tiago", "Livro de estatística", "Livraria do Largo", "formacao", "Dados", 9, 4890, "6", "pendente", ""),
+    ("marta", "Almoço com o Hospital da Serra Alta", "Restaurante O Mirante", "refeicoes", "", 14, 6250, "13", "aprovada", ""),
+    ("andre", "Teclado", "Loja Bits & Peças", "equipamento", "Infraestrutura", 22, 8900, "23", "rejeitada", "O equipamento é pedido à empresa. Fala comigo."),
+)
+# Description, supplier, category, euros with VAT, months ago.
+RECURRING = (("Renda do escritório", "Imobiliária Pátio", "instalacoes", 615, 4), ("Alojamento da aplicação", "Nuvem Atlântica", "software", 148, 4))
+BUDGETS = (("software", None, 1300), ("eventos", None, 1100), (None, "Plataforma", 6000))
+GRANT_LINES = (("Equipamento", 4000), ("Serviços e software", 9000), ("Deslocações", 1500))
+# What to deliver, days from today, already done.
+GRANT_DEADLINES = (("Relatório de arranque", -110, True), ("Relatório intercalar", 18, False), ("Relatório final", 560, False))
 
 
 class SampleDataError(RuntimeError):
@@ -277,9 +305,104 @@ def _subscriptions(day):
             subscriptions.sync_charges(item, day)
             for charge in item.charges:
                 patience = 100 if name == ORGANISATIONS[LATE_PAYER][0] else 0
-                if not charge.paid_on and not charge.voided_on and charge.due_on < day - timedelta(patience):
+                if not charge.settled and charge.due_on < day - timedelta(patience):
                     charge.paid_on = charge.due_on
     return created
+
+
+def _paper(person, name, text):
+    data = _document(text)
+    return StoredFile(name=name, content_type="application/pdf", size=len(data), data=data, uploaded_by_id=person.id)
+
+
+def _bill(admin, organisation, issued_on, net, note, charge=None):
+    vat = vat_added(net, 23) if organisation.country == "PT" else 0
+    invoice = Invoice(paid_cents=0, subscription=charge.subscription if charge else None)
+    history.save(invoice, number=f"DEMO {issued_on.year}/{Invoice.query.count() + 1}", organisation=organisation, issued_on=issued_on,
+                 due_on=max(issued_on, charge.due_on) if charge else issued_on + timedelta(30), net_cents=net, vat_rate="23" if vat else "0", vat_cents=vat,
+                 total_cents=net + vat, note=note, file=_paper(admin, "fatura.pdf", f"Fatura fictícia: {note}"))
+    if charge:
+        invoices.link_charge(invoice, charge)
+    return invoice
+
+
+def _money(admin, people, day):
+    """Invoices, costs, budgets, a grant and a bank statement that mostly agrees with them."""
+    if Expense.query.first() or Invoice.query.first():
+        return 0
+    organisations = {item.name: item for item in Organisation.query}
+
+    for index, age, euros, note, paid in INVOICES:
+        organisation = organisations.get(ORGANISATIONS[index][0])
+        if organisation is None:
+            continue
+        invoice = _bill(admin, organisation, day - timedelta(age), euros * 100, note)
+        for after, percent in paid:
+            invoices.add_payment(invoice, Payment.RECEIVED, invoice.issued_on + timedelta(after), invoice.total_cents * percent // 100, "", admin, day)
+    # One period of the late subscription was invoiced and the others were not.
+    late = organisations.get(ORGANISATIONS[LATE_PAYER][0])
+    charge = next((item for agreement in (late.subscriptions if late else ()) for item in reversed(agreement.charges) if not item.settled), None)
+    if charge:
+        _bill(admin, late, min(day, charge.period_start), charge.amount_cents, "Subscrição", charge)
+
+    grant = Grant()
+    history.save(grant, name="Projeto Rastreio Mais Perto", funder="Agência fictícia para a inovação", reference="DEMO-0042", starts_on=day - timedelta(200), ends_on=day + timedelta(530),
+                 note="Financiamento inventado para a demonstração.")
+    lines = {}
+    for name, euros in GRANT_LINES:
+        lines[name] = GrantLine(grant_id=grant.id)
+        history.save(lines[name], name=name, amount_cents=euros * 100)
+    for title, offset, done in GRANT_DEADLINES:
+        history.save(GrantDeadline(grant_id=grant.id, done_on=day + timedelta(offset) if done else None), title=title, due_on=day + timedelta(offset))
+
+    def cost(description, supplier, category, project, age, cents, rate, **values):
+        item = Expense(vat_rate=rate, vat_cents=vat_within(cents, int(rate)), **values)
+        history.save(item, description=description, supplier=supplier, category=category, project=project, spent_on=day - timedelta(age), total_cents=cents)
+        return item
+
+    for description, supplier, category, project, age, euros, rate, due, line in COSTS:
+        paid = due is None
+        cost(description, supplier, category, project, age, euros * 100, rate, kind=Expense.COMPANY, status=Expense.APPROVED, person_id=admin.id, grant_line=lines.get(line),
+             due_on=day - timedelta(age) if paid else day + timedelta(due), paid_on=day - timedelta(age) if paid else None, file=_paper(admin, "fatura.pdf", f"Fatura fictícia: {description}"))
+    for key, description, supplier, category, project, age, cents, rate, status, note in CLAIMS:
+        decided = status != Expense.PENDING
+        cost(description, supplier, category, project, age, cents, rate, kind=Expense.CLAIM, status=status, person_id=people[key].id, decision_note=note,
+             decided_by_id=admin.id if decided else None, decided_at=utc_now() if decided else None, file=_paper(people[key], "recibo.pdf", f"Recibo fictício: {description}"))
+    # An invented amount, not a legal value.
+    rate = TravelRate()
+    history.save(rate, name="Viatura própria", unit="km", cents=30)
+    cost("Serra Alta, instalação do piloto", "", "deslocacoes", "Plataforma", 6, 23400 * 30 // 100, "0", kind=Expense.TRAVEL, status=Expense.PENDING, person_id=people["ines"].id,
+         travel_rate=rate, travel_units=23400, travel_cents=30)
+
+    for description, supplier, category, euros, months in RECURRING:
+        repeating = RecurringCost(created_by_id=admin.id)
+        cents = euros * 100
+        history.save(repeating, description=description, supplier=supplier, category=category, project="", total_cents=cents, vat_rate="23", vat_cents=vat_within(cents, 23), interval="mensal",
+                     starts_on=subscriptions.add_months(day, -months, 1), ends_on=None, payment_days=8)
+        expenses.refill(repeating, day)
+        for item in Expense.query.filter(Expense.recurring_id == repeating.id, Expense.due_on < day):
+            item.paid_on = item.due_on
+    for category, project, euros in BUDGETS:
+        history.save(Budget(), category=category, project=project, first_on=day.replace(month=1, day=1), last_on=day.replace(month=12, day=31), amount_cents=euros * 100)
+    db.session.flush()
+
+    # The statement of the last month: what was paid and received, and movements nobody has looked at yet.
+    moved = [(item.paid_on, f"TRF {item.supplier or item.description}", -item.total_cents, item) for item in Expense.query.filter(Expense.paid_on >= day - timedelta(35))]
+    moved += [(item.paid_on, f"TRF DE {item.invoice.organisation.name}", item.amount_cents, item) for item in Payment.query.filter(Payment.paid_on >= day - timedelta(35))]
+    waiting = Invoice.query.filter(Invoice.paid_cents == 0).order_by(Invoice.issued_on.desc()).first()
+    if waiting:
+        moved.append((day - timedelta(1), f"TRF DE {waiting.organisation.name}", waiting.total_cents, None))
+    moved += [(day - timedelta(4), "COMISSAO DE MANUTENCAO", -520, None), (day - timedelta(2), "COMPRA PAPELARIA CENTRAL", -3875, None)]
+    moved.sort(key=lambda item: item[0])
+    balance, rows = 1_850_000, ["Data;Descrição;Montante;Saldo"]
+    for booked_on, description, cents, _record in moved:
+        balance += cents
+        rows.append(f"{booked_on};{description};{'-' if cents < 0 else ''}{edit_money(abs(cents))};{edit_money(balance)}")
+    bank.save(bank.read_statement("\n".join(rows)), admin)
+    for line, (_booked_on, _description, _cents, record) in zip(BankLine.query.order_by(BankLine.id), moved):
+        if record is not None:
+            bank.match(line, "expense" if isinstance(record, Expense) else "payment", record, admin, day)
+    return Expense.query.count() + Invoice.query.count()
 
 
 def fill():
@@ -297,6 +420,7 @@ def fill():
 
     counts["organisations"] = _customers(admin, people, day)
     counts["subscriptions"] = _subscriptions(day)
+    counts["invoices and expenses"] = _money(admin, people, day)
 
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0

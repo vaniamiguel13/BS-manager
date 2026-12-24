@@ -1,0 +1,11 @@
+{# How much of each budget is used. Expects budgets from services.expenses.usage. #}
+<ul class="plain budget-list">
+  {% for item in budgets %}
+  <li>
+    <p class="budget-head"><strong>{{ _(item.budget.title) if item.budget.category else item.budget.title }}</strong><span class="{{ 'is-late' if item.level == 'over' }}">{{ item.percent }}%</span></p>
+    <span class="project-bar{{ ' is-' ~ item.level if item.level }}" aria-hidden="true"><span style="width: {{ [item.percent, 100]|min }}%"></span></span>
+    <p class="entry-note">{{ _('{spent} de {amount}', spent=item.spent|money, amount=item.budget.amount_cents|money) }} · {% if item.left < 0 %}<span class="is-late">{{ _('{amount} acima', amount=(-item.left)|money) }}</span>{% else %}{{ _('faltam {amount}', amount=item.left|money) }}{% endif %}{% if item.waiting %} · {{ _('{amount} por aprovar', amount=item.waiting|money) }}{% endif %}<br>{{ item.budget.first_on|d }} – {{ item.budget.last_on|d }}</p>
+    {% if can_manage and with_actions %}<span class="entry-actions"><a href="{{ url_for('finance.edit_budget', budget_id=item.budget.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.budget.title }}</span></a>{{ f.post(url_for('finance.delete_budget', budget_id=item.budget.id), _('Apagar'), item.budget.version, about=item.budget.title, class='link danger', confirm=_('Apagar este orçamento? As despesas ficam como estão.')) }}</span>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
