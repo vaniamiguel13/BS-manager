@@ -504,6 +504,13 @@ sooner.
 | First-party JavaScript, progressive-enhancement forms and XSS/CSP audit across all templates and scripts | Confirmed zero `innerHTML`/inline handlers, strict nonce CSP, and full no-JS form fallbacks across calendar, leave, boards and conditional `data-when` forms |
 | CRM repeating-event queries, workload history scan and template date-shift bounds | Added `selectinload(Event.skips)` to `customers._met_again()`, short-circuited empty `last_contacts([])`, scoped `projects.workload()` `TaskEntry` aggregation to open task IDs, and clamped extreme `copy_plan()` date shifts |
 
+### Round 15: Two-step relink cleanup, feed serialization, money formatting and browser/backup checks (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Full Linux Playwright acceptance suites (`check-browser.py`, `--responsive`, `--business`), encrypted backup/restore (`check-backup.py`) and template POST CSRF scan | All three Linux browser suites passed, full backup/restore rehearsal passed, and zero POST forms lacked CSRF protection |
+| Two-step relink, calendar feed concurrency, locked reads and negative `edit_money()` | Cleared stale recovery codes when starting a two-step relink, locked the user around calendar feed creation/revocation, added `populate_existing` to locked settings/document-reading/preference reads, and fixed negative-cent formatting in `edit_money()` |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
