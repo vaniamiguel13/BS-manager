@@ -3,7 +3,6 @@ from datetime import date, timedelta
 from threading import Barrier
 
 import pytest
-from flask_migrate import upgrade
 from sqlalchemy import update, delete
 from sqlalchemy.exc import IntegrityError
 
@@ -12,6 +11,8 @@ from app.models import User, LeaveRequest, LeaveAudit, LeaveAllowance, LoginThro
 from app.services import leave as leave_service
 from app.services.authentication import MAX_FAILURES
 
+from conftest import prepare_database
+
 PASSWORD='synthetic-password-12345'
 
 
@@ -19,7 +20,7 @@ PASSWORD='synthetic-password-12345'
 def staff(database_url):
     app=create_app({'TESTING':True,'WTF_CSRF_ENABLED':False,'SQLALCHEMY_DATABASE_URI':database_url})
     with app.app_context():
-        upgrade()
+        prepare_database()
         people=[User(name=name,email=name+'@example.invalid',is_admin=(name=='admin')) for name in ('admin','worker','other')]
         for user in people:user.set_password(PASSWORD)
         db.session.add_all(people);db.session.commit()

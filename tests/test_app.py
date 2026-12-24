@@ -1,11 +1,12 @@
-from datetime import date, datetime, timedelta
+from datetime import date
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.holidays import easter, holidays, is_working_day
 from app.models import Event, LeaveRequest, TaskEntry, User, WorkSession
+
+from conftest import prepare_database
 
 
 @pytest.fixture
@@ -16,7 +17,7 @@ def app(database_url):
         "SQLALCHEMY_DATABASE_URI": database_url,
     })
     with app.app_context():
-        upgrade()
+        prepare_database()
         admin = User(name="Ana Admin", email="admin@ex.pt", is_admin=True, vacation_days=22)
         admin.set_password("password123")
         worker = User(name="Rui Colaborador", email="rui@ex.pt", vacation_days=22)

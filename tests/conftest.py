@@ -1,8 +1,10 @@
 import os
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine
+from flask_migrate import upgrade
+from sqlalchemy import create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -39,6 +41,44 @@ def database_url(tmp_path):
         with engine.begin() as connection:
             connection.execute(DropSchema(schema, cascade=True))
         engine.dispose()
+
+
+_prepared = {}
+
+
+def prepare_database():
+    """Give the empty database of the current application the latest schema. The first test of a run applies every
+    migration; the others repeat its result, which is much faster. Tests about migrations call upgrade() themselves."""
+    from app import db
+
+    if db.engine.dialect.name == "sqlite":
+        file = Path(db.engine.url.database)
+        if "sqlite" in _prepared:
+            file.write_bytes(_prepared["sqlite"])
+            return
+        upgrade()
+        db.engine.dispose()
+        _prepared["sqlite"] = file.read_bytes()
+        return
+    if "postgresql" in _prepared:
+        with db.engine.begin() as connection:
+            driver = connection.connection.driver_connection
+            with driver.pipeline(), driver.cursor() as cursor:
+                for statement, parameters, many in _prepared["postgresql"]:
+                    (cursor.executemany if many else cursor.execute)(statement, parameters)
+        return
+    statements = []
+
+    def keep(connection, cursor, statement, parameters, context, many):
+        if not statement.lstrip().upper().startswith(("SELECT", "SHOW")):
+            statements.append((statement, parameters, many))
+
+    event.listen(db.engine, "before_cursor_execute", keep)
+    try:
+        upgrade()
+    finally:
+        event.remove(db.engine, "before_cursor_execute", keep)
+    _prepared["postgresql"] = statements
 
 
 def add_project(name, *people, **values):

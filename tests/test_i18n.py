@@ -3,12 +3,11 @@ import re
 from datetime import date, datetime
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.models import Event, LeaveRequest, TaskEntry, User
 
-from conftest import add_project
+from conftest import add_project, prepare_database
 
 PASSWORD = 'synthetic-language-password'
 
@@ -17,7 +16,7 @@ PASSWORD = 'synthetic-language-password'
 def localized_app(database_url):
     app = create_app({'TESTING': True, 'SQLALCHEMY_DATABASE_URI': database_url})
     with app.app_context():
-        upgrade()
+        prepare_database()
         for name in ('admin', 'employee'):
             user = User(name=name, email=name+'@example.invalid', is_admin=name == 'admin')
             user.set_password(PASSWORD)

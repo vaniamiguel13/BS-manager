@@ -3,12 +3,13 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.models import User
 from app.routes import auth
 from app.services import authentication
+
+from conftest import prepare_database
 
 
 PASSWORD = 'synthetic-initial-password'
@@ -20,7 +21,7 @@ def race_app(database_url):
     app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False,
                       'SQLALCHEMY_DATABASE_URI': database_url})
     with app.app_context():
-        upgrade()
+        prepare_database()
         user = User(name='Synthetic employee', email='employee@example.invalid')
         user.set_password(PASSWORD)
         db.session.add(user)

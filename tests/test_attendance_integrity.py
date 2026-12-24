@@ -9,9 +9,10 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from app import create_app, db
-from app.attendance_time import local_to_utc
 from app.models import AttendanceAudit, User, WorkSession
 from app.services import attendance
+
+from conftest import prepare_database
 
 UTC = timezone.utc
 
@@ -20,7 +21,7 @@ UTC = timezone.utc
 def app(database_url):
     app = create_app({'TESTING': True, 'SQLALCHEMY_DATABASE_URI': database_url})
     with app.app_context():
-        upgrade()
+        prepare_database()
         user = User(name='Synthetic employee', email='staff@example.invalid')
         user.set_password('synthetic-password')
         db.session.add(user)

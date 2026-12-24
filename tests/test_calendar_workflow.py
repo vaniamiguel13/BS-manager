@@ -1,10 +1,11 @@
 from datetime import datetime
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.models import Event, User
+
+from conftest import prepare_database
 
 
 @pytest.fixture
@@ -12,7 +13,7 @@ def calendar_app(database_url):
     app = create_app({'TESTING': True, 'WTF_CSRF_ENABLED': False,
                       'SQLALCHEMY_DATABASE_URI': database_url})
     with app.app_context():
-        upgrade()
+        prepare_database()
         for name in ('owner', 'colleague', 'admin'):
             user = User(name=name, email=name+'@example.invalid', is_admin=name == 'admin')
             user.set_password('synthetic-calendar-password')

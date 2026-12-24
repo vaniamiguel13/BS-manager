@@ -3,7 +3,6 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.attendance_time import local_to_utc
@@ -11,7 +10,7 @@ from app.models import TaskEntry, User
 from app.routes import dashboard
 from app.services import attendance
 
-from conftest import add_project
+from conftest import add_project, prepare_database
 
 
 PASSWORD = "synthetic-interface-password"
@@ -26,7 +25,7 @@ def ui_app(database_url):
         "SQLALCHEMY_DATABASE_URI": database_url,
     })
     with app.app_context():
-        upgrade()
+        prepare_database()
         users = {key: User(name=f"Synthetic {key}", email=f"{key}@example.invalid", is_admin=key == "admin")
                  for key in ("admin", "worker", "other")}
         for user in users.values():

@@ -3,13 +3,12 @@ import io
 from datetime import date
 
 import pytest
-from flask_migrate import upgrade
 from sqlalchemy import select
 
 from app import create_app, db
 from app.models import Project, TaskEntry, User
 
-from conftest import add_project
+from conftest import add_project, prepare_database
 
 
 ADMIN_PASSWORD = "synthetic-admin-password"
@@ -25,7 +24,7 @@ def task_app(database_url):
         "SQLALCHEMY_DATABASE_URI": database_url,
     })
     with app.app_context():
-        upgrade()
+        prepare_database()
         admin = User(name="Synthetic Admin", email="admin@example.invalid", is_admin=True)
         worker = User(name="Synthetic Worker", email="worker@example.invalid")
         other = User(name="Other Worker", email="other@example.invalid")

@@ -5,7 +5,6 @@ from datetime import datetime, time as clock, timedelta, timezone
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from flask_migrate import upgrade
 from sqlalchemy import text
 from werkzeug.security import generate_password_hash
 
@@ -15,6 +14,8 @@ from app.models import Event, LeaveAllowance, LeaveRequest, TaskEntry, User, Wor
 from app.services import leave
 from app.utils import today
 
+from conftest import prepare_database
+
 PASSWORD = "synthetic-password-12345"
 PASSWORD_HASH = generate_password_hash(PASSWORD)
 UTC = timezone.utc
@@ -23,7 +24,7 @@ UTC = timezone.utc
 def build(database_url, **overrides):
     app = create_app({"TESTING": True, "WTF_CSRF_ENABLED": False, "SQLALCHEMY_DATABASE_URI": database_url, **overrides})
     with app.app_context():
-        upgrade()
+        prepare_database()
         people = [User(name=name.title(), email=name + "@example.invalid", is_admin=name == "admin")
                   for name in ("admin", "worker", "other")]
         for user in people:

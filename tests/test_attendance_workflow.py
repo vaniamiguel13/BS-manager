@@ -1,14 +1,15 @@
 import csv
 import io
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 import pytest
-from flask_migrate import upgrade
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app import create_app, db
 from app.models import AttendanceAudit, User, WorkSession
+
+from conftest import prepare_database
 
 
 UTC = timezone.utc
@@ -26,7 +27,7 @@ def workflow(database_url):
         "APP_TIMEZONE": "Europe/Lisbon",
     })
     with app.app_context():
-        upgrade()
+        prepare_database()
         admin = User(name="Synthetic Admin", email="admin@example.invalid", is_admin=True)
         worker = User(name="Synthetic Worker", email="worker@example.invalid")
         other = User(name="Other Worker", email="other@example.invalid")

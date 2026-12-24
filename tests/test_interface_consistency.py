@@ -3,13 +3,14 @@ from datetime import date, datetime, time
 from pathlib import Path
 
 import pytest
-from flask_migrate import upgrade
 
 from app import create_app, db
 from app.attendance_time import local_to_utc
 from app.models import Event, TaskEntry, User
 from app.routes.calendar import _event_ink
 from app.services import attendance
+
+from conftest import prepare_database
 
 
 PASSWORD = "synthetic-consistency-password"
@@ -25,7 +26,7 @@ def ui_app(database_url):
         "APP_TIMEZONE": "Europe/Lisbon",
     })
     with app.app_context():
-        upgrade()
+        prepare_database()
         users = {key: User(name=f"Synthetic {key}", email=f"{key}@example.invalid", is_admin=key == "admin")
                  for key in ("admin", "worker")}
         for user in users.values():
