@@ -626,6 +626,7 @@ button, .btn, .nav-item, summary, .language-switch, label.check { -webkit-user-s
   /* Two header rows would cover too much of a tablet viewport if pinned. */
   .workspace-header { position: relative; }
 }
+@media (min-width: 1361px) and (max-width: 1439px) { .nav-item { padding-inline: 9px; } } /* Room for wide system fonts beside the header buttons. */
 @media (min-width: 761px) and (max-width: 900px) { .account-copy { display: none; } } /* The menu says whose account it is. */
 @media (max-width: 1100px) { .nav-wide-only { display: none; } } /* Tablets and phones find the calendar under "Mais". */
 @media (min-width: 1101px) {
