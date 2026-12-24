@@ -9,6 +9,15 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 8, "date": date(2026, 12, 24), "items": (
+        ("Notificações", "O sino mostra os pedidos, as respostas, as tarefas, os convites e os prazos que são consigo. Escolha os tipos que quer receber.", "notices.index", ""),
+        ("Pesquisar em tudo", "Procure uma pessoa, uma tarefa, um projeto, um documento ou uma página. Só encontra o que pode abrir.", "search.index", ""),
+        ("Filtros guardados", "Filtre uma lista, dê um nome a esses filtros e volte a eles com um toque.", "todo.index", ""),
+        ("Escolher cartões", "Esconda da página inicial os cartões que não usa.", "dashboard.choose", ""),
+        ("Imprimir relatórios", "Os relatórios têm um botão para imprimir ou guardar em PDF, com a empresa, o período e a data.", "attendance.balance", ""),
+        ("Relatório semanal", "A semana ao lado da anterior: horas, trabalho, vendas e dinheiro, e o que está por tratar.", "reports.week", "admin"),
+        ("Histórico de alterações", "Quem mudou o quê e quando, em toda a aplicação, incluindo contas e acessos.", "reports.changes", "admin"),
+    )},
     {"number": 7, "date": date(2026, 12, 24), "items": (
         ("Dias no escritório", "Trabalhar à distância é o normal, por isso só se marcam os dias em que vai ao escritório. Veja quem também vai.", "office.index", ""),
         ("Fazer pausa", "Pare para almoçar sem terminar o dia. As pausas aparecem na folha do mês.", "dashboard.index", ""),

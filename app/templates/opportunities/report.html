@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import print_button, print_head %}
 {% block title %}{{ _('Relatório comercial') }} · Management{% endblock %}
 {% block content %}
 {% macro bars(rows) %}
@@ -7,7 +8,8 @@
 {% for label, count, value in rows %}<tr><th scope="row">{{ label }}</th><td class="bar-cell"><span class="project-bar" aria-hidden="true"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span><span class="bar-count">{{ count }}</span></td><td class="data-number">{{ value|money(0) }}</td></tr>{% endfor %}
 </tbody></table>
 {% endmacro %}
-<div class="page-header"><h1>{{ _('Relatório comercial') }}</h1></div>
+<div class="page-header"><h1>{{ _('Relatório comercial') }}</h1><div class="actions">{{ print_button() }}</div></div>
+{{ print_head(company_name, today, _('Fechadas entre {first} e {last}', first=first|d, last=last|d)) }}
 <section class="card">
   <h2>{{ _('Em aberto') }}</h2>
   <div class="summary-strip summary-money">

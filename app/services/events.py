@@ -10,8 +10,9 @@ from .. import db, history
 from ..attendance_time import local_to_utc, utc_now
 from ..holidays import holidays, is_working_day
 from ..i18n import gettext as _
-from ..models import CalendarFeed, Event, EventGuest, LeaveRequest, User
+from ..models import CalendarFeed, Event, EventGuest, LeaveRequest, Notification, User
 from ..utils import today
+from . import notices
 from .subscriptions import add_months
 
 STEP = {"semanal": 7, "quinzenal": 14}
@@ -90,7 +91,7 @@ def next_time(event, day):
 # ── Guests ──
 
 def invite(event, people, changed):
-    """Keep exactly these guests. When the time changed, everybody is asked again."""
+    """Keep exactly these guests. When the time changed, everybody is asked again. Returns whoever has to answer."""
     kept = {guest.user_id: guest for guest in event.guests}
     chosen = {person.id for person in people}
     if chosen != set(kept):
@@ -99,6 +100,13 @@ def invite(event, people, changed):
     if changed:
         for guest in event.guests:
             guest.reply = guest.replied_at = None
+    if gone := set(kept) - chosen:
+        notices.settle(f"event:{event.id}", user_ids=gone)
+    return people if changed else [person for person in people if person.id not in kept]
+
+
+def ask(event, people, author, changed):
+    notices.tell(people, Notification.EVENT, f"event:{event.id}", "Mudou de data: {title}" if changed else "Convite de {name}: {title}", "calendar.show_event", {"event_id": event.id}, title=event.title, name=author.name)
 
 
 def invitations(user, day):

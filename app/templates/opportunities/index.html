@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filters.html" import saved_filters with context %}
 {% import "_forms.html" as f with context %}
 {% from "_macros.html" import csrf %}
 {% from "_icons.html" import icon %}
@@ -17,6 +18,7 @@
   <label>{{ _('Ver como') }} <select name="vista"><option value="">{{ _('Quadro') }}</option><option value="lista" {{ 'selected' if not board }}>{{ _('Lista') }}</option></select></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
 </form>
+{{ saved_filters() }}
 {% endif %}
 {% if not items %}
 <section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('target') }}</span><h3>{{ _('Nenhuma oportunidade com estes filtros') if any_items else _('Ainda não há oportunidades') }}</h3><p>{{ _('Uma oportunidade é uma possível venda, desde o primeiro contacto até ganhar ou perder.') }}</p></div></section>

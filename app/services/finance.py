@@ -20,7 +20,7 @@ def with_vat(cents, country):
     return cents + (vat_added(cents, 23) if country == "PT" else 0)
 
 
-def _received(first, last):
+def received(first, last):
     """(day, cents) of everything received between two dates."""
     yield from db.session.query(Payment.paid_on, Payment.amount_cents).filter(Payment.kind == Payment.RECEIVED, Payment.paid_on.between(first, last))
     # Subscription payments marked as received without an invoice in the register.
@@ -38,7 +38,7 @@ def by_month(day, months=12):
     first = add_months(month_of(day), 1 - months, 1)
     rows = {add_months(first, index, 1): [0, 0] for index in range(months)}
     last = add_months(month_of(day), 1, 1) - timedelta(days=1)
-    for paid_on, cents in _received(first, last):
+    for paid_on, cents in received(first, last):
         rows[month_of(paid_on)][0] += cents
     for paid_on, cents in db.session.query(Expense.paid_on, Expense.total_cents).filter(Expense.paid_on.between(first, last)):
         rows[month_of(paid_on)][1] += cents

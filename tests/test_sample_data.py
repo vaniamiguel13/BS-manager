@@ -6,8 +6,8 @@ import pytest
 from app import db, sample_data
 from app.models import (Activity, Announcement, AreaAccess, AttendanceAudit, AttendanceRequest, BankLine, Budget, Charge, ChecklistItem, Contact, Document, DocumentEdition,
                         DocumentReading, Equipment, EquipmentLoan, Event, Expense, Feedback, FollowUp,
-                        Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, OrganisationFile, Payment, Pilot, Plan,
-                        Project, RecurringCost, StaffChecklist, StaffRecord, StaffStep, Subscription, Task, TaskComment, TaskEntry, TaskMention, Training, TravelRate, User, WorkSession)
+                        Grant, GrantDeadline, GrantLine, Invoice, LeaveRequest, Milestone, Notification, Opportunity, Organisation, OrganisationFile, Payment, Pilot, Plan,
+                        Project, RecurringCost, SavedFilter, StaffChecklist, StaffRecord, StaffStep, Subscription, Task, TaskComment, TaskEntry, TaskMention, Training, TravelRate, User, WorkSession)
 from app.utils import today
 
 from test_resilience import build, login
@@ -16,7 +16,7 @@ TABLES = (User, WorkSession, AttendanceAudit, AttendanceRequest, TaskEntry, Leav
           Organisation, Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Plan, Subscription, Charge,
           Invoice, Payment, Expense, TravelRate, RecurringCost, Budget, Grant, GrantLine, GrantDeadline, BankLine,
           Project, Milestone, Task, ChecklistItem, TaskComment, TaskMention,
-          StaffRecord, Equipment, EquipmentLoan, Document, DocumentEdition, DocumentReading, Training, StaffChecklist, StaffStep, Announcement)
+          StaffRecord, Equipment, EquipmentLoan, Document, DocumentEdition, DocumentReading, Training, StaffChecklist, StaffStep, Announcement, Notification, SavedFilter)
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
                                                                    "/a-fazer/?pessoa=todas", "/a-fazer/1", "/tarefas/semana",
                                                                    "/equipa/", "/equipa/avisos", "/equipa/prazos", "/equipamento/", "/equipamento/4", "/documentos/", "/documentos/1",
                                                                    "/escritorio/", "/picagens/equipa", "/picagens/saldo?user=2", "/picagens/folha?user=5", "/ferias/mapa", "/ferias/feriados",
-                                                                   "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever",
+                                                                   "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever", "/notificacoes/", "/pesquisar/?q=serra", "/gestao/semana", "/gestao/historico",
                                                                    *(f"/equipa/{person}" for person in range(1, 9))))
 
 

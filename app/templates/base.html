@@ -43,6 +43,7 @@
 <a class="skip-link" href="#main-content">{{ _('Saltar para o conteúdo') }}</a>
 {% if current_user.is_authenticated %}
 {% set ep = request.endpoint or '' %}
+{% set unread_label = _('Notificações: {n} por ler', n=unread_notices) if unread_notices else _('Notificações') %}
 {% macro menu_link(prefix, glyph, label, endpoint) %}<a href="{{ url_for(endpoint) }}"{% if nav_current == prefix %} aria-current="page"{% endif %}>{{ icon(glyph) }}{{ _(label) }}</a>{% endmacro %}
 <header class="workspace-header">
   <a class="brand" href="{{ url_for('dashboard.index') }}" aria-label="{{ _('Management — início') }}">
@@ -55,8 +56,10 @@
     <a href="{{ url_for(endpoint) }}" class="nav-item{{ ' active' if current }}{{ ' nav-wide-only' if prefix == 'calendar' }}" {% if current %}aria-current="page"{% endif %}><span class="nav-glyph">{{ icon(glyph) }}{% if prefix == 'attendance' and clocked_in %}<span class="nav-live" title="{{ _('A trabalhar') }}"></span>{% endif %}</span>{% if prefix == 'dashboard' %}<span class="nav-wide">{{ _('Página inicial') }}</span><span class="nav-short">{{ _('Início') if language == 'pt' else _('Página inicial') }}</span>{% else %}<span>{{ _(label) }}</span>{% endif %}{% if prefix == 'attendance' and clocked_in %}<span class="visually-hidden"> · {{ _('A trabalhar') }}</span>{% endif %}</a>
     {% endfor %}
     <details class="nav-more" name="workspace-menu">
-      <summary class="nav-item{% if nav_current == 'calendar' %} active for-calendar{% elif nav_groups|map(attribute=1)|sum(start=())|map('first')|select('equalto', nav_current)|list %} active{% endif %}"><span class="nav-glyph">{{ icon('menu') }}</span><span>{{ _('Mais') }}</span></summary>
+      <summary class="nav-item{% if nav_current == 'calendar' %} active for-calendar{% elif nav_groups|map(attribute=1)|sum(start=())|map('first')|select('equalto', nav_current)|list %} active{% endif %}"><span class="nav-glyph">{{ icon('menu') }}{% if unread_notices %}<span class="nav-unread" aria-hidden="true"></span>{% endif %}</span><span>{{ _('Mais') }}</span>{% if unread_notices %}<span class="visually-hidden nav-unread-text"> · {{ unread_label }}</span>{% endif %}</summary>
       <div class="account-dropdown">
+        <div class="menu-phone">{{ menu_link('search', 'search', 'Pesquisar', 'search.index') }}
+          <a href="{{ url_for('notices.index') }}"{% if nav_current == 'notices' %} aria-current="page"{% endif %}>{{ icon('bell') }}{{ _('Notificações') }}{% if unread_notices %}<span class="count-pill">{{ unread_notices }}</span>{% endif %}</a></div>
         <div class="menu-calendar">{{ menu_link(*nav_calendar) }}</div>
         {% for title, pages in nav_groups %}<div class="menu-group"><p class="menu-title">{{ _(title) }}</p>{% for page in pages %}{{ menu_link(*page) }}{% endfor %}</div>{% endfor %}
         <a class="menu-separate" href="{{ url_for('feedback.new', pagina=feedback_page()) }}" data-feedback>{{ icon('message') }}{{ _('Enviar comentário') }}</a>
@@ -64,7 +67,9 @@
     </details>
   </nav>
   <div class="header-tools">
-    <a class="feedback-button" href="{{ url_for('feedback.new', pagina=feedback_page()) }}" data-feedback aria-label="{{ _('Enviar comentário') }}" title="{{ _('Enviar comentário') }}">{{ icon('message') }}</a>
+    <a class="header-icon" href="{{ url_for('search.index') }}" aria-label="{{ _('Pesquisar') }}" title="{{ _('Pesquisar') }}"{% if ep == 'search.index' %} aria-current="page"{% endif %}>{{ icon('search') }}</a>
+    <a class="header-icon" href="{{ url_for('notices.index') }}" aria-label="{{ unread_label }}" title="{{ unread_label }}"{% if ep == 'notices.index' %} aria-current="page"{% endif %}>{{ icon('bell') }}{% if unread_notices %}<span class="notice-count" aria-hidden="true">{{ unread_notices if unread_notices < 100 else '99+' }}</span>{% endif %}</a>
+    <a class="header-icon feedback-button" href="{{ url_for('feedback.new', pagina=feedback_page()) }}" data-feedback aria-label="{{ _('Enviar comentário') }}" title="{{ _('Enviar comentário') }}">{{ icon('message') }}</a>
     {{ language_switch() }}
     {{ theme_switch() }}
     <details class="account-menu" name="workspace-menu">

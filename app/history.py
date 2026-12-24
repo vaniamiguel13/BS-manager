@@ -7,12 +7,12 @@ from sqlalchemy.orm.attributes import flag_modified
 from . import db
 from .countries import COUNTRIES
 from .i18n import gettext as _
-from .models import Equipment, Opportunity, Organisation, OrganisationFile, Pilot, RecordChange, StaffRecord
+from .models import AreaAccess, Equipment, Opportunity, Organisation, OrganisationFile, Pilot, RecordChange, StaffRecord
 from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
 from .models.projects import Project, Task
 from .models.subscriptions import INTERVALS
 from .money import format_money, format_percent, format_units
-from .utils import format_days, format_hours, format_recorded
+from .utils import WEEKDAYS, format_days, format_hours, format_recorded
 
 KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
@@ -22,7 +22,7 @@ KINDS = {
     "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
     "project": "Projeto", "milestone": "Marco", "task": "Tarefa",
     "staff_record": "Ficha", "equipment": "Equipamento", "document": "Documento", "training": "Formação", "announcement": "Aviso",
-    "month_closure": "Mês", "leave_carryover": "Dias transitados", "company_holiday": "Feriado",
+    "user": "Utilizador", "month_closure": "Mês", "leave_carryover": "Dias transitados", "company_holiday": "Feriado",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
@@ -57,6 +57,8 @@ FIELDS = {
     "shares_anniversary": "Mostrar os anos de trabalho", "holder": "Com quem", "serial": "Número de série", "bought_on": "Comprado em", "warranty_until": "Garantia até", "retired_on": "Abatido em",
     "half_days": "Dias", "until": "Gozar até", "day": "Data", "yearly": "Todos os anos",
     "edition": "Edição", "needs_reading": "Pede confirmação de leitura", "user": "Para quem", "provider": "Entidade", "body": "Texto",
+    "password": "Palavra-passe", "is_admin": "Administrador", "active": "Conta ativa", "color": "Cor", "vacation_days": "Direito anual (dias)", "working_weekdays": "Dias de trabalho", "daily_minutes": "Horas por dia",
+    "allowances": "Direito próprio de cada ano", **{f"area_{area}": label for area, label in AreaAccess.AREAS.items()},
     # The same field may have another name on one kind of record.
     ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
     ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar", ("project", "merged"): "Projeto junto", ("project", "value_cents"): "Valor acordado",
@@ -71,6 +73,7 @@ CHOICES = {
     ("travel_rate", "unit"): TravelRate.UNITS, **{(kind, "category"): CATEGORIES for kind in ("expense", "recurring_cost", "budget")},
     **{(kind, "vat_rate"): VAT_RATES for kind in ("expense", "recurring_cost", "invoice")},
     ("project", "status"): Project.STATES, ("task", "status"): Task.STATES, ("task", "priority"): Task.PRIORITIES, ("task", "repeats"): Task.REPEATS,
+    **{("user", f"area_{area}"): {AreaAccess.VIEW: "Ver", AreaAccess.EDIT: "Editar"} for area in AreaAccess.AREAS},
     ("staff_record", "contract"): StaffRecord.CONTRACTS, ("equipment", "kind"): Equipment.KINDS,
 }
 
@@ -140,6 +143,10 @@ def _shown(kind, name, value):
         return format_money(value)
     if name == "estimate_hours":
         return format_hours(value)
+    if name == "daily_minutes":
+        return format_hours(value / 60)
+    if name == "working_weekdays":
+        return ", ".join(_(WEEKDAYS[int(day)]) for day in value.split(","))
     if name == "half_days":
         return format_days(value / 2)
     if name.endswith("_units"):

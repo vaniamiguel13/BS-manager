@@ -51,7 +51,9 @@ AREAS = (
     )),
 )
 ADMINISTRATION = (
+    ("week", "chart", "Relatório semanal", "reports.week"),
     ("admin", "users", "Utilizadores", "admin.users"),
+    ("changes", "clock", "Histórico de alterações", "reports.changes"),
     ("feedback", "message", "Comentários", "feedback.index"),
 )
 # Pages reached from an entry of the menu whose name is not that of their blueprint.
@@ -74,9 +76,15 @@ def groups():
     return [group for group in shown if group[1]]
 
 
+def pages():
+    """Every page of the menu this person may open, for the search."""
+    return [*DAILY, CALENDAR, *(page for _title, found in groups() for page in found), ("notices", "bell", "Notificações", "notices.index"),
+            ("profile", "user", "O meu perfil", "auth.profile"), ("releases", "spark", "Novidades", "releases.index")]
+
+
 def current():
     """The menu entry of this page: its own endpoint when listed, otherwise the page it belongs to or its blueprint."""
-    own = {page[3]: page[0] for _area, _title, everyone, pages in AREAS for page in everyone + pages}
+    own = {page[3]: page[0] for _area, _title, everyone, pages in (*AREAS, (None, None, (), ADMINISTRATION)) for page in everyone + pages}
     own |= {endpoint: name for name, endpoints in BELOW.items() for endpoint in endpoints}
     return own.get(request.endpoint, WITHIN.get(request.blueprint, request.blueprint))
 

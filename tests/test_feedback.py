@@ -40,7 +40,7 @@ def test_every_signed_in_page_offers_feedback_about_itself(staff):  # noqa: F811
         page = client.get(path).text
         assert f'name="pagina" value="{recorded}"' in page and 'id="feedback-dialog"' in page, path
     # The full page keeps the address it was opened from, so it also works without JavaScript.
-    link = re.search(r'class="feedback-button" href="([^"]+)"', client.get("/tarefas/?mes=2026-10").text)[1]
+    link = re.search(r'class="header-icon feedback-button" href="([^"]+)"', client.get("/tarefas/?mes=2026-10").text)[1]
     page = client.get(link).text
     assert 'name="pagina" value="/tarefas/?mes=2026-10"' in page and "feedback-dialog" not in page
     assert "feedback" not in app.test_client().get("/login").text

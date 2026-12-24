@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from ..services.authentication import authenticate
 
-from .. import db
+from .. import db, history
 from ..models import User
 
 bp = Blueprint("auth", __name__)
@@ -63,6 +63,7 @@ def profile():
                 flash("As palavras-passe não coincidem.", "error")
             else:
                 current_user.set_password(new)
+                history.record("alterou", current_user, {"password": None})
                 db.session.commit()
                 login_user(current_user, remember=False, fresh=True)
                 flash("Palavra-passe alterada.", "success")
@@ -75,7 +76,7 @@ def profile():
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 flash("Escolha uma cor válida para o calendário.", "error")
                 return render_template("auth/profile.html"), 400
-            current_user.name, current_user.color = name, color
+            history.save(current_user, name=name, color=color)
             db.session.commit()
             flash("Perfil atualizado.", "success")
         return redirect(url_for("auth.profile"))

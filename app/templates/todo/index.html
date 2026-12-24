@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filters.html" import saved_filters with context %}
 {% from "_macros.html" import work_tabs %}
 {% from "_icons.html" import icon %}
 {% from "todo/_parts.html" import task_item with context %}
@@ -20,6 +21,7 @@
   <label>{{ _('Estado') }} <select name="estado"><option value="">{{ _('Em aberto') }}</option><option value="feito" {{ 'selected' if finished }}>{{ _('Feitas') }}</option></select></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
 </form>
+{{ saved_filters() }}
 {% for heading, tasks in sections %}
 <section class="card">
   <div class="card-header"><h2>{{ _(heading) }} <span class="count-pill">{{ tasks|length }}</span></h2></div>

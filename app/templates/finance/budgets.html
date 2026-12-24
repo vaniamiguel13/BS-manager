@@ -1,10 +1,12 @@
 {% extends "base.html" %}
+{% from "_macros.html" import print_button, print_head %}
 {% import "_forms.html" as f with context %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Orçamentos') }} · Management{% endblock %}
 {% block content %}
 {% set with_actions = true %}
-<div class="page-header"><h1>{{ _('Orçamentos') }}</h1>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.edit_budget') }}">{{ _('+ Novo orçamento') }}</a></div>{% endif %}</div>
+<div class="page-header"><h1>{{ _('Orçamentos') }}</h1><div class="actions">{{ print_button() }}{% if can_manage %}<a class="btn btn-primary" href="{{ url_for('finance.edit_budget') }}">{{ _('+ Novo orçamento') }}</a>{% endif %}</div></div>
+{{ print_head(company_name, today) }}
 <section class="card">
 {% if current %}{% with budgets = current %}{% include "finance/_usage.html" %}{% endwith %}
   <p class="form-help">{{ _('Contam as despesas aprovadas pela sua data, com IVA. A partir de 80% há um aviso.') }}</p>

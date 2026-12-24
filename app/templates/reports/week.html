@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% from "_macros.html" import leave_period, print_button, print_head %}
+{% from "subscriptions/_attention.html" import attention_item with context %}
+{% block title %}{{ _('Relatório semanal') }} · Management{% endblock %}
+{% block content %}
+{% set range = monday|d ~ ' – ' ~ sunday|d %}
+{% macro written(value, unit) %}{{ value|money(0) if unit == 'money' else value|hours if unit == 'hours' else value }}{% endmacro %}
+{% macro beside(title, rows) %}
+<section class="card">
+  <h2>{{ title }}</h2>
+  <table class="data-table compact-table amount-table report-table">
+    <thead><tr><th><span class="visually-hidden">{{ _('Indicador') }}</span></th><th class="data-number">{{ _('Esta semana') if monday == current else _('Na semana') }}</th><th class="data-number">{{ _('Semana anterior') }}</th></tr></thead>
+    <tbody>{% for name, unit, now, before in rows %}<tr><td class="data-main">{{ _(name) }}</td><td data-label="{{ _('Esta semana') if monday == current else _('Na semana') }}" class="data-number"><strong>{{ written(now, unit) }}</strong></td><td data-label="{{ _('Semana anterior') }}" class="data-number">{{ written(before, unit) }}</td></tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endmacro %}
+<div class="page-header"><h1>{{ _('Relatório semanal') }}</h1><div class="actions report-actions">{{ print_button() }}</div></div>
+{{ print_head(company_name, today, range) }}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('reports.week', semana=previous) }}" aria-label="{{ _('Semana anterior') }}" title="{{ _('Semana anterior') }}">{{ icon('prev') }}</a>
+  <strong>{{ monday.strftime('%d/%m') }} – {{ sunday|d }}</strong>
+  {% if following <= current %}<a class="btn btn-light btn-icon" href="{{ url_for('reports.week', semana=following) }}" aria-label="{{ _('Semana seguinte') }}" title="{{ _('Semana seguinte') }}">{{ icon('next') }}</a>{% endif %}
+</div>
+{% if monday == current %}<p class="notice no-print">{{ _('Esta semana ainda não acabou. Os números contam até agora.') }}</p>{% endif %}
+
+<section class="card">
+  <h2>{{ _('Pessoas') }}</h2>
+  <div class="summary-strip"><p>{{ _('Horas trabalhadas') }} <strong>{{ report.worked[0]|hours }}</strong> {{ _('{hours} na semana anterior', hours=report.worked[1]|hours) }}</p></div>
+  <table class="data-table compact-table amount-table report-table">
+    <thead><tr><th>{{ _('Pessoa') }}</th><th class="data-number">{{ _('Trabalhadas') }}</th><th class="data-number">{{ _('Previstas') }}</th><th class="data-number">{{ _('Diferença') }}</th></tr></thead>
+    <tbody>{% for row in report.team %}<tr><td class="data-main"><a href="{{ url_for('attendance.sheet', user=row.person.id, mes=monday.strftime('%Y-%m')) }}">{{ row.person.name }}</a></td>
+      <td data-label="{{ _('Trabalhadas') }}" class="data-number"><strong>{{ row.worked|hours }}</strong></td><td data-label="{{ _('Previstas') }}" class="data-number">{{ row.expected|hours }}</td><td data-label="{{ _('Diferença') }}" class="data-number">{{ row.balance|balance }}</td></tr>{% endfor %}</tbody>
+  </table>
+  {% for first, items in report.away %}<h3 class="list-label">{{ _('Ausências na semana') if loop.first else _('Ausências na semana seguinte') }}</h3>
+  {% if items %}<ul class="plain entry-list">{% for item in items %}<li class="entry-row"><div><strong>{{ item.user.name }}</strong></div><div class="entry-side">{{ leave_period(item) }}</div></li>{% endfor %}</ul>{% else %}<p class="muted">{{ _('Ninguém.') }}</p>{% endif %}{% endfor %}
+</section>
+<div class="report-grid">
+{{ beside(_('Trabalho'), report.work) }}
+{{ beside(_('Comercial'), report.sales) }}
+{{ beside(_('Finanças'), report.money) }}
+{% if report.projects %}<section class="card">
+  <h2>{{ _('Projetos com mais horas') }}</h2>
+  <ul class="plain entry-list">{% for project, worked in report.projects %}<li class="entry-row"><div><a href="{{ url_for('projects.show', project_id=project.id) }}"><strong>{{ project.name }}</strong></a></div><div class="entry-side"><strong>{{ worked|hours }}</strong></div></li>{% endfor %}</ul>
+</section>{% endif %}
+</div>
+{% if report.now %}{% set now = report.now %}
+<h2 class="report-now">{{ _('A tratar, em {date}', date=day|d) }}</h2>
+<div class="report-grid">
+<section class="card">
+  <h3>{{ _('Pendente') }}</h3>
+  <ul class="plain entry-list">
+    {% for text, count, url in [(_('Pedidos de ausência por aprovar'), now.leave, url_for('leave.index')), (_('Correções de picagens por aprovar'), now.corrections, url_for('attendance.index')),
+        (_('Tarefas em atraso'), now.late_tasks, url_for('todo.index', pessoa='todas')), (_('Oportunidades com a data prevista passada'), now.late_sales, url_for('opportunities.index'))] %}
+    <li class="entry-row"><div><a href="{{ url }}">{{ text }}</a></div><div class="entry-side"><strong{% if count %} class="is-late"{% endif %}>{{ count }}</strong></div></li>{% endfor %}
+    {% for item in now.money %}<li class="entry-row"><div><a href="{{ url_for(item.endpoint, **item['values']) }}">{{ item.text }}</a> <span class="count-pill">{{ item.count }}</span></div><div class="entry-side"><strong{% if item.late %} class="is-late"{% endif %}>{{ item.cents|money }}</strong></div></li>{% endfor %}
+  </ul>
+</section>
+<section class="card">
+  <h3>{{ _('Vendas em curso') }}</h3>
+  <div class="summary-strip summary-money"><p>{{ _('Oportunidades em aberto') }} <strong>{{ now.open[1]|money(0) }}</strong> {{ _('1 oportunidade') if now.open[0] == 1 else _('{n} oportunidades', n=now.open[0]) }}</p><p>{{ _('Receita mensal') }} <strong>{{ (now.yearly / 12)|money(0) }}</strong></p></div>
+  {% if now.renewals %}<h4 class="list-label">{{ _('Renovações e testes a decidir') }}</h4><ul class="plain step-list">{% for item in now.renewals %}{{ attention_item(item) }}{% endfor %}</ul>{% endif %}
+</section>
+{% if now.milestones or now.deadlines %}<section class="card">
+  <h3>{{ _('Marcos e prazos até {date}', date=ahead|d) }}</h3>
+  <ul class="plain entry-list">
+    {% for item in now.milestones %}<li class="entry-row"><div><a href="{{ url_for('projects.show', project_id=item.project_id) }}"><strong>{{ item.title }}</strong></a><span class="entry-note">{{ item.project.name }}</span></div><div class="entry-side"><span class="{{ 'is-late' if item.due_on < day }}">{{ item.due_on|d }}</span></div></li>{% endfor %}
+    {% for item in now.deadlines %}<li class="entry-row"><div><a href="{{ url_for('finance.grant', grant_id=item.grant_id) }}"><strong>{{ item.title }}</strong></a><span class="entry-note">{{ item.grant.name }}</span></div><div class="entry-side"><span class="{{ 'is-late' if item.due_on < day }}">{{ item.due_on|d }}</span></div></li>{% endfor %}
+  </ul>
+</section>{% endif %}
+{% if now.alerts %}<section class="card"><h3>{{ _('Pessoas a tratar') }}</h3>{% with alerts = now.alerts %}{% include "people/_alerts.html" %}{% endwith %}</section>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

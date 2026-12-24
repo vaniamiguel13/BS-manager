@@ -157,6 +157,14 @@ restore is required for data-bearing rollback. The local encrypted full-schema
 restore rehearsal passes; the company off-host recovery process is still to be
 configured. These tracking rules do not establish payroll or legal compliance.
 
+## Notifications, search and reports
+
+Each person is told about what concerns them: requests to decide, answers, tasks, mentions,
+invitations and dates. The app looks for dates when someone first opens it each day, so there
+is no scheduled job to run. Search and notifications follow the same access as the pages.
+Administrators also have a weekly report and the history of every change, including accounts
+and access. Migration `0012_notices` adds this and changes no existing records.
+
 ## Leave, calendar and accounts
 
 Employees see their own leave details and decision history. Colleagues see approved

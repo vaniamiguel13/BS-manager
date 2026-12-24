@@ -28,6 +28,10 @@ class User(UserMixin, db.Model):
     daily_minutes = db.Column(db.Integer, nullable=False, default=480, server_default="480")
     # Remote is the usual place of work; these are the weekdays this person normally goes to the office.
     office_weekdays = db.Column(db.String(13), nullable=False, default="", server_default="")
+    # The history says that these changed, never what they were.
+    PRIVATE = ("name", "email")
+    # The last day on which the app looked for dates to tell this person about.
+    notified_on = db.Column(db.Date)
 
     def get_id(self):
         return self.session_token

@@ -569,6 +569,81 @@ async function time(browser,page,name,phone) {
   await told(page,'Um administrador tem de o reabrir primeiro.');
 }
 
+async function notices(browser,page,name,phone) {
+  const size=phone?'phone':'desktop',label=name+'-notices-'+size,me='notice-'+name+'-'+size,person='Synthetic '+me,task='Rever o guia '+size+' '+name;
+  // Someone gives a task. The administrator is told about the last week, and reads the report.
+  await page.goto(base+'/a-fazer/nova');
+  await page.locator('#title').fill(task);
+  await page.locator('#assignee_id').selectOption({label:person});
+  await page.locator('#priority').selectOption('alta');
+  await page.locator('#due_on').fill(day(0));
+  await save(page);
+  await page.locator('h1').getByText(task).waitFor();
+
+  const other=await open(browser,{viewport:page.viewportSize(),colorScheme:phone?'light':'dark'},me);
+  try {
+    // The bell counts what is new. On a phone it is under "Mais".
+    if(phone) {
+      await other.page.locator('.nav-unread').waitFor();
+      await other.page.locator('.nav-more > summary').click();
+      await other.page.locator('.menu-phone').getByRole('link',{name:'Notificações',exact:false}).click();
+    } else await other.page.locator('.header-tools').getByRole('link',{name:/^Notificações: \d+ por ler$/}).click();
+    await other.page.locator('.notice-list').getByText('Synthetic admin deu-lhe uma tarefa: '+task).waitFor();
+    await capture(other.page,label+'-list');
+    await other.page.getByRole('link',{name:'Tarefa para',exact:false}).click();
+    await other.page.locator('h1').getByText(task).waitFor();
+    await other.page.goto(base+'/notificacoes/');
+    assert.equal(await other.page.locator('.notice-list .is-unread').filter({hasText:task}).count(),0,'Opening the task reads everything about it');
+    await other.page.goto(base+'/notificacoes/escolher');
+    await other.page.getByLabel('Convites para eventos',{exact:true}).uncheck();
+    await save(other.page);
+    await told(other.page,'Escolha guardada.');
+
+    // Search finds the task by part of its name, without accents or capitals.
+    if(phone) {await other.page.locator('.nav-more > summary').click();await other.page.locator('.menu-phone').getByRole('link',{name:'Pesquisar',exact:true}).click();}
+    else await other.page.locator('.header-tools').getByRole('link',{name:'Pesquisar',exact:true}).click();
+    await other.page.locator('main [name=q]').fill('GUIA '+size+' '+name);
+    await other.page.locator('main').getByRole('button',{name:'Pesquisar',exact:true}).click();
+    await other.page.locator('.search-results').getByRole('link',{name:task,exact:true}).waitFor();
+    await capture(other.page,label+'-search');
+
+    // Filters kept under a name.
+    await other.page.goto(base+'/a-fazer/');
+    await other.page.locator('.filters [name=prioridade]').selectOption('alta');
+    await other.page.getByRole('button',{name:'Filtrar',exact:true}).click();
+    await other.page.getByText('Guardar estes filtros',{exact:true}).click();
+    await other.page.locator('#filter-name').fill('Urgentes');
+    await other.page.locator('.keep-filters').getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(other.page,'Filtros guardados.');
+    await other.page.goto(base+'/a-fazer/');
+    await other.page.locator('.kept-filters').getByRole('link',{name:'Urgentes',exact:true}).click();
+    assert.equal(await other.page.locator('.filters [name=prioridade]').inputValue(),'alta');
+    await capture(other.page,label+'-filters');
+    await other.page.getByRole('button',{name:'Apagar o filtro guardado «Urgentes»'}).click();
+    await told(other.page,'Filtro apagado.');
+
+    // A hidden card leaves the home page until it is wanted again.
+    await other.page.goto(base+'/');
+    await other.page.getByRole('heading',{name:'Horas por dia',exact:true}).waitFor();
+    await other.page.getByRole('link',{name:'Escolher os cartões desta página'}).click();
+    await other.page.getByLabel('Horas por dia',{exact:true}).uncheck();
+    await save(other.page);
+    await other.page.getByRole('heading',{name:'As minhas tarefas',exact:true}).waitFor();
+    assert.equal(await other.page.getByRole('heading',{name:'Horas por dia',exact:true}).count(),0);
+    await capture(other.page,label+'-home');
+    assert.equal((await other.page.goto(base+'/gestao/historico')).status(),403);
+    assert.deepEqual(other.failures.filter(text=>!text.includes('403')),[],name+' script errors');
+  } finally {await other.context.close();}
+
+  await page.goto(base+'/gestao/semana');
+  await page.locator('.report-table').getByRole('link',{name:person,exact:true}).waitFor();
+  await page.getByRole('button',{name:'Imprimir',exact:true}).waitFor();
+  await capture(page,label+'-week');
+  await page.goto(base+'/gestao/historico?area=projetos');
+  await page.locator('.change-page').getByRole('link',{name:'«'+task+'»',exact:true}).first().waitFor();
+  await capture(page,label+'-changes');
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -630,11 +705,22 @@ async function withoutScript(browser,name) {
     await told(page,'Evento criado.');
     await page.getByRole('button',{name:'Cancelar só este dia'}).first().click();
     await told(page,'Este dia foi cancelado.');
+    await page.goto(base+'/organizacoes/?q='+encodeURIComponent('importada '+name));
+    await page.getByText('Guardar estes filtros',{exact:true}).click();
+    await page.locator('#filter-name').fill('Importadas '+name);
+    await page.locator('.keep-filters').getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(page,'Filtros guardados.');
+    await page.goto(base+'/pesquisar/');
+    await page.locator('main [name=q]').fill('importada '+name);
+    await page.locator('main').getByRole('button',{name:'Pesquisar',exact:true}).click();
+    await page.locator('.search-results').getByRole('link',{name:organisation,exact:true}).waitFor();
+    await page.goto(base+'/notificacoes/');
+    await page.getByRole('heading',{name:'Notificações',exact:true}).waitFor();
   } finally {await context.close();}
 }
 
 // Who signs in, what they do, and the themes on a computer and on a phone.
-const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark'],['admin',time,'dark','light']];
+const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark'],['admin',time,'dark','light'],['admin',notices,'light','dark']];
 async function run(engine,name) {
   const browser=await engine.launch({headless:true});
   const jobs=flows.flatMap(([person,flow,...themes])=>[{width:1440,height:1000},{width:390,height:844}].map((viewport,index)=>async()=>{
@@ -656,6 +742,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, breaks, office days, half days, a repeating meeting and a month from confirmed to closed, import, projects, timesheet, own details and events without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, breaks, office days, half days, a repeating meeting and a month from confirmed to closed, notifications, search, saved filters, hidden cards, the weekly report and the history, import, projects, timesheet, own details, events, saved filters and search without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

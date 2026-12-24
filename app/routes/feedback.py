@@ -5,7 +5,8 @@ from sqlalchemy.orm.exc import StaleDataError
 from .. import db
 from ..attendance_time import utc_now
 from ..i18n import flash, gettext as _, language_return_url, local_target
-from ..models import Feedback
+from ..models import Feedback, Notification, User
+from ..services import notices
 from ..utils import admin_required
 
 bp = Blueprint("feedback", __name__, url_prefix="/comentarios")
@@ -53,8 +54,10 @@ def new():
             return jsonify(error=_(error)), 400
         flash(error, "error")
         return render_template("feedback/new.html", page=page), 400
-    db.session.add(Feedback(user_id=current_user.id, kind=kind, body=body, page=page,
-                            browser=request.headers.get("User-Agent", "")[:255]))
+    item = Feedback(user_id=current_user.id, kind=kind, body=body, page=page, browser=request.headers.get("User-Agent", "")[:255])
+    db.session.add(item)
+    db.session.flush()
+    notices.tell(notices.administrators(current_user), Notification.DECIDE, f"feedback:{item.id}", "{name} enviou um comentário sobre a aplicação", "feedback.index", name=current_user.name)
     db.session.commit()
     if from_dialog:
         return jsonify(status="ok"), 201
@@ -74,6 +77,9 @@ def review(feedback_id):
         abort(409)
     item.status, item.reply = status, reply
     item.reviewer_id, item.reviewed_at = current_user.id, utc_now()
+    notices.settle(f"feedback:{item.id}")
+    if item.user_id != current_user.id:
+        notices.tell([db.session.get(User, item.user_id)], Notification.DECISION, f"feedback-answer:{item.id}", "O seu comentário sobre a aplicação teve resposta", "feedback.index")
     try:
         db.session.commit()
     except StaleDataError:  # Another administrator saved between the check and this commit.

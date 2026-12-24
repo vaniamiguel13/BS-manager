@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav %}
+{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav, print_button %}
 {% set own = user.id == current_user.id %}
 {% set month = first.strftime('%Y-%m') %}
 {% block title %}{{ _('Folha do mês') }} · Management{% endblock %}
@@ -9,7 +9,7 @@
 {% block content %}
 <div class="page-header no-print">
   <h1>{{ _('Folha do mês') }}{% if not own %} · {{ user.name }}{% endif %}</h1>
-  <div class="actions report-actions no-print"><button type="button" class="btn btn-light" data-print hidden>{{ _('Imprimir') }}</button></div>
+  <div class="actions report-actions no-print">{{ print_button() }}</div>
 </div>
 {{ attendance_tabs('sheet', none if own else user.id, users, month) }}
 {% if users %}<div class="report-toolbar">

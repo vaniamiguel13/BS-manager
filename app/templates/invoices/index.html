@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filters.html" import saved_filters with context %}
 {% import "_forms.html" as f with context %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Faturas emitidas') }} · Management{% endblock %}
@@ -11,6 +12,7 @@
   {% if organisation %}<input type="hidden" name="organizacao" value="{{ organisation.id }}">{% endif %}
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
 </form>
+{{ saved_filters() }}
 {% endif %}
 <section class="card">
 {% if any_items %}

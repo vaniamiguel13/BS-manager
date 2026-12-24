@@ -41,3 +41,8 @@
 {% set labels = {'pendente': _('Pendente'), 'aprovado': _('Aprovado'), 'rejeitado': _('Rejeitado'), 'cancelado': _('Cancelado')} %}
 <span class="badge badge-{{ status }}">{{ labels.get(status, status|capitalize) }}</span>
 {% endmacro %}
+
+{# Only where a page can be printed. The button needs JavaScript, so without it there is none. #}
+{% macro print_button() %}<button type="button" class="btn btn-light" data-print hidden>{{ _('Imprimir') }}</button>{% endmacro %}
+{# On paper: whose report it is, the period and when it was printed. #}
+{% macro print_head(company, day, period=none) %}<p class="print-head">{{ company }}{% if period %} · {{ period }}{% endif %} · {{ _('Impresso em {date}', date=day|d) }}</p>{% endmacro %}

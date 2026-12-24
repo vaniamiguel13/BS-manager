@@ -10,11 +10,11 @@ from .holidays import holidays
 from .models.customers import search_key
 from .models import (Activity, Announcement, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, CompanyHoliday, Contact, Document, DocumentEdition, DocumentReading, Equipment,
                      EquipmentLoan, Event, EventGuest, Expense, Feedback, FollowUp, Grant, GrantDeadline, GrantLine, Invoice, LeaveCarryover, LeaveDocument, LeaveRequest, Milestone,
-                     Opportunity, Organisation,
-                     OrganisationFile, OrganisationTag, Payment, Pilot, Plan, Project, RecurringCost, StaffChecklist, StaffRecord, StaffStep, StoredFile, Subscription,
+                     Notification, Opportunity, Organisation,
+                     OrganisationFile, OrganisationTag, Payment, Pilot, Plan, Project, RecurringCost, SavedFilter, StaffChecklist, StaffRecord, StaffStep, StoredFile, Subscription,
                      SubscriptionChange, Task, TaskEntry, Training, TravelRate, User, WorkSession)
 from .money import edit_money, vat_added, vat_within
-from .services import attendance, attendance_requests, bank, expenses, hours, invoices, leave, office, people as staff, projects, settings, subscriptions, todo
+from .services import attendance, attendance_requests, bank, events, expenses, hours, invoices, leave, notices, office, people as staff, projects, settings, subscriptions, todo
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -44,6 +44,8 @@ ABSENCES = (
 EVENTS = (("Reunião de equipa", 1, 10, 1), ("Demonstração interna", 3, 15, 1), ("Planeamento do mês", 7, 9, 2))
 # A weekly meeting and what each guest answered. The administrator is asked too.
 WEEKLY = ("Ponto de situação", -14, time(9, 30), (("rui", "sim"), ("marta", None), ("tiago", "talvez")))
+# Filters the administrator keeps: list, name and what is chosen.
+KEPT = (("organizacoes", "Possíveis clientes", "tipo=potencial"), ("despesas", "Por pagar", "estado=porpagar"), ("tarefas", "Urgentes de todos", "pessoa=todas&prioridade=urgente"))
 OFFICE = {"ines": "0,2", "rui": "1,3", "marta": "2", "tiago": "1,2", "sofia": "0"}
 CONFIRMED, CLOSED = ("ines", "marta", "tiago"), "tiago"
 FEEDBACK = (
@@ -601,6 +603,20 @@ def _time(admin, people, day):
     return len(OFFICE)
 
 
+def _notices(admin, people):
+    """An invitation and a comment on the app told to those they concern, and filters kept by the administrator. Added once."""
+    if SavedFilter.query.filter_by(user_id=admin.id).first():
+        return 0
+    meeting = Event.query.filter_by(title=WEEKLY[0], created_by_id=people["ines"].id).first()
+    if meeting:
+        events.ask(meeting, [guest.user for guest in meeting.guests if not guest.reply], people["ines"], False)
+    comment = Feedback.query.filter(Feedback.status == Feedback.NEW, Feedback.user_id.in_([person.id for person in people.values()])).first()
+    if comment:
+        notices.tell([admin], Notification.DECIDE, f"feedback:{comment.id}", "{name} enviou um comentário sobre a aplicação", "feedback.index", name=db.session.get(User, comment.user_id).name)
+    db.session.add_all(SavedFilter(user_id=admin.id, page=page, name=name, filters=filters) for page, name, filters in KEPT)
+    return len(KEPT)
+
+
 def fill():
     admin = User.query.filter_by(is_admin=True, active=True).order_by(User.id).first()
     if admin is None:
@@ -633,5 +649,7 @@ def fill():
         for key, kind, page, body in FEEDBACK:
             db.session.add(Feedback(user_id=people[key].id, kind=kind, page=page, body=body))
             counts["feedback"] += 1
+    db.session.flush()
+    counts["saved filters"] = _notices(admin, people)
     db.session.flush()
     return counts

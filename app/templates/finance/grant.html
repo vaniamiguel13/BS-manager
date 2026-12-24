@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% import "_forms.html" as f with context %}
 {% from "_icons.html" import icon %}
+{% from "_macros.html" import print_button, print_head %}
 {% block title %}{{ grant.name }} · Management{% endblock %}
 {% block content %}
 <a class="back-link" href="{{ url_for('finance.grants') }}">{{ icon('back') }}{{ _('Financiamentos') }}</a>
 <div class="page-header record-header"><div><h1>{{ grant.name }}</h1></div>
-  {% if may_restore %}<div class="actions">{% if can_manage %}<a class="btn btn-light" href="{{ url_for('finance.edit_grant', grant_id=grant.id) }}">{{ _('Editar') }}</a>{% endif %}{{ f.post(url_for('finance.archive_grant', grant_id=grant.id), _('Reativar') if grant.archived_at else _('Arquivar'), grant.version, class='btn btn-light') }}</div>{% endif %}</div>
+  <div class="actions">{{ print_button() }}{% if may_restore %}{% if can_manage %}<a class="btn btn-light" href="{{ url_for('finance.edit_grant', grant_id=grant.id) }}">{{ _('Editar') }}</a>{% endif %}{{ f.post(url_for('finance.archive_grant', grant_id=grant.id), _('Reativar') if grant.archived_at else _('Arquivar'), grant.version, class='btn btn-light') }}{% endif %}</div></div>
+{{ print_head(company_name, today) }}
 {% if grant.archived_at %}<p class="notice">{{ _('Financiamento arquivado. Reative-o para voltar a alterar.') }}</p>{% endif %}
 <dl class="card fact-list">
   <div><dt>{{ _('Entidade financiadora') }}</dt><dd>{{ grant.funder or '—' }}</dd></div>

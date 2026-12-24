@@ -1,0 +1,141 @@
+"""Filters kept under a name and cards hidden from the home page: only for the person who chose them."""
+import pytest
+
+from app import db
+from app.models import AreaAccess, Preference, SavedFilter
+
+from test_people import DAY, concurrent, team  # noqa: F401
+from test_resilience import login, staff  # noqa: F401
+from test_todo import add_task, together
+
+
+def keep(client, name="Urgentes", page="tarefas", query="prioridade=alta"):
+    return client.post("/filtros/", data={"page": page, "name": name, "query": query})
+
+
+def kept(app, user_id):
+    with app.app_context():
+        return {(item.page, item.name): item.filters for item in SavedFilter.query.filter_by(user_id=user_id)}
+
+
+# ── Saved filters ──
+
+def test_filters_are_kept_found_again_and_deleted(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    assert "Guardar estes filtros" not in client.get("/a-fazer/").text and "Guardar estes filtros" not in client.get("/a-fazer/?prioridade=&page=2").text
+    page = client.get("/a-fazer/?prioridade=alta&projeto=").text
+    assert 'name="query" value="prioridade=alta"' in page
+    assert keep(client, "  Coisas   urgentes ").location.endswith("/a-fazer/?prioridade=alta")
+    page = client.get("/a-fazer/").text
+    assert 'href="/a-fazer/?prioridade=alta"' in page and "Coisas urgentes" in page and "aria-current=\"true\"" not in page
+    page = client.get("/a-fazer/?projeto=&prioridade=alta").text
+    assert "Guardar estes filtros" not in page and 'aria-current="true">Coisas urgentes' in page
+    assert client.post("/filtros/1/apagar").location.endswith("/a-fazer/?prioridade=alta")
+    assert kept(app, ids["worker"]) == {} and "Coisas urgentes" not in client.get("/a-fazer/").text
+
+
+def test_the_same_name_replaces_and_each_list_has_its_own(team):  # noqa: F811
+    app, ids = team
+    client = login(app, "finance")
+    keep(client, "Meus")
+    keep(client, "Meus", query="prioridade=baixa&page=3&estado=")
+    keep(client, "Meus", "despesas", "estado=porpagar")
+    assert kept(app, ids["finance"]) == {("tarefas", "Meus"): "prioridade=baixa", ("despesas", "Meus"): "estado=porpagar"}
+    assert "estado=porpagar" not in client.get("/a-fazer/").text
+
+
+def test_nobody_sees_or_deletes_the_filters_of_others(team):  # noqa: F811
+    app, ids = team
+    keep(login(app), "Segredo")
+    for name in ("other", "admin"):
+        client = login(app, name)
+        assert "Segredo" not in client.get("/a-fazer/").text and client.post("/filtros/1/apagar").status_code == 404
+    assert len(kept(app, ids["worker"])) == 1
+
+
+@pytest.mark.parametrize("values", ({"page": "outra"}, {"page": ""}, {"query": ""}, {"query": "prioridade="}, {"query": "page=3"}, {"query": "a=" + "b" * 600}))
+def test_invalid_filters_are_refused(team, values):  # noqa: F811
+    app, ids = team
+    assert keep(login(app), **values).status_code == 400 and kept(app, ids["worker"]) == {}
+
+
+def test_a_name_is_needed_and_there_is_a_limit(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    for name in ("   ", "x" * 61):
+        assert "Indique um nome até 60 caracteres." in client.get(keep(client, name).location).text
+    with app.app_context():
+        db.session.add_all(SavedFilter(user_id=ids["worker"], page="tarefas", name=f"Filtro {n}", filters=f"projeto={n}") for n in range(20))
+        db.session.commit()
+    assert "Já guardou 20 filtros nesta página." in client.get(keep(client).location).text and len(kept(app, ids["worker"])) == 20
+    # Replacing one of them still works, and another list has its own limit.
+    keep(client, "Filtro 3")
+    keep(client, page="oportunidades", query="estado=ganhas")
+    assert kept(app, ids["worker"])["tarefas", "Filtro 3"] == "prioridade=alta" and len(kept(app, ids["worker"])) == 21
+
+
+def test_a_filter_never_leads_out_of_the_app(team):  # noqa: F811
+    app, _ids = team
+    client = login(app)
+    keep(client, "<b>x</b>", query="next=//example.invalid&q=\"><script>")
+    page = client.get("/a-fazer/").text
+    assert 'href="/a-fazer/?next=%2F%2Fexample.invalid&amp;q=%22%3E%3Cscript%3E"' in page and "&lt;b&gt;x&lt;/b&gt;" in page and "<b>x</b>" not in page
+
+
+def test_the_same_filter_saved_twice_at_once_is_one(concurrent):  # noqa: F811
+    app, ids = concurrent
+    clients = [login(app) for _ in range(3)]
+    assert together([lambda client=client: keep(client) for client in clients]) == [302] * 3
+    assert len(kept(app, ids["worker"])) == 1
+
+
+# ── Cards of the home page ──
+
+ALL = ("resumo", "trabalho", "documentos", "tarefas", "comentarios", "passos", "ficheiros", "renovacoes", "financas", "pessoas", "eventos", "semana", "equipa")
+
+
+def choose(client, *hidden):
+    return client.post("/inicio/cartoes", data={name: "1" for name in ALL if name not in hidden})
+
+
+def test_hidden_cards_leave_the_home_page_of_that_person_only(team):  # noqa: F811
+    app, ids = team
+    for name in ("worker", "other"):
+        add_task(app, ids[name], title="Rever o guia", assignee_id=ids[name], due_on=DAY)
+    client, colleague = login(app), login(app, "other")
+    assert "Rever o guia" in client.get("/").text and "Horas por dia" in client.get("/").text
+    assert choose(client, "tarefas", "semana", "resumo", "trabalho").status_code == 302
+    page = client.get("/").text
+    for text in ("As minhas tarefas", "Rever o guia", "Horas por dia", "Horas hoje", "Trabalho de hoje"):
+        assert text not in page, text
+    assert "Registar entrada" in page and "Equipa nos próximos 30 dias" in page, "The clock always stays."
+    assert "Rever o guia" in colleague.get("/").text
+    choose(client)
+    assert "Rever o guia" in client.get("/").text
+    with app.app_context():
+        assert Preference.query.count() == 0
+
+
+def test_only_cards_of_your_areas_are_offered_and_the_rest_is_kept(team):  # noqa: F811
+    app, ids = team
+    offered = {name: login(app, name).get("/inicio/cartoes").text for name in ("worker", "finance", "hr", "admin")}
+    assert [name for name, page in offered.items() if "Finanças a tratar" in page] == ["finance", "admin"]
+    assert [name for name, page in offered.items() if "Pessoas a tratar" in page] == ["hr", "admin"]
+    finance = login(app, "finance")
+    choose(finance, "financas")
+    with app.app_context():
+        AreaAccess.query.filter_by(user_id=ids["finance"]).delete()
+        db.session.commit()
+    choose(login(app, "finance"), "eventos")
+    with app.app_context():
+        assert sorted(db.session.get(Preference, (ids["finance"], "cartoes")).value) == ["eventos", "financas"], "Getting the area back finds the card as it was."
+
+
+def test_every_card_can_be_hidden_at_once(team):  # noqa: F811
+    app, _ids = team
+    client = login(app, "admin")
+    choose(client, *ALL)
+    assert client.get("/").status_code == 200 and "Registar entrada" in client.get("/").text
+    page = client.get("/inicio/cartoes").text
+    assert " checked" not in page.split("<main")[1].split("</main>")[0]

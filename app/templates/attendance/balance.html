@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% from "_macros.html" import attendance_tabs, month_badge %}
+{% from "_macros.html" import attendance_tabs, month_badge, print_button, print_head %}
 {% from "_icons.html" import icon %}
 {% set own = user.id == current_user.id %}
 {% set viewed = none if own else user.id %}
 {% macro difference(value) %}{% set text = value|balance %}<span{% if text|first == '-' %} class="is-late"{% endif %}>{{ text }}</span>{% endmacro %}
 {% block title %}{{ _('Saldo do ano') }} · Management{% endblock %}
 {% block content %}
-<div class="page-header"><h1>{{ _('Saldo do ano') }}{% if not own %} · {{ user.name }}{% endif %}</h1></div>
+<div class="page-header"><h1>{{ _('Saldo do ano') }}{% if not own %} · {{ user.name }}{% endif %}</h1><div class="actions">{{ print_button() }}</div></div>
+{{ print_head(company_name, today, user.name ~ ' · ' ~ year) }}
 {{ attendance_tabs('balance', viewed, users) }}
 {% if users %}<div class="report-toolbar">
   <form method="get" class="filters report-filters">

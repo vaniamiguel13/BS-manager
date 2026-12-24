@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Pesquisar') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Pesquisar') }}</h1></div>
+<form method="get" class="filters list-filters search-form" role="search">
+  <label class="filter-search">{{ _('O que procura?') }} <input type="search" name="q" value="{{ text }}" maxlength="200" placeholder="{{ _('Nome de uma pessoa, tarefa, organização, página…') }}"{% if not text %} autofocus{% endif %}></label>
+  <div class="actions"><button class="btn btn-primary">{{ icon('search') }}{{ _('Pesquisar') }}</button></div>
+</form>
+{% if groups %}
+<div class="search-results">
+  {% for heading, results, more in groups %}
+  <section class="card" aria-labelledby="group-{{ loop.index }}">
+    <h2 id="group-{{ loop.index }}">{{ heading }}</h2>
+    <ul class="plain entry-list">{% for item in results %}<li><a href="{{ item.url }}"><strong>{{ item.title }}</strong></a>{% if item.note %}<span class="entry-note">{{ item.note }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% if more %}<p class="form-help">{{ _('E mais {n}. Escreva mais palavras para encontrar.', n=more) }}</p>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% elif text %}
+<section class="card"><p class="muted empty-state">{{ _('Nada encontrado para «{text}».', text=text) if text|length >= shortest else _('Escreva pelo menos {n} letras.', n=shortest) }}</p></section>
+{% endif %}
+{% endblock %}

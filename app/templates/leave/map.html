@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import leave_period, leave_tabs %}
+{% from "_macros.html" import leave_period, leave_tabs, print_button %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Mapa do ano') }} · Management{% endblock %}
 {% block content %}
 <div class="page-header no-print"><h1>{{ _('Mapa de ausências') }}</h1>
-  <div class="actions report-actions no-print"><button type="button" class="btn btn-light" data-print hidden>{{ _('Imprimir') }}</button></div></div>
+  <div class="actions report-actions no-print">{{ print_button() }}</div></div>
 {{ leave_tabs('team_map', admin=current_user.is_admin) }}
 {% if departments %}<div class="report-toolbar"><form method="get" class="filters report-filters">
   <input type="hidden" name="ano" value="{{ year }}">

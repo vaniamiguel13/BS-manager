@@ -9,8 +9,8 @@ from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
 from ..csv_files import csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
-from ..models import (Activity, Contact, Event, FollowUp, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
-from ..services import customers, events as team_events, projects, subscriptions
+from ..models import (Activity, Contact, Event, FollowUp, Notification, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
+from ..services import customers, events as team_events, notices, projects, subscriptions
 from ..utils import area_required, now, today
 
 bp = Blueprint("customers", __name__, url_prefix="/organizacoes")
@@ -291,7 +291,15 @@ def edit_step(organisation_id=None, step_id=None):
         values = {"title": form.text("title", 200, required=True), "due_on": form.date("due_on", required=True),
                   "assignee": form.record("assignee_id", assignees, required=True)}
         if form.accepted(step and step.version):
-            history.save(step or FollowUp(organisation_id=organisation.id), **values)
+            before = step and step.assignee_id
+            step = step or FollowUp(organisation_id=organisation.id)
+            history.save(step, **values)
+            db.session.flush()
+            if step.assignee_id != before:
+                notices.settle(f"step-given:{step.id}", f"step:{step.id}")
+            if step.assignee_id not in (before, current_user.id):
+                notices.tell([step.assignee], Notification.TASK, f"step-given:{step.id}", "{name} deu-lhe um próximo passo com {organisation}: {title}", "customers.show",
+                             {"organisation_id": organisation.id, "_anchor": "passos"}, name=current_user.name, organisation=organisation.name, title=step.title)
             return done("Próximo passo guardado.", organisation.id, "passos")
     return form_page("step", _("Editar próximo passo") if step else _("Novo próximo passo"), form, organisation, assignees=assignees)
 
@@ -309,6 +317,8 @@ def finish_step(step_id):
     reopening = step.done_at is not None
     changes = history.change(step, done_at=None if reopening else utc_now())
     step.done_by = None if reopening else current_user._get_current_object()
+    if not reopening:
+        notices.settle(f"step-given:{step.id}", f"step:{step.id}")
     history.record("alterou", step, changes)
     return done("Próximo passo reaberto." if reopening else "Próximo passo concluído.", step.organisation_id, "passos")
 

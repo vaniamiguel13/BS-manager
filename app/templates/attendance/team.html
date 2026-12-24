@@ -1,14 +1,15 @@
 {% extends "base.html" %}
-{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav %}
+{% from "_macros.html" import attendance_tabs, csrf, month_badge, month_nav, print_button, print_head %}
 {% set month = first.strftime('%Y-%m') %}
 {% block title %}{{ _('Horas da equipa') }} · Management{% endblock %}
 {% block content %}
 <div class="page-header"><h1>{{ _('Horas da equipa') }}</h1>
-  <div class="actions report-actions no-print">
+  <div class="actions report-actions no-print">{{ print_button() }}
     <a class="btn btn-light" href="{{ url_for('attendance.export_team', mes=month) }}">{{ _('Exportar CSV') }}</a>
     {% if current_user.is_admin and confirmed %}<form method="post" action="{{ url_for('attendance.close_confirmed') }}" data-confirm="{{ _('Fechar os meses já confirmados?') }}">{{ csrf() }}<input type="hidden" name="mes" value="{{ month }}"><button class="btn btn-primary">{{ _('Fechar confirmados') }} ({{ confirmed }})</button></form>{% endif %}
   </div>
 </div>
+{{ print_head(company_name, today, first|month_label) }}
 {{ attendance_tabs('team', none, true, month) }}
 {{ month_nav('attendance.team', first, prev_month, next_month, current=today) }}
 <section class="card">

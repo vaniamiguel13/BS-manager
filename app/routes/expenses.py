@@ -11,7 +11,7 @@ from ..i18n import flash, gettext as _, local_target
 from ..models import BankLine, Expense, Grant, GrantLine, Project, RecordChange, TravelRate
 from ..models.finance import CATEGORIES, VAT_RATES
 from ..money import edit_money, format_money, vat_within
-from ..services import bank, expenses, projects
+from ..services import bank, expenses, notices, projects
 from ..utils import area_required, parse_date, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -110,10 +110,14 @@ def _claim_page(form, expense, heading, travel, **values):
 
 
 def _save_claim(form, expense, kind, values, stored):
+    new = expense is None
     expense = expense or Expense(kind=kind, person_id=current_user.id, status=Expense.PENDING)
     if stored:
         values["file"] = stored
     history.save(expense, **values)
+    if new:
+        db.session.flush()
+        expenses.claimed(expense)
     return done("Despesa guardada.", expense)
 
 
@@ -199,6 +203,7 @@ def cancel(expense_id):
         flash("Esta despesa está ligada a um movimento do banco. Desligue-o primeiro.", "error")
         return redirect(url_for("expenses.show", expense_id=expense.id))
     history.save(expense, status=Expense.CANCELLED, paid_on=None)
+    notices.settle(f"expense:{expense.id}")
     return done("Despesa cancelada.", expense)
 
 
@@ -245,6 +250,7 @@ def pay(expense_id):
         flash("A data não pode ser no futuro.", "error")
         return redirect(url_for("expenses.show", expense_id=expense.id))
     history.save(expense, paid_on=paid_on)
+    expenses.repaid(expense)
     return done("Despesa marcada como paga.", expense)
 
 

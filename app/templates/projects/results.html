@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% from "_macros.html" import print_button, print_head %}
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Resultado dos projetos') }} · Management{% endblock %}
 {% block content %}
-<div class="page-header"><h1>{{ _('Resultado dos projetos') }}</h1></div>
+<div class="page-header"><h1>{{ _('Resultado dos projetos') }}</h1><div class="actions">{{ print_button() }}</div></div>
+{{ print_head(company_name, today, _(states[state])) }}
 <form method="get" class="filters list-filters"><label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if state == value }}>{{ _(label) }}</option>{% endfor %}</select></label><button class="btn btn-light">{{ _('Filtrar') }}</button></form>
 <section class="card">
   {% if rows %}

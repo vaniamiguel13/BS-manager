@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_forms.html" import pager with context %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ _('Notificações') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Notificações') }}</h1>
+  <div class="actions">
+    {% if unread_notices %}<form method="post" action="{{ url_for('notices.read_all') }}">{{ csrf() }}<button class="btn btn-primary">{{ _('Marcar tudo como lido') }}</button></form>{% endif %}
+    <a class="btn btn-light" href="{{ url_for('notices.choose') }}">{{ _('Escolher') }}</a>
+  </div>
+</div>
+<section class="card">
+  {% for day, rows in days %}
+  <h2 class="list-label">{{ _('Hoje') if day == today else day|weekday ~ ' ' ~ day|d }}</h2>
+  <ul class="plain entry-list notice-list">
+    {% for row in rows %}
+    <li class="entry-row{{ ' is-unread' if not row.item.read_at }}"><div><a href="{{ row.url }}">{{ row.text }}</a><span class="entry-note">{% if not row.item.read_at %}<strong class="notice-new">{{ _('Por ler') }}</strong> · {% endif %}{{ _(kinds[row.item.kind]) }}</span></div>
+      <div class="entry-side"><span class="muted">{{ row.at|t }}</span></div></li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="muted empty-state">{{ _('Ainda não tem notificações. Aparecem aqui os pedidos, as respostas, as tarefas e os prazos que são consigo.') }}</p>{% endfor %}
+  {{ pager(page) }}
+</section>
+{% endblock %}

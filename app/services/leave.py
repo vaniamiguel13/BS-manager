@@ -5,12 +5,14 @@ from types import SimpleNamespace
 from .. import db
 from ..i18n import gettext as _
 from ..attendance_time import utc_now
-from ..models import LeaveAudit, LeaveRequest, StaffRecord, User
+from ..models import LeaveAudit, LeaveRequest, Notification, StaffRecord, User
 from ..utils import today, now
-from . import settings
+from . import notices, settings
 from .attendance import keep_closed, lock_users
 
 ACTIVE = (LeaveRequest.PENDING, LeaveRequest.APPROVED)
+# What the person is told after somebody else decides.
+ANSWERS = {'aprovar': 'A sua ausência foi aprovada: {period}', 'rejeitar': 'A sua ausência foi rejeitada: {period}', 'cancelar': 'A sua ausência foi cancelada: {period}'}
 
 
 class LeaveError(ValueError):
@@ -89,7 +91,18 @@ def create(user_id, kind, start, end, reason, actor=None, half=None):
     record.user = user
     db.session.add(record)
     audit(record, actor_id, 'request', None)
-    return transition(actor, record, 'aprovar') if on_behalf else record
+    if on_behalf:
+        transition(actor, record, 'aprovar')
+        _answer(record, 'Foi registada uma ausência sua: {period}')
+    else:
+        # The kind is left out: whoever may know it reads it on the page.
+        notices.tell(notices.deciders(user, medical=kind == LeaveRequest.MEDICAL), Notification.DECIDE, f'leave:{record.id}', '{name} pediu uma ausência: {period}', 'leave.index',
+                     name=user.name, period=notices.period(start, end))
+    return record
+
+
+def _answer(record, text):
+    notices.tell([record.user], Notification.DECISION, f'leave-answer:{record.id}', text, 'leave.index', {'ano': record.start_date.year}, period=notices.period(record.start_date, record.end_date))
 
 
 def may_decide(actor, record):
@@ -141,4 +154,7 @@ def transition(actor, record, action, note='', version=None):
                      'cancelar': LeaveRequest.CANCELLED}[action]
     record.reviewer_id, record.reviewed_at, record.review_note = actor.id, now(), note
     audit(record, actor.id, action, before)
+    notices.settle(f'leave:{record.id}')
+    if actor.id != record.user_id:
+        _answer(record, ANSWERS[action])
     return record

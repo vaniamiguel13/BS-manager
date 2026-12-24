@@ -6,9 +6,9 @@ from .. import db, history
 from ..attendance_time import period_bounds, to_local, utc_now
 from ..holidays import holidays
 from ..i18n import gettext as _
-from ..models import AttendanceRequest, LeaveRequest, MonthClosure, WorkSession
+from ..models import AttendanceRequest, LeaveRequest, MonthClosure, Notification, WorkSession
 from ..utils import today
-from . import attendance
+from . import attendance, notices
 from .attendance import AttendanceError, lock_users, slices_between
 
 NONE = timedelta()
@@ -160,6 +160,9 @@ def confirm(user, first, version):
     _settled(user, first, item)
     if item.is_open:
         _store("confirmou", item, status=MonthClosure.CONFIRMED, days=_days(user, first), confirmed_at=utc_now())
+        month = f"{first:%Y-%m}"
+        notices.tell(notices.administrators(user), Notification.DECIDE, f"confirmed:{user.id}:{month}", "{name} confirmou as horas de {month}", "attendance.sheet", {"user": user.id, "mes": month},
+                     name=user.name, month=f"{first:%m/%Y}")
 
 
 def close(user, first, actor, version):
@@ -167,6 +170,7 @@ def close(user, first, actor, version):
     item = _current(user, first, version)
     _settled(user, first, item)
     _store("fechou", item, status=MonthClosure.CLOSED, days=_days(user, first), closed_at=utc_now(), closed_by_id=actor.id)
+    notices.settle(f"confirmed:{user.id}:{first:%Y-%m}")
 
 
 def reopen(user, first, version):

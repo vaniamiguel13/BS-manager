@@ -104,9 +104,9 @@ def create_app(config_overrides=None):
     login_manager.unauthorized_handler(_request_login)
 
     from . import models  # noqa: F401
-    from .routes import (admin, attendance, auth, calendar, customers, dashboard, documents, equipment, expenses, feedback, finance, invoices, leave, office, opportunities, people, projects, releases, subscriptions, tasks, todo)
+    from .routes import (admin, attendance, auth, calendar, customers, dashboard, documents, equipment, expenses, feedback, filters, finance, invoices, leave, notices, office, opportunities, people, projects, releases, reports, search, subscriptions, tasks, todo)
 
-    for module in (auth, dashboard, attendance, tasks, todo, projects, leave, calendar, customers, opportunities, subscriptions, expenses, invoices, finance, people, office, documents, equipment, admin, feedback, releases):
+    for module in (auth, dashboard, attendance, tasks, todo, projects, leave, calendar, customers, opportunities, subscriptions, expenses, invoices, finance, people, office, documents, equipment, admin, feedback, reports, notices, search, filters, releases):
         app.register_blueprint(module.bp)
 
     from . import navigation

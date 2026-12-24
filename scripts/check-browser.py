@@ -33,8 +33,8 @@ def main():
         app=create_app({'TESTING':True,'SECRET_KEY':os.urandom(32).hex(),'SQLALCHEMY_DATABASE_URI':'sqlite:///'+str(Path(folder)/'test.db')})
         with app.app_context():
             upgrade()
-            # Each project, staff and time flow of the business check has its own person, because everyone has only one timer, record and month.
-            members=[f'{role}-{engine}-{size}' for role in ('member','hire','time') for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
+            # Each project, staff, time and notification flow of the business check has its own person, because everyone has only one timer, record, month and home page.
+            members=[f'{role}-{engine}-{size}' for role in ('member','hire','time','notice') for engine in ('chromium','webkit') for size in ('desktop','phone')] if options.script=='business-check.cjs' else []
             for name in ('admin','worker','colleague','availability','seller','finance','people',*members):
                 user=User(name='Synthetic '+name,email=name+'@example.invalid',is_admin=name=='admin')
                 user.set_password('browser-synthetic-password')

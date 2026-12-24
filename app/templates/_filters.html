@@ -1,0 +1,14 @@
+{# The filters this person kept for this list, and a way to keep those in use. #}
+{% from "_macros.html" import csrf %}
+{% macro saved_filters() %}
+{% set kept = kept_filters() %}
+{% if kept and (kept.rows or kept.using) %}
+<div class="kept-filters no-print">
+  {% if kept.rows %}<span class="kept-label" id="kept-label">{{ _('Filtros guardados') }}</span>
+  <ul class="plain" aria-labelledby="kept-label">{% for item in kept.rows %}<li{% if item.current %} class="is-current"{% endif %}><a href="{{ item.url }}"{% if item.current %} aria-current="true"{% endif %}>{{ item.name }}</a>{% if item.current %}<form method="post" action="{{ url_for('filters.delete', filter_id=item.id) }}" class="inline" data-confirm="{{ _('Apagar o filtro guardado «{name}»?', name=item.name) }}">{{ csrf() }}<button aria-label="{{ _('Apagar o filtro guardado «{name}»', name=item.name) }}" title="{{ _('Apagar') }}">×</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if kept.using and not kept.known %}<details class="keep-filters"><summary>{{ _('Guardar estes filtros') }}</summary>
+    <form method="post" action="{{ url_for('filters.keep') }}">{{ csrf() }}<input type="hidden" name="page" value="{{ kept.page }}"><input type="hidden" name="query" value="{{ kept.using }}">
+      <label for="filter-name">{{ _('Nome') }}</label><input id="filter-name" name="name" required maxlength="60" autocomplete="off"><button class="btn btn-light">{{ _('Guardar') }}</button></form></details>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

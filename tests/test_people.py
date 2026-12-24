@@ -261,7 +261,7 @@ def test_a_leaving_list_starts_with_what_the_person_has_and_stays_with_people(te
         assert db.session.get(ChecklistTemplate, "saida").steps == "Fechar a conta", "What one person returns is not a step for everyone."
     assert "Saída" not in login(app, "mate").get(f"/equipa/{ids['mate']}").text
     assert client.get(address).status_code == 302, "One unfinished list of each kind is enough."
-    assert "Saída com passos por fazer" in client.get("/equipa/prazos").text
+    assert "Lista de saída com passos por fazer" in client.get("/equipa/prazos").text
     # The page says what it wants, so doing it twice agrees.
     for _attempt in range(2):
         assert client.post("/equipa/passos/1", data={"done": "1"}).status_code == 302

@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from types import SimpleNamespace
 
-from flask import abort, url_for
+from flask import abort
 
 from .. import db
 from ..attendance_time import utc_now
@@ -116,23 +116,24 @@ def alerts(day):
     """Dates and loose ends for People, the most urgent first."""
     found = []
 
-    def add(text, person, on, endpoint="people.show", **values):
-        found.append(SimpleNamespace(text=_(text, **values), person=person, on=on, late=on is None or on < day,
-                                     url=url_for(endpoint, user_id=person.id) if endpoint == "people.show" else url_for(endpoint, equipment_id=values["equipment_id"])))
+    def add(text, key, person, on, equipment=None, **values):
+        endpoint, place = ("equipment.show", {"equipment_id": equipment.id}) if equipment else ("people.show", {"user_id": person.id})
+        found.append(SimpleNamespace(text=_(text, **values), template=text, values=values, key=f"{key}:{on}", person=person, on=on, late=on is None or on < day,
+                                     endpoint=endpoint, place=place))
 
     for record in StaffRecord.query.join(User, User.id == StaffRecord.user_id).filter(User.active).options(db.contains_eager(StaffRecord.user), db.joinedload(StaffRecord.manager)):
         if record.contract_ends_on and record.contract_ends_on <= day + timedelta(CONTRACT_DAYS):
-            add("Fim do contrato", record.user, record.contract_ends_on)
+            add("Fim do contrato", f"contract:{record.user_id}", record.user, record.contract_ends_on)
         if record.probation_ends_on and day <= record.probation_ends_on <= day + timedelta(PROBATION_DAYS):
-            add("Fim do período experimental", record.user, record.probation_ends_on)
+            add("Fim do período experimental", f"probation:{record.user_id}", record.user, record.probation_ends_on)
         if record.manager and not record.manager.active:
-            add("Responde a {manager}, que já não tem conta ativa", record.user, None, manager=record.manager.name)
+            add("Responde a {manager}, que já não tem conta ativa", f"lead:{record.user_id}", record.user, None, manager=record.manager.name)
     for item in expiring_training(day):
-        add("Certificado: {title}", item.user, item.expires_on, title=item.title)
+        add("Certificado: {title}", f"certificate:{item.id}", item.user, item.expires_on, title=item.title)
     for item in StaffChecklist.query.join(StaffChecklist.user).filter(StaffChecklist.due_on < day, StaffChecklist.steps.any(StaffStep.done_at.is_(None))).options(db.contains_eager(StaffChecklist.user)):
-        add("{kind} com passos por fazer", item.user, item.due_on, kind=_(StaffChecklist.KINDS[item.kind]))
+        add("Lista de entrada com passos por fazer" if item.kind == StaffChecklist.JOINING else "Lista de saída com passos por fazer", f"checklist:{item.id}", item.user, item.due_on)
     for loan in EquipmentLoan.query.join(EquipmentLoan.user).filter(EquipmentLoan.until_on.is_(None), ~User.active).options(db.contains_eager(EquipmentLoan.user), db.joinedload(EquipmentLoan.equipment)):
-        add("Por devolver: {name}", loan.user, None, "equipment.show", name=loan.equipment.name, equipment_id=loan.equipment_id)
+        add("Por devolver: {name}", f"loan:{loan.id}", loan.user, None, loan.equipment, name=loan.equipment.name)
     return sorted(found, key=lambda item: (item.on is not None, item.on or day, item.person.name))
 
 

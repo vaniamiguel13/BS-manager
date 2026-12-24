@@ -1,0 +1,296 @@
+"""Notifications: who is told about what, when they count as read, and what each person chooses."""
+from datetime import date, datetime
+
+import pytest
+
+from app import db
+from app.models import Event, Expense, FollowUp, Notification, Organisation, Preference, Task, User
+
+from test_customers import version
+from test_events import create as create_event, event_form
+from test_expenses import claim, decide
+from test_people import concurrent, team  # noqa: F401
+from test_resilience import login, staff  # noqa: F401
+from test_team_leads import ask
+from test_todo import add_task, new_task, task_form, together
+
+
+def told(app, user_id, unread=True):
+    """What waits for this person, oldest first: (kind, text with its values)."""
+    with app.app_context():
+        found = Notification.query.filter_by(user_id=user_id).order_by(Notification.id)
+        return [(item.kind, item.text.format(**item.values)) for item in (found.filter_by(read_at=None) if unread else found)]
+
+
+# ── Who is told ──
+
+def test_a_request_goes_to_the_lead_and_its_answer_to_the_person(team):  # noqa: F811
+    app, ids = team
+    leave_id = ask(app, ids, "mate", reason="Viagem combinada")
+    assert ("decidir", "Mate pediu uma ausência: 16/03/2026 – 17/03/2026") in told(app, ids["worker"])
+    for name in ("admin", "other", "hr", "finance", "mate"):
+        assert not any(kind == "decidir" for kind, _text in told(app, ids[name])), name
+    # An administrator decides first, so the lead no longer has to.
+    assert login(app, "admin").post(f"/ferias/{leave_id}/rever", data={"decision": "aprovar", "version": 1}).status_code == 302
+    assert not any(kind == "decidir" for kind, _text in told(app, ids["worker"]))
+    assert ("decisao", "A sua ausência foi aprovada: 16/03/2026 – 17/03/2026") in told(app, ids["mate"])
+
+
+def test_medical_leave_is_told_to_administrators_without_its_kind(team):  # noqa: F811
+    app, ids = team
+    ask(app, ids, "mate", "baixa", reason="Consulta de cardiologia")
+    assert told(app, ids["worker"]) == []
+    assert told(app, ids["admin"]) == [("decidir", "Mate pediu uma ausência: 16/03/2026 – 17/03/2026")]
+    with app.app_context():
+        assert not any(word in str((item.text, item.values, item.place)) for item in Notification.query for word in ("baixa", "médica", "cardiologia"))
+
+
+def test_the_person_learns_that_their_hours_or_leave_changed(team):  # noqa: F811
+    app, ids = team
+    admin = login(app, "admin")
+    form = {"user_id": ids["mate"], "start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "note": "", "reason": "Esqueceu-se"}
+    assert admin.post("/picagens/nova", data=form).status_code == 302
+    assert admin.post("/ferias/pedir", data={"user_id": ids["mate"], "kind": "baixa", "start_date": "2026-03-12", "end_date": "2026-03-12"}).status_code == 302
+    assert told(app, ids["mate"]) == [("decisao", "Foi registada uma picagem sua: 09/03/2026"), ("decisao", "Foi registada uma ausência sua: 12/03/2026")]
+    # What someone does for themselves is not news to them.
+    ask(app, ids, "admin")
+    assert not any(kind == "decisao" for kind, _text in told(app, ids["admin"]))
+
+
+def test_a_correction_is_asked_answered_and_told_once(team):  # noqa: F811
+    app, ids = team
+    person = login(app, "mate")
+    form = {"start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "note": "", "reason": "Esqueci-me"}
+    assert person.post("/picagens/pedir", data=form).status_code == 302
+    assert ("decidir", "Mate pediu a correção de uma picagem: 09/03/2026") in told(app, ids["worker"])
+    assert login(app).post("/picagens/pedidos/1/rever", data={"decision": "aprovar", "version": 1}).status_code == 302
+    assert not any(kind == "decidir" for kind, _text in told(app, ids["worker"]))
+    assert [text for kind, text in told(app, ids["mate"]) if kind == "decisao"] == ["A correção da picagem foi aprovada: 09/03/2026"]
+
+
+def test_an_expense_is_told_to_finance_and_its_answer_to_the_person(team):  # noqa: F811
+    app, ids = team
+    expense_id = claim(login(app, "mate"), description="Comboio para Lisboa")
+    asked = ("decidir", "Mate pediu um reembolso: Comboio para Lisboa")
+    assert asked in told(app, ids["finance"]) and asked in told(app, ids["admin"])
+    assert not any(asked in told(app, ids[name]) for name in ("worker", "other", "hr", "reader", "mate"))
+    assert decide(app, login(app, "finance"), expense_id, "aprovar").status_code == 302
+    assert asked not in told(app, ids["admin"]) and asked not in told(app, ids["finance"])
+    assert ("decisao", "A sua despesa foi aprovada: Comboio para Lisboa") in told(app, ids["mate"])
+    # Nobody decides about their own money, so nobody is asked to.
+    claim(login(app, "finance"), description="Táxi")
+    assert not any("Táxi" in text for _kind, text in told(app, ids["finance"]))
+
+
+def test_tasks_mentions_and_invitations(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    task_id = new_task(client, title="Rever o guia", assignee_id=ids["mate"])
+    new_task(client, title="Para mim", assignee_id=ids["worker"])
+    assert told(app, ids["mate"]) == [("tarefa", "Worker deu-lhe uma tarefa: Rever o guia")]
+    assert client.post(f"/a-fazer/{task_id}/comentarios", data={"body": "@Mate consegue hoje?"}).status_code == 302
+    assert told(app, ids["mate"])[-1] == ("mencao", "Worker chamou por si em «Rever o guia»")
+    event_id = create_event(app, client, title="Ponto de situação", guests=[ids["mate"], ids["other"]])
+    assert told(app, ids["other"]) == [("evento", "Convite de Worker: Ponto de situação")]
+    assert login(app, "other").post(f"/calendario/evento/{event_id}/resposta", data={"reply": "sim", "version": version(app, Event, event_id)}).status_code == 302
+    assert told(app, ids["other"]) == [] and told(app, ids["worker"]) == []
+    # What is deleted leaves nothing to open.
+    login(app, "admin").post(f"/a-fazer/{task_id}/apagar", data={"version": 1})
+    with app.app_context():
+        gone = db.session.get(Task, task_id) is None
+        assert gone and not Notification.query.filter(Notification.key.startswith("task:")).count() and not Notification.query.filter_by(kind="mencao").count()
+
+
+def test_what_no_longer_waits_for_someone_stops_waiting_to_be_read(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    given, finished = (new_task(client, title=title, assignee_id=ids["mate"], due_on="2026-03-10") for title in ("Dada", "Acabada"))
+    event_id = create_event(app, client, title="Reunião", guests=[ids["mate"]])
+    login(app, "mate").get("/")
+    assert len(told(app, ids["mate"])) == 5, "Two tasks, their dates and an invitation."
+    client.post(f"/a-fazer/{given}/editar", data=task_form(title="Dada", assignee_id=ids["other"], due_on="2026-03-10", version=version(app, Task, given)))
+    client.post(f"/a-fazer/{finished}/estado", data={"status": "feito", "version": version(app, Task, finished)})
+    client.post(f"/calendario/evento/{event_id}/editar", data=event_form(guests=[ids["other"]], version=version(app, Event, event_id)))
+    assert told(app, ids["mate"]) == []
+    assert [text for _kind, text in told(app, ids["other"])] == ["Worker deu-lhe uma tarefa: Dada", "Convite de Worker: Reunião"]
+    # A date that was dealt with elsewhere stops waiting on the next day.
+    login(app, "finance").get("/")
+    with app.app_context():
+        db.session.add(Expense(kind="empresa", description="Renda", category="instalacoes", spent_on=date(2026, 3, 1), due_on=date(2026, 3, 12), total_cents=50000, vat_cents=0, vat_rate="0", status="aprovada", person_id=ids["finance"]))
+        db.session.commit()
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 3, 11, 9))
+    login(app, "finance").get("/")
+    assert ("prazo", "Conta a pagar até 12/03/2026: Renda") in told(app, ids["finance"])
+    with app.app_context():
+        Expense.query.one().paid_on = date(2026, 3, 11)
+        db.session.commit()
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 3, 12, 9))
+    login(app, "finance").get("/")
+    assert told(app, ids["finance"]) == []
+
+
+def test_a_next_step_given_to_someone_else(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        organisation = Organisation(name="Clínica")
+        db.session.add(organisation)
+        db.session.flush()
+        db.session.add(FollowUp(organisation_id=organisation.id, title="Ligar", due_on=date(2026, 3, 10), assignee_id=ids["admin"]))
+        db.session.commit()
+    finance = login(app, "finance")
+    assert finance.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-10", "assignee_id": ids["admin"], "version": 1}).status_code == 302
+    login(app, "admin").get("/")
+    waiting = lambda name: [text for kind, text in told(app, ids[name]) if "Clínica" in text]
+    assert waiting("admin") == ["Próximo passo com Clínica: Ligar"], "Saving without giving it to someone else tells nobody."
+    assert finance.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-10", "assignee_id": ids["finance"], "version": 1}).status_code == 302
+    assert waiting("admin") == [] == waiting("finance"), "They took it themselves."
+    admin = login(app, "admin")
+    assert admin.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-10", "assignee_id": ids["admin"], "version": 2}).status_code == 302
+    assert finance.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-11", "assignee_id": ids["finance"], "version": 3}).status_code == 302
+    assert admin.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-11", "assignee_id": ids["finance"], "version": 4}).status_code == 302
+    assert waiting("finance") == []
+    finance.post("/organizacoes/passos/1/editar", data={"title": "Ligar", "due_on": "2026-03-11", "assignee_id": ids["admin"], "version": 4})
+    assert waiting("admin") == ["Finance deu-lhe um próximo passo com Clínica: Ligar"]
+    admin.post("/organizacoes/passos/1/concluir", data={"version": 5})
+    assert waiting("admin") == []
+
+
+# ── Reading ──
+
+def test_opening_the_page_reads_the_notification(team):  # noqa: F811
+    app, ids = team
+    task_id = new_task(login(app), title="Rever o guia", assignee_id=ids["mate"])
+    person, colleague = login(app, "mate"), login(app, "other")
+    home = person.get("/").text
+    assert "Notificações: 1 por ler" in home and "por ler" not in colleague.get("/").text
+    page = person.get("/notificacoes/").text
+    assert "Worker deu-lhe uma tarefa: Rever o guia" in page and f'href="/a-fazer/{task_id}"' in page and "Por ler" in page
+    assert "Rever o guia" not in colleague.get("/notificacoes/").text
+    assert "por ler" not in person.get(f"/a-fazer/{task_id}").text
+    page = person.get("/notificacoes/").text
+    assert "Rever o guia" in page and "Por ler" not in page and "Marcar tudo como lido" not in page
+
+
+def test_marking_all_as_read_only_touches_your_own(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    for name in ("mate", "other"):
+        new_task(client, title="Rever o guia", assignee_id=ids[name])
+    assert login(app, "mate").post("/notificacoes/lidas").status_code == 302
+    assert told(app, ids["mate"]) == [] and len(told(app, ids["mate"], unread=False)) == 1 and len(told(app, ids["other"])) == 1
+
+
+def test_a_notification_is_written_in_the_language_of_the_reader(team):  # noqa: F811
+    app, ids = team
+    new_task(login(app), title="Rever o guia", assignee_id=ids["mate"])
+    person = login(app, "mate")
+    person.set_cookie("bs_language", "en")
+    page = person.get("/notificacoes/").text
+    assert "Worker gave you a task: Rever o guia" in page and "Tasks given to me" in page and "deu-lhe" not in page
+
+
+def test_a_title_cannot_break_the_text_or_the_page(team):  # noqa: F811
+    app, ids = team
+    new_task(login(app), title="{name} <b>100%</b> {0}", assignee_id=ids["mate"])
+    page = login(app, "mate").get("/notificacoes/").text
+    assert "Worker deu-lhe uma tarefa: {name} &lt;b&gt;100%&lt;/b&gt; {0}" in page
+
+
+# ── What each person wants ──
+
+def test_a_kind_can_be_turned_off_and_on_again(team):  # noqa: F811
+    app, ids = team
+    person, client = login(app, "mate"), login(app)
+    kinds = dict.fromkeys(Notification.KINDS, "1")
+    assert person.post("/notificacoes/escolher", data={kind: "1" for kind in kinds if kind != "tarefa"}).status_code == 302
+    new_task(client, title="Rever o guia", assignee_id=ids["mate"])
+    assert told(app, ids["mate"]) == []
+    page = person.get("/notificacoes/escolher").text
+    assert page.split("<main")[1].split("</main>")[0].count(" checked") == len(kinds) - 1
+    # It is a choice about notifications only: the task is where it always was.
+    assert "Rever o guia" in person.get("/a-fazer/").text
+    person.post("/notificacoes/escolher", data=kinds)
+    new_task(client, title="Outra", assignee_id=ids["mate"])
+    assert told(app, ids["mate"]) == [("tarefa", "Worker deu-lhe uma tarefa: Outra")]
+    with app.app_context():
+        assert Preference.query.count() == 0, "The default is not stored."
+
+
+# ── Dates ──
+
+def test_dates_are_looked_for_once_a_day_and_told_once(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    task_id = add_task(app, ids["worker"], title="Entregar", assignee_id=ids["other"], due_on=date(2026, 3, 11))
+    person = login(app, "other")
+    person.get("/")
+    assert told(app, ids["other"]) == []
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 3, 11, 9))
+    assert "Tarefa para 11/03/2026: Entregar" in person.get("/notificacoes/").text
+    person.post("/notificacoes/lidas")
+    for day in (11, 12, 13):
+        monkeypatch.setattr("app.utils.now", lambda day=day: datetime(2026, 3, day, 9))
+        person.get("/")
+        assert told(app, ids["other"]) == [], "The same date is not told again."
+    with app.app_context():
+        db.session.get(Task, task_id).due_on = date(2026, 3, 14)
+        db.session.commit()
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 3, 14, 9))
+    person.get("/")
+    assert told(app, ids["other"]) == [("prazo", "Tarefa para 14/03/2026: Entregar")]
+
+
+def test_dates_of_an_area_are_only_for_people_who_have_it(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        db.session.add(Expense(kind="empresa", description="Renda", category="instalacoes", spent_on=date(2026, 3, 1), due_on=date(2026, 3, 12), total_cents=50000, vat_cents=0, vat_rate="0",
+                               status="aprovada", person_id=ids["finance"]))
+        db.session.commit()
+    for name in ("worker", "mate", "other", "hr", "reader", "finance", "admin"):
+        login(app, name).get("/")
+    bill, contract = ("prazo", "Conta a pagar até 12/03/2026: Renda"), ("prazo", "Fim do contrato")
+    assert [name for name in ids if bill in told(app, ids[name])] == ["admin", "finance"]
+    assert sorted(name for name in ids if contract in told(app, ids[name])) == ["admin", "hr", "reader"]
+
+
+def test_what_was_told_goes_with_the_access(team):  # noqa: F811
+    app, ids = team
+    login(app, "reader").get("/")
+    task_id = new_task(login(app), title="Fica", assignee_id=ids["reader"])
+    assert ("prazo", "Fim do contrato") in told(app, ids["reader"])
+    form = {"name": "Reader", "email": "reader@example.invalid", "active": "1", "vacation_days": "22", "color": "#3b82f6", "areas_present": "1"}
+    assert login(app, "admin").post(f"/admin/utilizadores/{ids['reader']}", data=form).status_code == 302
+    reader = login(app, "reader")
+    page = reader.get("/notificacoes/").text
+    assert "Fim do contrato" not in page and "Fica" in page and task_id
+
+
+def test_old_notifications_are_removed(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    new_task(login(app), title="Antiga", assignee_id=ids["mate"])
+    with app.app_context():
+        item = Notification.query.filter_by(user_id=ids["mate"]).one()
+        item.created_at = item.created_at.replace(year=2024)
+        db.session.commit()
+    login(app, "mate").get("/")
+    assert told(app, ids["mate"], unread=False) == []
+
+
+# ── Simultaneous requests ──
+
+def test_two_first_pages_of_the_day_at_once_tell_each_date_once(concurrent):  # noqa: F811
+    app, ids = concurrent
+    for title in ("Uma", "Duas", "Três"):
+        add_task(app, ids["worker"], title=title, assignee_id=ids["other"], due_on=date(2026, 3, 10))
+    clients = [login(app, "other") for _ in range(4)]
+    assert together([lambda client=client: client.get("/") for client in clients]) == [200] * 4
+    assert len(told(app, ids["other"], unread=False)) == 3
+
+
+def test_a_request_and_the_page_of_the_reader_at_once(concurrent):  # noqa: F811
+    app, ids = concurrent
+    with app.app_context():
+        assert db.session.get(User, ids["mate"]).record.manager_id == ids["worker"]
+    lead, person = login(app), login(app, "mate")
+    form = {"kind": "ferias", "start_date": "2026-03-16", "end_date": "2026-03-17"}
+    assert together([lambda: person.post("/ferias/pedir", data=form), lambda: lead.get("/notificacoes/"), lambda: lead.post("/notificacoes/lidas")]) == [200, 302, 302]
+    assert len([kind for kind, _text in told(app, ids["worker"], unread=False) if kind == "decidir"]) == 1

@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 7 are built. The demo has not been updated yet.
-Releases 8 and 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 8 are built. The demo has not been updated yet.
+Release 9 is planned and comes next.
 
 ## How we decide
 
@@ -178,7 +178,7 @@ for everyone. The result of projects is under Finanças.
 - A task can exist without a project. Then only its author, the person who has to do it and
   administrators see it.
 - Finishing a repeating task creates the next one. Dates in the past are skipped.
-- A mention is shown on the home page until the task is opened. Release 8 adds notifications.
+- A mention is shown on the home page until the task is opened.
 - The timer keeps one work log record per task and day. After 12 hours the app asks for the
   right time.
 - Workload assumes 8 hours per working day and spreads what is left of each estimate until its
@@ -222,7 +222,7 @@ to follow up are under Pessoas, for people given that area.
 - A changed document becomes a new edition. Confirmations stay with the edition that was read,
   and People choose whether everyone has to read it again.
 - Contracts are shown 60 days before they end, probation 30 days and certificates 60 days. They
-  appear on the page and the home page. Release 8 adds notifications.
+  appear on the page and the home page.
 
 | ID | Feature | Size |
 | --- | --- | --- |
@@ -298,6 +298,32 @@ Data: `office_day`, `month_closure`, `leave_carryover`, `leave_document`, `compa
 
 ## Release 8: Notifications, search and reports
 
+Built on 2026-12-24 with migration `0012_notices`, which only adds tables and one column. The
+bell and the search are at the top of every page, and under Mais on a phone. The weekly report
+and the history are under Gestão, for administrators.
+
+- A notification tells one person about one thing: a request to decide, the answer to their own,
+  a task, a mention, an invitation or a date. Opening the page it is about marks it as read, and
+  so does dealing with it anywhere else. Each person can turn a type off.
+- Dates are looked for when someone first opens the app each day, so nothing has to run on its
+  own. A date is told once, and again only if it changes.
+- A notification about leave gives the dates and never the kind or the reason.
+- Changing someone's access removes the requests and dates they were told about under the old
+  access. Notifications are kept for 60 days after being read, and 180 days at most.
+- Search finds names and titles, only of what the person may open. It does not look inside
+  notes, comments or files.
+- Everyone can keep up to 20 named filters for each of six lists: organisations, opportunities,
+  invoices, company costs, tasks and equipment.
+- The home page already showed cards by role. Now each person can hide the ones they do not use.
+  The clock, announcements and anything waiting for an answer always stay.
+- The weekly report puts the last whole week beside the one before, and adds what is waiting
+  today. It says who is away but not why, because it may be printed or passed on.
+- The history now includes accounts and access. Of a name, email or password it says only that
+  it changed. Clocking in and out is not a change, so it is not listed.
+
+Left for when there is an account to use: 8.2 and 8.3 need an outgoing mail account, and 8.10
+needs a Slack or Teams workspace that accepts messages from the app.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 8.1 | **Notification centre** for approvals, decisions, mentions, renewals and due dates | M |
@@ -310,6 +336,8 @@ Data: `office_day`, `month_closure`, `leave_carryover`, `leave_document`, `compa
 | 8.8 | **History page** for administrators: who changed what and when | M |
 | 8.9 | **Print layouts** for every report | S |
 | 8.10 | **Slack or Teams messages** for chosen events | M |
+
+Data: `notification`, `user_preference`, `saved_filter`.
 
 ## Release 9: Security and data
 

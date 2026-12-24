@@ -8,7 +8,7 @@ from .. import db
 from ..attendance_time import utc_now
 from ..holidays import holidays
 from ..models import CalendarFeed, Event, EventGuest, EventSkip, LeaveRequest, Milestone, Organisation, Project, User
-from ..services import events as team_events, people, projects
+from ..services import events as team_events, notices, people, projects
 from ..utils import parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -217,9 +217,11 @@ def create_event(event_id=None):
             event.repeats, event.repeats_until = repeats, repeats_until if repeats else None
             if not repeats:
                 event.skips = []
-            team_events.invite(event, guests, moved)
+            asked = team_events.invite(event, guests, moved)
             if "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
                 event.organisation_id = organisation_id
+        db.session.flush()
+        team_events.ask(event, asked, current_user, moved)
         db.session.commit()
         flash("Evento guardado." if event_id else "Evento criado.", "success")
         if moved and guests:
@@ -233,6 +235,7 @@ def create_event(event_id=None):
 def delete_event(event_id):
     event = _event(event_id, manage=True)
     day = event.start.date()
+    notices.forget(f"event:{event.id}")
     db.session.delete(event)
     db.session.commit()
     flash("Evento apagado.", "success")
@@ -274,6 +277,7 @@ def reply(event_id):
     if request.form.get("reply") not in EventGuest.REPLIES:
         abort(400)
     guest.reply, guest.replied_at = request.form["reply"], utc_now()
+    notices.settle(f"event:{event.id}", user_ids=[current_user.id])
     return _done("Resposta guardada.", event)
 
 

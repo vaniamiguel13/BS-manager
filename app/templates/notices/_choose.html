@@ -1,0 +1,2 @@
+<p class="form-help">{{ _('Desligar um tipo só deixa de o avisar. Nas páginas, tudo continua igual.') }}</p>
+{% for kind, label in kinds.items() %}{{ f.check(form, kind, _(label)) }}{% endfor %}

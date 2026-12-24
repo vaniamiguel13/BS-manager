@@ -1,0 +1,2 @@
+<p class="form-help">{{ _('A picagem, os avisos e o que espera pela sua resposta ficam sempre. Um cartão sem nada para mostrar também não aparece.') }}</p>
+{% for name, label in cards.items() %}{{ f.check(form, name, _(label)) }}{% endfor %}

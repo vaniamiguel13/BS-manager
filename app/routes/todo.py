@@ -6,7 +6,7 @@ from .. import db, history
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import ChecklistItem, Milestone, Project, RecordChange, Task, TaskComment, TaskEntry, Timer, User
-from ..services import projects, todo
+from ..services import notices, projects, todo
 from ..utils import edit_hours, format_hours, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -100,10 +100,14 @@ def edit(task_id=None):
                 repeat_day = task.repeat_day
             else:
                 repeat_day = due_on.day
+            before = task.assignee_id if task else None
             task = task or Task(created_by_id=current_user.id, status=Task.TODO)
             task.repeat_day = repeat_day
             history.save(task, **values)
             message += _follow(todo.move(task, status, today()))
+            db.session.flush()
+            if task.assignee_id != before:
+                todo.handed(task, current_user)
             return done(message, task)
     back = url_for("todo.show", task_id=task.id) if task else url_for("projects.show", project_id=shown.id) if shown else url_for("todo.index")
     return render_template("form.html", form=form, part="todo/_task.html", heading=_("Editar tarefa") if task else _("Nova tarefa"), back=local_target(request.values.get("next"), back), task=task,
@@ -154,6 +158,7 @@ def delete(task_id):
     db.session.execute(db.update(TaskEntry).where(TaskEntry.task_id == task.id).values(task_id=None).execution_options(synchronize_session=False))
     back = url_for("projects.show", project_id=task.project_id) if task.project_id else url_for("todo.index")
     history.record("apagou", task)
+    notices.forget(f"task:{task.id}", f"task-due:{task.id}", f"mention:{task.id}")
     db.session.delete(task)
     db.session.commit()
     flash("Tarefa apagada.", "success")
@@ -181,6 +186,7 @@ def delete_comment(comment_id):
     task = task_or_404(item.task_id)
     if item.author_id != current_user.id and not current_user.is_admin:
         abort(403)
+    notices.forget(f"mention:{task.id}:{item.id}")
     db.session.delete(item)
     return done("Comentário apagado.", task, "comentarios")
 

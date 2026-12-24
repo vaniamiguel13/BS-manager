@@ -1,0 +1,135 @@
+"""Telling people what concerns them. Nothing here knows the other services, so all of them can use it."""
+from datetime import timedelta
+
+from flask import current_app
+from sqlalchemy.dialects import postgresql, sqlite
+
+from .. import db
+from ..attendance_time import utc_now
+from ..i18n import gettext as _
+from ..models import Notification, Preference, User
+
+# Notifications already read are removed after some days, and any other after more.
+READ_DAYS, ALL_DAYS = 60, 180
+
+
+def on_day(day):
+    """Dates travel inside the text, and are written the same way in both languages."""
+    return f"{day:%d/%m/%Y}"
+
+
+def period(first, last):
+    return on_day(first) if first == last else f"{on_day(first)} – {on_day(last)}"
+
+
+def address(item):
+    """The page a notification is about."""
+    return current_app.url_map.bind("localhost").build(item.endpoint, {name: value for name, value in item.place.items() if name != "_anchor"}) \
+        + (f"#{item.place['_anchor']}" if "_anchor" in item.place else "")
+
+
+def sentence(item):
+    """The text in the reader's language, with who it is about and the date when these are kept apart."""
+    text = _(item.text, **{name: value for name, value in item.values.items() if not name.startswith("_")})
+    return (f"{item.values['_about']}: " if "_about" in item.values else "") + text + (f" ({item.values['_on']})" if "_on" in item.values else "")
+
+
+def chosen(user_id, name):
+    """What this person chose under this name, or nothing."""
+    found = db.session.get(Preference, (user_id, name))
+    return found.value if found else []
+
+
+def administrators(*but):
+    return User.query.filter(User.active, User.is_admin, User.id.not_in([person.id for person in but])).all()
+
+
+def deciders(person, medical=False):
+    """Who decides about this person's leave and hours: the person they answer to or, without one, the administrators.
+    Medical leave always goes to the administrators."""
+    lead = None if medical or person.record is None else person.record.manager
+    return [lead] if lead and lead.active else administrators(person)
+
+
+def tell(people, kind, key, text, endpoint, place=None, again=True, **values):
+    """Tell each of these people. With the same key it replaces what was said before and counts as new, or is left
+    alone when again is off. Whoever turned this kind off is not told."""
+    rows = [{"user_id": person.id, "kind": kind, "key": key, "text": text, "values": values, "endpoint": endpoint, "place": place or {}, "created_at": utc_now(), "read_at": None}
+            for person in sorted({person.id: person for person in people if person and person.active}.values(), key=lambda person: person.id) if kind not in chosen(person.id, Preference.QUIET)]
+    if not rows:
+        return
+    db.session.flush()
+    insert = (postgresql if db.engine.dialect.name == "postgresql" else sqlite).insert(Notification)
+    same = {"index_elements": ["user_id", "key"]}
+    db.session.execute(insert.on_conflict_do_update(**same, set_={name: insert.excluded[name] for name in rows[0] if name not in ("user_id", "key")}) if again
+                       else insert.on_conflict_do_nothing(**same), rows)
+
+
+def _read(*conditions):
+    db.session.execute(db.update(Notification).where(Notification.read_at.is_(None), *conditions).values(read_at=utc_now()).execution_options(synchronize_session=False))
+
+
+def _about(keys):
+    """A key also covers those that continue it, such as the same task on another date."""
+    return db.or_(*(db.or_(Notification.key == key, Notification.key.startswith(key + ":", autoescape=True)) for key in keys))
+
+
+def settle(*keys, user_ids=None):
+    """These were dealt with, for everyone or for some people, so they no longer wait to be read."""
+    _read(_about(keys), *([] if user_ids is None else [Notification.user_id.in_(user_ids)]))
+
+
+def settle_dates(user, found):
+    """Dates that no longer have to be watched stop waiting to be read."""
+    _read(Notification.user_id == user.id, Notification.kind == Notification.DATE, Notification.key.not_in(found))
+
+
+def forget(*keys):
+    """Remove everything said about records that no longer exist."""
+    Notification.query.filter(_about(keys)).delete(synchronize_session=False)
+
+
+def read_all(user):
+    _read(Notification.user_id == user.id)
+
+
+def waiting(user):
+    return Notification.query.filter_by(user_id=user.id, read_at=None)
+
+
+def visit(user, path):
+    """Opening a page reads the notifications about it. Returns how many are left."""
+    found = waiting(user).all()
+    opened = [item.id for item in found if address(item).split("#")[0] == path]
+    if opened:
+        _read(Notification.id.in_(opened))
+        db.session.commit()
+    return len(found) - len(opened)
+
+
+def recent(user):
+    return Notification.query.filter_by(user_id=user.id).order_by(Notification.created_at.desc(), Notification.id.desc())
+
+
+def start_over(user):
+    """This person may now open other pages. What they were told as part of the old access goes, and dates are looked for again."""
+    Notification.query.filter(Notification.user_id == user.id, Notification.kind.in_((Notification.DATE, Notification.DECIDE))).delete(synchronize_session=False)
+    user.notified_on = None
+
+
+def forget_old(user):
+    now = utc_now()
+    Notification.query.filter(Notification.user_id == user.id, db.or_(Notification.read_at < now - timedelta(days=READ_DAYS), Notification.created_at < now - timedelta(days=ALL_DAYS))) \
+        .delete(synchronize_session=False)
+
+
+def choose(user, name, value):
+    """Store a choice about how the app looks to this person, or go back to the default with nothing chosen."""
+    found = db.session.get(Preference, (user.id, name))
+    if not value:
+        if found:
+            db.session.delete(found)
+    elif found:
+        found.value = value
+    else:
+        db.session.add(Preference(user_id=user.id, name=name, value=value))

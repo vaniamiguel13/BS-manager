@@ -1,7 +1,8 @@
 """Attendance corrections proposed by employees and applied when their team lead or an administrator approves."""
 from .. import db
-from ..attendance_time import utc_now
-from ..models import AttendanceRequest, StaffRecord, WorkSession
+from ..attendance_time import to_local, utc_now
+from ..models import AttendanceRequest, Notification, StaffRecord, User, WorkSession
+from . import notices
 from .attendance import AttendanceError, correct, lock_users
 
 
@@ -54,6 +55,9 @@ def propose(user_id, start, end, note, reason, session_id=None, version=None):
                                  start=start, end=end, note=note, reason=reason)
     db.session.add(proposal)
     db.session.flush()
+    person = db.session.get(User, user_id)
+    notices.tell(notices.deciders(person), Notification.DECIDE, f'correction:{proposal.id}', '{name} pediu a correção de uma picagem: {date}', 'attendance.index',
+                 name=person.name, date=notices.on_day(to_local(start)))
     return proposal
 
 
@@ -67,6 +71,7 @@ def _lock_pending(proposal, version):
 def withdraw(proposal, version):
     _lock_pending(proposal, version)
     proposal.status = AttendanceRequest.CANCELLED
+    notices.settle(f'correction:{proposal.id}')
 
 
 def review(actor_id, proposal, decision, note, version):
@@ -84,3 +89,9 @@ def review(actor_id, proposal, decision, note, version):
         proposal.session_id = record.id
     proposal.status = AttendanceRequest.APPROVED if decision == 'aprovar' else AttendanceRequest.REJECTED
     proposal.reviewer_id, proposal.reviewed_at, proposal.review_note = actor_id, utc_now(), note
+    notices.settle(f'correction:{proposal.id}')
+    if actor_id != proposal.user_id:
+        day = to_local(proposal.start)
+        # The same key as the correction itself, so one decision is told once.
+        notices.tell([proposal.user], Notification.DECISION, f'attendance:{proposal.session_id or proposal.id}', 'A correção da picagem foi aprovada: {date}' if decision == 'aprovar' else 'A correção da picagem foi rejeitada: {date}',
+                     'attendance.index', {'mes': f'{day:%Y-%m}'}, date=notices.on_day(day))

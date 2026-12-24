@@ -8,8 +8,9 @@ from flask_login import current_user, login_required, login_user
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from .. import db
+from .. import db, history
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
+from ..services import notices
 from ..utils import admin_required, parse_hours, today
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
@@ -21,6 +22,13 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 def users():
     working = {record.user_id: record for record in WorkSession.query.filter_by(end=None, voided_at=None)}
     return render_template('admin/users.html', working=working, users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year)
+
+
+def _account(user):
+    """What the history keeps about an account. Of the name, email and password it only says that they changed."""
+    return {**{name: getattr(user, name) for name in ('is_admin', 'active', 'vacation_days', 'working_weekdays', 'daily_minutes', 'color')},
+            **{f'area_{area}': next((access.level for access in user.areas if access.area == area), None) for area in AreaAccess.AREAS},
+            'allowances': ', '.join(f'{item.year}: {item.days}' for item in LeaveAllowance.query.filter_by(user_id=user.id).order_by(LeaveAllowance.year))}
 
 
 @bp.route('/utilizadores/novo', methods=['GET', 'POST'])
@@ -103,6 +111,8 @@ def edit_user(user_id=None):
                             continue
                         if vacation_days < user.vacation_needed(year):
                             raise ValueError(_('O direito anual não cobre os dias reservados em {year}.', year=year))
+                before = _account(user) if user else None
+                private = [name for name, value in (('name', name), ('email', email)) if user and getattr(user, name) != value] + ['password'] * bool(user and password)
                 if user is None:
                     user = User()
                     db.session.add(user)
@@ -130,6 +140,15 @@ def edit_user(user_id=None):
                         db.session.delete(allowance)
                 if levels is not None:
                     user.areas = [AreaAccess(user_id=user.id, area=area, level=level) for area, level in levels.items() if level]
+                db.session.flush()
+                after = _account(user)
+                changed = {name: [before[name] if before else None, value] for name, value in after.items() if (value != before[name] if before else value)}
+                if before is None:
+                    history.record('criou', user, {name: value for name, value in changed.items() if name.startswith(('is_admin', 'area_'))})
+                elif changed or private:
+                    history.record('alterou', user, dict.fromkeys(private) | changed)
+                if before and any(name in changed for name in after if name.startswith(('is_admin', 'active', 'area_'))):
+                    notices.start_over(user)
                 still_open = None if active else user.open_session()
                 db.session.commit()
                 if user.id == current_user.id:

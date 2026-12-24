@@ -5,9 +5,9 @@ import re
 from .. import db, history
 from ..attendance_time import local_to_utc, to_local, utc_now
 from ..holidays import is_working_day
-from ..models import ChecklistItem, Project, Task, TaskComment, TaskEntry, TaskMention, Timer, User
+from ..models import ChecklistItem, Notification, Project, Task, TaskComment, TaskEntry, TaskMention, Timer, User
 from ..models.customers import search_key
-from . import projects
+from . import notices, projects
 from .attendance import lock_users
 from .subscriptions import add_months
 
@@ -132,7 +132,16 @@ def move(task, status, day):
     if (status == Task.DONE) != (task.status == Task.DONE):
         task.done_at = utc_now() if status == Task.DONE else None
     history.save(task, status=status)
+    if status == Task.DONE:
+        notices.settle(f"task:{task.id}", f"task-due:{task.id}")
     return follows
+
+
+def handed(task, author):
+    """Tell the person who now has to do it, unless they took it themselves. It no longer waits for anyone else."""
+    notices.settle(f"task:{task.id}", f"task-due:{task.id}")
+    if task.is_open and task.assignee and task.assignee_id != author.id:
+        notices.tell([task.assignee], Notification.TASK, f"task:{task.id}", "{name} deu-lhe uma tarefa: {title}", "todo.show", {"task_id": task.id}, name=author.name, title=task.title)
 
 
 # ── Comments ──
@@ -153,6 +162,8 @@ def comment(task, body, author):
     called = [person for person in mentioned(body, readers(task)) if person.id != author.id]
     item = TaskComment(task=task, author_id=author.id, body=body, mentions=[TaskMention(user_id=person.id) for person in called])
     db.session.add(item)
+    db.session.flush()
+    notices.tell(called, Notification.MENTION, f"mention:{task.id}:{item.id}", "{name} chamou por si em «{title}»", "todo.show", {"task_id": task.id, "_anchor": "comentarios"}, name=author.name, title=task.title)
     return item
 
 

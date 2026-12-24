@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_filters.html" import saved_filters with context %}
 {% import "_forms.html" as f with context %}
 {% from "_icons.html" import icon %}
 {% from "expenses/_decision.html" import decision_form with context %}
@@ -28,6 +29,7 @@
   <label>{{ _('Até') }} <input type="date" name="ate" value="{{ filters.last.isoformat() if filters.last }}"></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
 </form>
+{{ saved_filters() }}
 {% endif %}
 <section class="card">
 {% if page.total %}

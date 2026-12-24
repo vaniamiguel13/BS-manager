@@ -1,0 +1,2 @@
+{# What changed in one entry of the history: each field with its value before and after. #}
+{% macro change_fields(fields) %}<ul class="change-list">{% for label, values in fields %}<li><span>{{ label }}:</span> {% if values is none %}{{ _('alterado') }}{% elif values|length == 1 %}{{ values[0] }}{% else %}{{ values[0] }} <span aria-hidden="true">→</span><span class="visually-hidden">{{ _('passou a') }}</span> {{ values[1] }}{% endif %}</li>{% endfor %}</ul>{% endmacro %}

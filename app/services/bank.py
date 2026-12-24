@@ -11,7 +11,7 @@ from ..csv_files import plain_text
 from ..models import BankLine, Expense, Invoice, Organisation, Payment
 from ..models.customers import search_key
 from ..money import MAXIMUM, parse_money
-from . import invoices
+from . import expenses, invoices
 
 ROWS = 5000
 # How the columns are called in the files of Portuguese banks, without accents. Earlier names are preferred.
@@ -176,6 +176,7 @@ def match(line, kind, item, person, day):
     elif kind == "expense" and -line.amount_cents == item.total_cents and item.status == Expense.APPROVED and not item.bank_line:
         if item.paid_on is None:
             history.save(item, paid_on=line.booked_on)
+            expenses.repaid(item)
         line.expense = item
     else:
         raise StatementError("O valor deste registo não corresponde ao movimento.")

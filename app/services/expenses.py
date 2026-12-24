@@ -6,8 +6,9 @@ from flask_login import current_user
 
 from .. import db, history
 from ..attendance_time import utc_now
-from ..models import Budget, Expense, RecurringCost
+from ..models import Budget, Expense, Notification, RecurringCost, User
 from ..models.subscriptions import MONTHS
+from . import notices
 from .subscriptions import AHEAD, add_months
 
 # Share of a budget from which it is worth a warning.
@@ -42,6 +43,23 @@ def decide(expense, approve, note):
     changes = history.change(expense, status=Expense.APPROVED if approve else Expense.REJECTED, decision_note=note)
     expense.decided_by, expense.decided_at = current_user._get_current_object(), utc_now()
     history.record("aprovou" if approve else "rejeitou", expense, changes)
+    notices.settle(f"expense:{expense.id}")
+    _answer(expense, "A sua despesa foi aprovada: {title}" if approve else "A sua despesa foi rejeitada: {title}")
+
+
+def _answer(expense, text):
+    notices.tell([expense.person], Notification.DECISION, f"expense-answer:{expense.id}", text, "expenses.show", {"expense_id": expense.id}, title=expense.description)
+
+
+def claimed(expense):
+    """Tell whoever may approve it. Nobody approves money for themselves."""
+    notices.tell([person for person in User.with_area("financas") if may_decide(person, expense)], Notification.DECIDE, f"expense:{expense.id}", "{name} pediu um reembolso: {title}",
+                 "expenses.show", {"expense_id": expense.id}, name=expense.person.name, title=expense.description)
+
+
+def repaid(expense):
+    if expense.is_claim and expense.person_id != current_user.id:
+        _answer(expense, "A sua despesa foi reembolsada: {title}")
 
 
 def query(state="", day=None, category="", project_id=None, first=None, last=None):

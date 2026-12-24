@@ -1,4 +1,5 @@
 {# Changes to a record, newest first. Expects history from app.history.describe. #}
+{% from "_changes.html" import change_fields %}
 {% if history %}
 <details class="card change-history">
   <summary><h2>{{ _('Histórico de alterações') }}</h2></summary>
@@ -6,7 +7,7 @@
     {% for entry in history %}
     <li>
       <p class="history-meta"><strong>{{ entry.sentence }}</strong> · {{ entry.kind }}{% if entry.title %} «{{ entry.title }}»{% endif %} · {{ entry.at|attendance_local|dt }}</p>
-      {% if entry.fields %}<ul class="change-list">{% for label, values in entry.fields %}<li><span>{{ label }}:</span> {% if values is none %}{{ _('alterado') }}{% else %}{{ values[0] }} <span aria-hidden="true">→</span><span class="visually-hidden">{{ _('passou a') }}</span> {{ values[1] }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+      {% if entry.fields %}{{ change_fields(entry.fields) }}{% endif %}
     </li>
     {% endfor %}
   </ol>

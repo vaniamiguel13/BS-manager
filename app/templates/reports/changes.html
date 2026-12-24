@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_changes.html" import change_fields %}
+{% from "_forms.html" import pager with context %}
+{% from "_macros.html" import print_button, print_head %}
+{% block title %}{{ _('Histórico de alterações') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Histórico de alterações') }}</h1><div class="actions report-actions">{{ print_button() }}</div></div>
+{{ print_head(company_name, today) }}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Área') }} <select name="area"><option value="">{{ _('Todas') }}</option>{% for value, label in groups.items() %}<option value="{{ value }}"{{ ' selected' if value == group }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Quem alterou') }} <select name="pessoa"><option value="">{{ _('Todas as pessoas') }}</option>{% for person in people %}<option value="{{ person.id }}"{{ ' selected' if person.id == actor_id }}>{{ person.name }}</option>{% endfor %}</select></label>
+  <label>{{ _('De') }} <input type="date" name="de" value="{{ first.isoformat() if first }}"></label>
+  <label>{{ _('Até') }} <input type="date" name="ate" value="{{ last.isoformat() if last }}"></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+<section class="card">
+  {% if rows %}
+  <ol class="plain change-page">
+    {% for entry in rows %}<li>
+      <p class="history-meta"><strong>{{ entry.sentence }}</strong> · {{ entry.kind }}{% if entry.title %} {% if entry.page %}<a href="{{ url_for(entry.page[0], **entry.page[1]) }}">«{{ entry.title }}»</a>{% else %}«{{ entry.title }}»{% endif %}{% endif %} · {{ entry.at|attendance_local|dt }}</p>
+      {% if entry.reason %}<p class="entry-note">{{ _('Motivo:') }} {{ entry.reason }}</p>{% endif %}
+      {% if entry.fields %}{{ change_fields(entry.fields) }}{% endif %}
+    </li>{% endfor %}
+  </ol>
+  {{ pager(page) }}
+  {% else %}<p class="muted empty-state">{{ _('Nenhuma alteração com estes filtros.') }}</p>{% endif %}
+  <p class="form-help">{{ _('As entradas e saídas de cada dia estão em Picagens. De dados pessoais e palavras-passe, só fica registado que mudaram.') }}</p>
+</section>
+{% endblock %}

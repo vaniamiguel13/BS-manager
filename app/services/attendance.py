@@ -1,9 +1,10 @@
 from sqlalchemy import select
 from .. import db, history
 from ..i18n import gettext as _
-from ..models import AttendanceAudit, MonthClosure, User, WorkSession
+from ..models import AttendanceAudit, MonthClosure, Notification, User, WorkSession
 from ..attendance_time import period_bounds, split_sessions, to_local, utc_now
 from ..utils import MONTHS
+from . import notices
 
 
 class AttendanceError(ValueError):
@@ -55,6 +56,9 @@ def reopen(item):
         return
     item.status, item.confirmed_at, item.closed_at, item.closed_by_id = MonthClosure.OPEN, None, None, None
     history.record('reabriu', item)
+    notices.settle(f'confirmed:{item.user_id}:{item.month:%Y-%m}')
+    notices.tell([db.session.get(User, item.user_id)], Notification.DECISION, f'reopened:{item.month:%Y-%m}', 'As horas de {month} mudaram ou foram reabertas. Confirme-as de novo.', 'attendance.sheet',
+                 {'mes': f'{item.month:%Y-%m}'}, month=f'{item.month:%m/%Y}')
 
 
 def _days(record):
@@ -141,7 +145,15 @@ def correct(actor_id, user_id, start, end, note, reason, session_id=None, versio
     if before:
         record.version += 1
     record_audit(record, actor_id, 'correct' if before else 'manual', reason, before)
+    _tell(record, actor_id, 'A sua picagem foi corrigida: {date}' if before else 'Foi registada uma picagem sua: {date}')
     return record
+
+
+def _tell(record, actor_id, text):
+    """Nobody's hours change without that person knowing."""
+    if actor_id != record.user_id:
+        day = to_local(record.start)
+        notices.tell([db.session.get(User, record.user_id)], Notification.DECISION, f'attendance:{record.id}', text, 'attendance.index', {'mes': f'{day:%Y-%m}'}, date=notices.on_day(day))
 
 
 def void(actor_id, record, version, reason):
@@ -157,3 +169,4 @@ def void(actor_id, record, version, reason):
     record.voided_at = utc_now()
     record.edited_by_id = actor_id
     record_audit(record, actor_id, 'void', reason, before)
+    _tell(record, actor_id, 'A sua picagem foi anulada: {date}')
