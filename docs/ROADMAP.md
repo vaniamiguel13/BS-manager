@@ -411,6 +411,15 @@ sooner.
 | The profile shows the five most recent sessions, and the rest on request | The list pushed everything else down |
 | Team links to a new account, for administrators | It is where one looks for it first |
 
+### Round 3: Consistent figures and password links (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Compare hours, leave, expenses and sales across reports and exports | New tests compare the same records across pages and CSV files |
+| Compare financial totals with the amounts shown in each row | Reports keep cents, including the monthly equivalent of annual subscriptions |
+| Read large amounts on narrow screens | Financial summaries and report rows wrap when the values need more space |
+| Open a changed password setup link | The app accepts only the original spelling of a valid token |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
