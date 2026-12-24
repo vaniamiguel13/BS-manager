@@ -10,10 +10,11 @@ from ..csv_files import decode
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import BankLine, Budget, Expense, Grant, GrantDeadline, GrantLine, Invoice, Payment, RecurringCost, TravelRate
-from ..models.finance import CATEGORIES, VAT_RATES
+from ..models.customers import search_key
+from ..models.finance import VAT_RATES, ExpenseCategory
 from ..models.subscriptions import INTERVALS
 from ..money import edit_money
-from ..services import bank, expenses, finance, invoices, subscriptions
+from ..services import bank, expenses, finance, invoices, settings, subscriptions
 from ..utils import area_required, parse_month, today
 from .customers import submitted
 from .expenses import can_manage, project_choices, read_amounts, shown_amounts
@@ -77,7 +78,7 @@ def budgets():
     day = today()
     found = [expenses.usage(item) for item in Budget.query.order_by(Budget.last_on.desc(), Budget.id)]
     return render_template("finance/budgets.html", current=[item for item in found if item.budget.last_on >= day], past=[item for item in found if item.budget.last_on < day],
-                           can_manage=can_manage(), categories=CATEGORIES)
+                           can_manage=can_manage())
 
 
 @bp.route("/orcamentos/novo", methods=["GET", "POST"])
@@ -89,10 +90,11 @@ def edit_budget(budget_id=None):
     offered = project_choices(budget and budget.project)
     initial = {"scope": "projeto" if budget.project_id else "categoria", "category": budget.category, "project_id": budget.project_id, "first_on": budget.first_on, "last_on": budget.last_on,
                "amount": edit_money(budget.amount_cents)} if budget else {"scope": "categoria", "first_on": day.replace(month=1, day=1), "last_on": day.replace(month=12, day=31)}
+    categories = ExpenseCategory.offered(budget and budget.category)
     form = Form(initial, submitted(), budget and budget.version)
     if form.submitted is not None:
         by_project = form.choice("scope", {"categoria": "", "projeto": ""}) == "projeto"
-        values = {"category": None if by_project else form.choice("category", CATEGORIES), "project": form.record("project_id", offered, required=True) if by_project else None,
+        values = {"category": None if by_project else form.choice("category", categories), "project": form.record("project_id", offered, required=True) if by_project else None,
                   "first_on": form.date("first_on", required=True), "last_on": form.date("last_on", required=True), "amount_cents": form.money("amount", required=True)}
         if values["first_on"] and values["last_on"] and values["last_on"] < values["first_on"]:
             form.fail("last_on", "O fim não pode ser anterior ao início.")
@@ -101,7 +103,7 @@ def edit_budget(budget_id=None):
         if form.accepted(budget and budget.version):
             history.save(budget or Budget(), **values)
             return done("Orçamento guardado.", "finance.budgets")
-    return form_page(form, "_budget", _("Editar orçamento") if budget else _("Novo orçamento"), url_for("finance.budgets"), categories=CATEGORIES, projects=offered)
+    return form_page(form, "_budget", _("Editar orçamento") if budget else _("Novo orçamento"), url_for("finance.budgets"), categories=categories, projects=offered)
 
 
 @bp.route("/orcamentos/<int:budget_id>/apagar", methods=["POST"])
@@ -123,7 +125,7 @@ def delete_budget(budget_id):
 def recurring():
     day = today()
     return render_template("finance/recurring.html", costs=RecurringCost.query.order_by(RecurringCost.description, RecurringCost.id).all(), day=day, can_manage=can_manage(),
-                           categories=CATEGORIES, intervals=INTERVALS)
+                           categories=ExpenseCategory.names(), intervals=INTERVALS)
 
 
 @bp.route("/recorrentes/nova", methods=["GET", "POST"])
@@ -134,12 +136,13 @@ def edit_recurring(cost_id=None):
     day, cost = today(), locked(RecurringCost, cost_id) if cost_id else None
     offered = project_choices(cost and cost.project)
     names = ("description", "supplier", "category", "project_id", "interval", "starts_on", "ends_on", "payment_days")
-    initial = {name: getattr(cost, name) for name in names} | shown_amounts(cost) if cost else {"interval": "mensal", "starts_on": day, "payment_days": 0, "vat_rate": "23"}
+    initial = {name: getattr(cost, name) for name in names} | shown_amounts(cost) if cost else {"interval": "mensal", "starts_on": day, "payment_days": 0, "vat_rate": settings.get(settings.VAT_RATE)}
+    categories = ExpenseCategory.offered(cost and cost.category)
     form = Form(initial, submitted(), cost and cost.version)
     if form.submitted is not None:
         # Starting far in the past would create many costs that were paid long ago.
         earliest = min(cost.starts_on, day - timedelta(days=31)) if cost else day - timedelta(days=31)
-        values = {"description": form.text("description", 200, required=True), "supplier": form.text("supplier", 200), "category": form.choice("category", CATEGORIES),
+        values = {"description": form.text("description", 200, required=True), "supplier": form.text("supplier", 200), "category": form.choice("category", categories),
                   "project": form.record("project_id", offered), "interval": form.choice("interval", INTERVALS), "starts_on": form.day("starts_on", earliest, day + timedelta(days=366 * 3)),
                   "ends_on": form.date("ends_on"), "payment_days": form.integer("payment_days", 0, 365), **read_amounts(form)}
         if values["starts_on"] and values["ends_on"] and values["ends_on"] < values["starts_on"]:
@@ -149,7 +152,7 @@ def edit_recurring(cost_id=None):
             history.save(cost, **values)
             expenses.refill(cost, day)
             return done("Despesa recorrente guardada.", "finance.recurring")
-    return form_page(form, "_recurring", _("Editar despesa recorrente") if cost else _("Nova despesa recorrente"), url_for("finance.recurring"), categories=CATEGORIES,
+    return form_page(form, "_recurring", _("Editar despesa recorrente") if cost else _("Nova despesa recorrente"), url_for("finance.recurring"), categories=categories,
                      vat_rates=VAT_RATES, intervals=INTERVALS, projects=offered, suppliers=expenses.suppliers(), cost=cost)
 
 
@@ -189,6 +192,47 @@ def archive_rate(rate_id):
     rate.archived_at = None if restore else utc_now()
     history.record("reativou" if restore else "arquivou", rate)
     return done("Valor reativado." if restore else "Valor arquivado. Deixa de aparecer em novos pedidos.", "finance.rates")
+
+
+@bp.route("/categorias")
+@login_required
+@area_required("financas")
+def categories():
+    return render_template("finance/categories.html", categories=ExpenseCategory.ordered(), can_manage=can_manage())
+
+
+@bp.route("/categorias/nova", methods=["GET", "POST"])
+@bp.route("/categorias/<int:category_id>/editar", methods=["GET", "POST"])
+@login_required
+@area_required("financas", edit=True)
+def edit_category(category_id=None):
+    if request.method == "POST" and db.engine.dialect.name == "postgresql":
+        # Two people adding the same category at once would both find that it does not exist.
+        db.session.execute(db.text("LOCK TABLE expense_category IN SHARE ROW EXCLUSIVE MODE"))
+    item = locked(ExpenseCategory, category_id) if category_id else None
+    form = Form({"name": _(item.name)} if item else {}, submitted(), item and item.version)
+    if form.submitted is not None:
+        name = " ".join(form.text("name", 60, required=True).split())
+        if any(search_key(name) in (search_key(other.name), search_key(_(other.name))) for other in ExpenseCategory.query if other is not item):
+            form.fail("name", "Já existe uma categoria com este nome.")
+        if form.accepted(item and item.version):
+            # Saved as it was, the name keeps its translation.
+            if item is None or name != _(item.name):
+                history.save(item or ExpenseCategory(), name=name)
+            return done("Categoria guardada.", "finance.categories")
+    return form_page(form, "_category", _("Mudar o nome da categoria") if item else _("Nova categoria"), url_for("finance.categories"))
+
+
+@bp.route("/categorias/<int:category_id>/arquivar", methods=["POST"])
+@login_required
+@area_required("financas", edit=True)
+def archive_category(category_id):
+    item = locked(ExpenseCategory, category_id)
+    same_version(item)
+    restore = item.archived_at is not None
+    item.archived_at = None if restore else utc_now()
+    history.record("reativou" if restore else "arquivou", item)
+    return done("Categoria reativada." if restore else "Categoria arquivada. Deixa de aparecer em novas despesas.", "finance.categories")
 
 
 # ── Grants ──

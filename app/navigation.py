@@ -55,14 +55,18 @@ ADMINISTRATION = (
     ("admin", "users", "Utilizadores", "admin.users"),
     ("changes", "clock", "Histórico de alterações", "reports.changes"),
     ("feedback", "message", "Comentários", "feedback.index"),
+    ("personal_data", "shield", "Dados pessoais", "settings.personal_data"),
+    ("settings", "settings", "Definições", "settings.index"),
 )
 # Pages reached from an entry of the menu whose name is not that of their blueprint.
 BELOW = {
-    "company_expenses": ("expenses.edit_company", "expenses.classify", "finance.recurring", "finance.edit_recurring", "finance.rates", "finance.edit_rate"),
+    "company_expenses": ("expenses.edit_company", "expenses.classify", "finance.recurring", "finance.edit_recurring", "finance.rates", "finance.edit_rate",
+                         "finance.categories", "finance.edit_category"),
     "budgets": ("finance.edit_budget",),
     "grants": ("finance.grant", "finance.edit_grant", "finance.edit_grant_line", "finance.edit_deadline"),
     "bank": ("finance.import_statement",),
     "announcements": ("people.edit_announcement",),
+    "personal_data": ("settings.anonymise",),
 }
 # Blueprints whose pages are reached from the entry of another one.
 WITHIN = {"todo": "tasks"}

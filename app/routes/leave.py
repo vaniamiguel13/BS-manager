@@ -239,7 +239,7 @@ def _holidays(limit_form=None):
         if on:
             own.setdefault(on, item)
     names = calendar.holidays(year)
-    form = limit_form or Form({'limit': settings.number(settings.AWAY_LIMIT)})
+    form = limit_form or Form({'limit': settings.get(settings.AWAY_LIMIT)})
     return render_template('leave/holidays.html', year=year, days=[(on, names[on], own.get(on)) for on in sorted(names)], form=form), form.status
 
 

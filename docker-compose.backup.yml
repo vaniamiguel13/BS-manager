@@ -1,0 +1,33 @@
+# Encrypted backups every day, with a second copy. Use it after docker-compose.yml; docs/BACKUP_RECOVERY.md has the steps.
+x-options: &options
+  environment:
+    BACKUP_COPY_DIR: /copies
+    BACKUP_AT: "${BACKUP_AT:-02:30}"
+    BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-7}
+    BACKUP_KEEP_WEEKS: ${BACKUP_KEEP_WEEKS:-4}
+    BACKUP_KEEP_MONTHS: ${BACKUP_KEEP_MONTHS:-3}
+    TZ: ${APP_TIMEZONE:-Europe/Lisbon}
+  volumes:
+    # A place off this server, such as a mounted network share, holding an empty file named bs-manager-second-place.
+    # Without one, /dev/null is not a directory and the script skips it.
+    - type: bind
+      source: ${BACKUP_COPY_DIR:-/dev/null}
+      target: /copies
+      bind:
+        create_host_path: false
+services:
+  backup:
+    <<: *options
+  backup-daily:
+    extends:
+      file: docker-compose.yml
+      service: backup
+    <<: *options
+    command: [--schedule]
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, bs-manager-backup, --check-freshness, "36"]
+      interval: 10m
+      timeout: 10s
+      start_period: 15m

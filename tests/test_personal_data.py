@@ -1,0 +1,295 @@
+"""A copy of someone's data, and erasing it some years after they leave."""
+import csv
+import io
+import json
+import re
+import zipfile
+from datetime import date
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DatabaseError
+
+from app import db
+from app.models import AttendanceAudit, Expense, LeaveAudit, LeaveRequest, RecordChange, StaffRecord, StoredFile, TaskComment, User, WorkSession
+from app.services import personal, settings
+from app.utils import today
+
+from test_notices import told
+from test_people import team  # noqa: F401
+from test_reports import account
+from test_resilience import login, staff  # noqa: F401
+from test_sample_data import demo, run  # noqa: F401
+
+
+def tables(response):
+    """The files of a copy: the lines of each table, without the header, and the names of the rest."""
+    assert response.status_code == 200 and response.mimetype == "application/zip" and response.headers["Cache-Control"] == "no-store"
+    pack = zipfile.ZipFile(io.BytesIO(response.data))
+    names = pack.namelist()
+    return {name[:-4]: list(csv.DictReader(io.StringIO(pack.read(name).decode("utf-8-sig")), delimiter=";")) for name in names if "/" not in name}, [name for name in names if "/" in name]
+
+
+def leave_company(app, user_id, years=6):
+    with app.app_context():
+        user = db.session.get(User, user_id)
+        user.active, user.left_on = False, today().replace(day=1, year=today().year - years)
+        db.session.commit()
+
+
+def pages(client):
+    return client.get("/gestao/dados-pessoais").text
+
+
+# ── What belongs to a person ──
+
+def test_every_link_to_a_person_is_either_theirs_or_a_colleagues_part():
+    """A new table that points to a person has to be added to one of the two lists."""
+    links = {f"{table.name}.{column.name}" for table in db.metadata.tables.values() for column in table.columns for key in column.foreign_keys if key.column.table.name == "user"}
+    own = {f"{model.__tablename__}.{column}" for _name, model, column in personal.OWN} - {"user.id"}
+    assert own | personal.OTHERS == links and not own & personal.OTHERS
+
+
+def test_every_column_of_a_copy_has_a_heading(staff):  # noqa: F811
+    from app.models import StaffStep
+    app, _ids = staff
+    with app.app_context():
+        for model in {model for _name, model, _column in personal.OWN} | {StaffStep, AttendanceAudit, LeaveAudit, RecordChange}:
+            missing = [column.key for column in personal._columns(model) if not personal.label(model, column.key)]
+            assert not missing, (model.__name__, missing)
+
+
+# ── The copy ──
+
+def test_a_copy_has_what_the_person_wrote_and_nothing_secret_or_of_others(demo):  # noqa: F811
+    app, ids = demo
+    assert run(app).exit_code == 0
+    with app.app_context():
+        person = User.query.filter_by(name="Rui Tavares").one()
+        person.password_hash = db.session.get(User, ids["worker"]).password_hash
+        user_id, email, secrets = person.id, person.email, (person.password_hash, person.session_token)
+        hours, absences, claims = (model.query.filter(getattr(model, column) == user_id).count() for model, column in ((WorkSession, "user_id"), (LeaveRequest, "user_id"), (Expense, "person_id")))
+        db.session.commit()
+    client = app.test_client()
+    client.post("/login", data={"email": email, "password": "synthetic-password-12345"})
+    response = client.get("/perfil/copia")
+    found, files = tables(response)
+    assert found["conta"][0]["Email"] == email and len(found["conta"]) == 1
+    assert (len(found["picagens"]), len(found["ausencias"]), len(found["despesas"])) == (hours, absences, claims) and hours and claims
+    whole = json.dumps(found, ensure_ascii=False)
+    assert not any(secret in whole for secret in secrets) and "token" not in whole and all(row["Pessoa"] == "Rui Tavares" for row in found["picagens"])
+    assert all(re.match(r"[^/]+/[^/]+/\d+-", name) for name in files)
+
+    client.set_cookie("bs_language", "en")
+    english, _files = tables(client.get("/perfil/copia"))
+    assert english["account"][0]["Email"] == email and len(english) == len(found) and "clock-ins" not in found
+
+
+def test_the_copy_of_a_person_hides_the_leaving_checklist_that_people_prepare(team):  # noqa: F811
+    app, ids = team
+    hr = login(app, "hr")
+    assert hr.post(f"/equipa/{ids['mate']}/listas/saida", data={"due_on": "2026-03-20", "steps": "Devolver o portátil"}).status_code == 302
+    own, _files = tables(login(app, "mate").get("/perfil/copia"))
+    company, _files = tables(login(app, "admin").get(f"/gestao/dados-pessoais/copia?pessoa={ids['mate']}"))
+    assert "Devolver" not in json.dumps(own, ensure_ascii=False) and "listas" not in own
+    assert company["passos-das-listas"][0]["Título"] == "Devolver o portátil"
+
+
+def test_copies_of_others_are_only_for_administrators(team):  # noqa: F811
+    app, ids = team
+    for name in ("worker", "hr"):
+        client = login(app, name)
+        assert client.get(f"/gestao/dados-pessoais/copia?pessoa={ids['mate']}").status_code == 403
+        assert client.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 403
+    admin = login(app, "admin")
+    assert admin.get("/gestao/dados-pessoais/copia?pessoa=999").status_code == admin.get("/gestao/dados-pessoais/copia").status_code == 404
+
+
+def test_a_text_that_looks_like_a_formula_stays_text(staff):  # noqa: F811
+    app, _ids = staff
+    client = login(app)
+    client.post("/perfil", data={"action": "profile", "name": "=1+1", "color": "#112233"})
+    assert tables(client.get("/perfil/copia"))[0]["conta"][0]["Nome"] == "'=1+1"
+
+
+# ── When someone leaves ──
+
+def test_the_last_day_is_kept_with_the_account_and_decides_how_long_data_stays(team):  # noqa: F811
+    app, ids = team
+    admin = login(app, "admin")
+    address = f"/admin/utilizadores/{ids['mate']}"
+    for bad in ("2026-02-30", "x", "1000-01-01"):
+        assert admin.post(address, data=account(active="", left_on=bad)).status_code == 400
+    assert admin.post(address, data=account(active="", left_on="2026-02-28")).status_code == 302
+    page = pages(admin)
+    assert "Saiu em 28/02/2026" in page and "a guardar até 28/02/2031" in page and "Apagar os dados pessoais" not in page
+    assert admin.get(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar").status_code == 409
+    assert admin.post(address, data=account(active="1")).status_code == 302
+    with app.app_context():
+        assert db.session.get(User, ids["mate"]).left_on is None
+    assert admin.post(address, data=account(active="")).status_code == 302  # Without a date it is today.
+    assert "Saiu em 10/03/2026" in pages(admin)
+
+
+def test_someone_without_a_last_day_is_never_erased(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        db.session.get(User, ids["mate"]).active = False
+        db.session.commit()
+    admin = login(app, "admin")
+    assert "Falta o último dia na empresa." in pages(admin)
+    assert admin.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 409
+
+
+def test_the_years_to_keep_data_can_change_and_administrators_are_told_when_they_end(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        user = db.session.get(User, ids["mate"])
+        user.active, user.left_on = False, date(2023, 3, 9)
+        db.session.commit()
+    admin = login(app, "admin")
+    admin.get("/")
+    assert not [kind for kind, words in told(app, ids["admin"]) if "dados pessoais" in words]
+    with app.app_context():
+        settings.put(settings.RETENTION_YEARS, 3)
+        db.session.commit()
+    monkeypatch.setattr("app.routes.notices.today", lambda: date(2026, 3, 11))
+    admin.get("/")
+    assert [words for _kind, words in told(app, ids["admin"]) if "dados pessoais" in words] == ["Os dados pessoais de Mate já podem ser apagados."]
+    assert not [words for _kind, words in told(app, ids["hr"]) if "dados pessoais" in words]
+    address = f"/gestao/dados-pessoais/{ids['mate']}/anonimizar"
+    for typed in ("", "other@example.invalid"):
+        assert admin.post(address, data={"email": typed}).status_code == 400
+    assert admin.post(address, data={"email": " MATE@example.invalid "}).status_code == 302
+    assert not [words for _kind, words in told(app, ids["admin"], unread=False) if "dados pessoais" in words]
+    assert admin.get(address).status_code == admin.post(address, data={"email": f"pessoa-{ids['mate']}@anonimo.invalid"}).status_code == 404
+
+
+def everything():
+    """Every value of every table as text."""
+    for table in db.metadata.sorted_tables:
+        for row in db.session.execute(table.select()).mappings():
+            for name, value in row.items():
+                if isinstance(value, bytes):
+                    value = value.decode("latin-1")
+                yield table.name, name, row.get("id"), json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else str(value)
+
+
+def test_nothing_says_who_an_anonymised_person_was_and_the_totals_stay(demo):  # noqa: F811
+    app, ids = demo
+    assert run(app).exit_code == 0
+    with app.app_context():
+        person = User.query.filter_by(name="Rui Tavares").one()
+        user_id, name, email = person.id, person.name, person.email
+        record = person.record or StaffRecord(user_id=user_id)
+        record.phone, record.emergency_name, record.emergency_phone = "911 222 333", "Contacto Sintético", "933 444 555"
+        db.session.add(record)
+        absence = LeaveRequest.query.filter_by(user_id=user_id).first()
+        absence.reason = "Motivo muito privado"
+        comment = TaskComment.query.first()
+        comment.body = f"Olá @{name}, e @{name}zinho não é ninguém."
+        db.session.commit()
+        hours = [(item.id, item.start, item.end) for item in WorkSession.query.filter_by(user_id=user_id).order_by(WorkSession.id)]
+        spent = [(item.id, item.total_cents, item.file_id) for item in Expense.query.filter_by(person_id=user_id).order_by(Expense.id)]
+        others = {item.id: (item.name, item.email) for item in User.query.filter(User.id != user_id)}
+        audits = AttendanceAudit.query.count(), LeaveAudit.query.count()
+        comment_id, files = comment.id, StoredFile.query.count()
+    leave_company(app, user_id)
+
+    admin = login(app, "admin")
+    assert "Apagar os dados pessoais" in pages(admin)
+    page = admin.get(f"/gestao/dados-pessoais/{user_id}/anonimizar").text
+    assert email in page
+    assert admin.post(f"/gestao/dados-pessoais/{user_id}/anonimizar", data={"email": email}).status_code == 302
+
+    with app.app_context():
+        # The colleague's sentence about somebody else is not touched.
+        assert db.session.get(TaskComment, comment_id).body == f"Olá @Pessoa {user_id}, e @{name}zinho não é ninguém."
+        db.session.delete(db.session.get(TaskComment, comment_id))
+        db.session.flush()
+        private = (name, email, "911 222 333", "Contacto Sintético", "933 444 555", "Motivo muito privado")
+        left = [(table, column, number, value[:120]) for table, column, number, value in everything() if any(word in value for word in private)]
+        assert not left, left
+        db.session.rollback()
+        assert [(item.id, item.start, item.end) for item in WorkSession.query.filter_by(user_id=user_id).order_by(WorkSession.id)] == hours
+        assert [(item.id, item.total_cents, item.file_id) for item in Expense.query.filter_by(person_id=user_id).order_by(Expense.id)] == spent
+        assert {item.id: (item.name, item.email) for item in User.query.filter(User.id != user_id)} == others
+        assert (AttendanceAudit.query.count(), LeaveAudit.query.count()) == audits and StoredFile.query.count() <= files
+        person = db.session.get(User, user_id)
+        assert person.name == f"Pessoa {user_id}" and not person.active and not person.has_password and person.anonymised_at and person.record is None
+
+    # The rest of the app goes on, and the account cannot be opened or used again.
+    for path in ("/gestao/semana", "/gestao/historico", "/picagens/equipa", "/despesas/empresa", "/projetos/carga", "/ferias/", "/equipa/", "/admin/utilizadores", "/calendario/", "/gestao/dados-pessoais", "/a-fazer/"):
+        assert admin.get(path).status_code == 200, path
+    assert f'href="/admin/utilizadores/{user_id}"' not in admin.get("/gestao/historico?grupo=contas").text and f'href="/admin/utilizadores/{user_id}"' not in admin.get("/admin/utilizadores").text
+    assert admin.get(f"/admin/utilizadores/{user_id}").status_code == 404 and admin.post(f"/admin/utilizadores/{user_id}/ligacao").status_code == 409
+    assert "Dados apagados em" in pages(admin)
+
+
+# ── The histories that never change ──
+
+@pytest.fixture
+def audited(team):  # noqa: F811
+    app, ids = team
+    admin = login(app, "admin")
+    assert admin.post("/picagens/nova", data={"user_id": ids["mate"], "start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "note": "Nota privada", "reason": "Esqueceu-se"}).status_code == 302
+    mate = login(app, "mate")
+    assert mate.post("/ferias/pedir", data={"kind": "outro", "start_date": "2026-03-12", "end_date": "2026-03-12", "reason": "Razão privada"}).status_code == 302
+    with app.app_context():
+        assert AttendanceAudit.query.count() == 1 and LeaveAudit.query.count() == 1
+    return app, ids
+
+
+def change(statement, **values):
+    """Whether the database lets this through. Nothing is kept."""
+    try:
+        db.session.execute(text(statement), values)
+        db.session.flush()
+        return True
+    except DatabaseError:
+        return False
+    finally:
+        db.session.rollback()
+
+
+def test_the_database_lets_audits_lose_only_their_texts_and_only_for_an_anonymised_person(audited):
+    app, ids = audited
+    with app.app_context():
+        audit = db.session.get(AttendanceAudit, 1)
+        blank = json.dumps({**audit.after, "note": ""})
+        other_time = json.dumps({**audit.after, "note": "", "start": "2026-01-01T09:00:00+00:00"})
+        erase = "UPDATE attendance_audit SET reason = '', after = :after"
+        assert not change(erase, after=blank)  # Mate still works here.
+        for query in ("UPDATE attendance_audit SET actor_id = NULL", "DELETE FROM attendance_audit", "UPDATE leave_audit SET actor_id = NULL", "DELETE FROM leave_audit"):
+            assert not change(query), query
+        db.session.execute(text('UPDATE "user" SET anonymised_at = CURRENT_TIMESTAMP WHERE id = :id'), {"id": ids["mate"]})
+        db.session.commit()
+        assert change(erase, after=blank)
+        assert not change(erase, after=other_time)
+        assert not change(erase.replace("''", "'Outra razão'"), after=blank)
+        for query in ("UPDATE attendance_audit SET reason = '', action = 'void', after = :after", "UPDATE attendance_audit SET reason = '', actor_id = NULL, after = :after"):
+            assert not change(query, after=blank), query
+        assert not change("UPDATE attendance_audit SET reason = ''")  # The note is still there.
+        for table in ("attendance_audit", "leave_audit"):
+            assert not change(f"DELETE FROM {table}")
+        after = {**db.session.get(LeaveAudit, 1).after}
+        assert after["reason"] == "Razão privada"
+        assert change("UPDATE leave_audit SET after = :after", after=json.dumps({**after, "reason": ""}))
+        assert not change("UPDATE leave_audit SET after = :after", after=json.dumps({**after, "reason": "", "status": "aprovado"}))
+
+
+def test_two_administrators_erasing_someone_at_once_do_it_once(team, monkeypatch):  # noqa: F811
+    from test_todo import together
+
+    app, ids = team
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        user = db.session.get(User, ids["mate"])
+        user.active, user.left_on = False, date(2020, 3, 9)
+        db.session.commit()
+    clients = [login(app, "admin") for _ in range(3)]
+    statuses = together([lambda client=client: client.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}) for client in clients])
+    assert statuses == [302, 404, 404]
+    with app.app_context():
+        assert RecordChange.query.filter_by(action="anonimizou").count() == 1

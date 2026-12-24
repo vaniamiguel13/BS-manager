@@ -1023,7 +1023,7 @@ a.entry-note, .entry-note > a, .board-title { min-height: 24px; padding-block: 2
 .bar-table td, .bar-table th { padding-block: 9px; vertical-align: middle; }
 .bar-table .data-number { padding-right: 0; text-align: right; font-weight: 600; }
 .bar-table, .compare-table { display: table; white-space: normal; }
-.form-help a { text-decoration: underline; }
+.form-help a, .login-help a { text-decoration: underline; }
 .bar-table tbody tr:last-child th, .compare-table tbody tr:last-child th { border-bottom: 0; }
 .dashboard-work > :only-child, .dashboard-team > :only-child { grid-column: 1 / -1; }
 .home-choice { margin: 22px 0 0; text-align: center; font-size: 13.5px; }
@@ -1344,6 +1344,39 @@ ul.office-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(1
   ul.office-week { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .office-week form .btn { width: auto; }
 }
+/* Signing in, settings and personal data */
+ul.recovery-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 20px; margin: 18px 0 24px; }
+.recovery-codes code, .setup-key { font-size: 15px; font-weight: 700; letter-spacing: .5px; overflow-wrap: anywhere; }
+.setup-steps { display: grid; gap: 22px; margin: 0; padding-left: 22px; }
+.setup-steps > li::marker { font-weight: 700; }
+/* Always black on white: a phone cannot read it otherwise. */
+.qr { width: 220px; max-width: 100%; margin: 14px 0; padding: 0; border-radius: 12px; overflow: hidden; background: #fff; }
+.qr svg { display: block; width: 100%; height: auto; }
+.setup-steps .field { max-width: 220px; margin-top: 12px; }
+.link-row { align-items: end; }
+.link-row > div:first-child { flex: 1; }
+.link-row input { margin-top: 6px; font-size: 13px; }
+.settings-grid { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); align-items: start; }
+.settings-grid form h2:not(:first-of-type) { margin-top: 30px; padding-top: 24px; border-top: 1px solid var(--border); }
+.settings-grid form .grid { gap: 0 20px; align-items: start; }
+.number-field input { max-width: 120px; }
+.settings-links a { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-weight: 600; }
+.settings-links li { padding-block: 2px; }
+.inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.inline-form label, .inline-form select { width: auto; max-width: 100%; margin: 0; }
+#sessoes > form { display: block; margin-top: 16px; }
+#sessoes li form { flex-shrink: 0; }
+.login-intro { overflow-wrap: anywhere; }
+.form-details > form { padding-bottom: 14px; }
+@media (min-width: 761px) {
+  .one-line-list .entry-row > div { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .one-line-list .entry-actions { margin: 0 0 0 auto; }
+}
+@media (max-width: 900px) {
+  .settings-grid { grid-template-columns: 1fr; }
+  .link-row { flex-wrap: wrap; }
+}
+
 @media print {
   @page { size: A4; margin: 14mm; }
   /* Paper is always light, whatever the chosen theme. */

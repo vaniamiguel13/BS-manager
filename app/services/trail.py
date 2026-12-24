@@ -12,11 +12,11 @@ from ..utils import format_recorded
 ATTENDANCE, LEAVE = "picagens", "ausencias"
 # What can be chosen: the name and the kinds of record it covers. Hours and leave also have their own audit.
 GROUPS = {
-    "contas": ("Utilizadores", ("user",)),
+    "contas": ("Utilizadores e definições", ("user", "setting")),
     ATTENDANCE: ("Picagens", ("month_closure",)),
     LEAVE: ("Férias e ausências", ("leave_carryover", "company_holiday")),
     "comercial": ("Comercial", ("organisation", "contact", "opportunity", "pilot", "follow_up", "organisation_file", "activity", "plan", "subscription", "charge")),
-    "financas": ("Finanças", ("expense", "invoice", "budget", "recurring_cost", "travel_rate", "funding_grant", "grant_line", "grant_deadline")),
+    "financas": ("Finanças", ("expense", "invoice", "budget", "recurring_cost", "travel_rate", "expense_category", "funding_grant", "grant_line", "grant_deadline")),
     "projetos": ("Projetos e tarefas", ("project", "milestone", "task")),
     "pessoas": ("Pessoas", ("staff_record", "equipment", "document", "training", "announcement")),
 }
@@ -74,6 +74,8 @@ def _records(ids):
         wanted.setdefault(row.kind, set()).add(row.record_id)
     # Only link to what still exists. An account, a staff record and a contact are named here, because their history never holds a name.
     kept = {kind: {key for key, in db.session.query(model.id).filter(model.id.in_(wanted[kind]))} for kind, (model, _endpoint, _name) in PAGES.items() if kind in wanted}
+    if "user" in kept:  # Nothing is left to edit in an anonymised account.
+        kept["user"] -= {key for key, in db.session.query(User.id).filter(User.anonymised_at.is_not(None))}
     names = {"user": dict(db.session.query(User.id, User.name).filter(User.id.in_(wanted.get("user", ())))),
              "contact": dict(db.session.query(Contact.id, Contact.name).filter(Contact.id.in_(wanted.get("contact", ()))))}
     records = {key: (user_id, name) for key, user_id, name in db.session.query(StaffRecord.id, User.id, User.name).join(User, StaffRecord.user_id == User.id).filter(StaffRecord.id.in_(wanted.get("staff_record", ())))}

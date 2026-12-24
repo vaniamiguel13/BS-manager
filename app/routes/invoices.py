@@ -11,7 +11,7 @@ from ..i18n import flash, gettext as _, local_target
 from ..models import Invoice, Organisation, Payment, RecordChange
 from ..models.finance import VAT_RATES
 from ..money import MAXIMUM, edit_money, vat_added
-from ..services import customers, invoices
+from ..services import customers, invoices, settings
 from ..utils import area_required, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -88,10 +88,11 @@ def edit(invoice_id=None):
         initial = {name: getattr(invoice, name) for name in ("number", "organisation_id", "issued_on", "due_on", "vat_rate", "note")}
         initial |= {"net": edit_money(invoice.net_cents), "vat": edit_money(invoice.vat_cents) if invoice.vat_rate == "outra" else ""}
     else:
-        initial = {"issued_on": day, "due_on": day + timedelta(days=30), "vat_rate": "23", "organisation_id": request.args.get("organizacao", type=int)}
+        initial = {"issued_on": day, "due_on": day + timedelta(days=settings.get(settings.INVOICE_DAYS)), "vat_rate": settings.get(settings.VAT_RATE),
+                   "organisation_id": request.args.get("organizacao", type=int)}
         if charge:
             customer = charge.subscription.organisation
-            initial |= {"organisation_id": customer.id, "net": edit_money(charge.amount_cents), "due_on": max(day, charge.due_on), "vat_rate": "23" if customer.country == "PT" else "0",
+            initial |= {"organisation_id": customer.id, "net": edit_money(charge.amount_cents), "due_on": max(day, charge.due_on), "vat_rate": settings.get(settings.VAT_RATE) if customer.country == "PT" else "0",
                         "note": f"{charge.subscription.title}, {charge.period_start:%d/%m/%Y} – {charge.period_end:%d/%m/%Y}"}
     form = Form(initial, submitted(), invoice and invoice.version)
     if form.submitted is not None:

@@ -5,7 +5,7 @@
 {% block content %}
 {% macro bar(value, top) %}<td class="bar-cell" aria-hidden="true"><span class="project-bar"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span></td>{% endmacro %}
 <div class="page-header"><h1>{{ _('Receita recorrente') }}</h1><div class="actions">{{ print_button() }}<a class="btn btn-light" href="{{ url_for('subscriptions.index') }}">{{ _('Subscrições') }}</a></div></div>
-{{ print_head(company_name, today) }}
+{{ print_head(company_name(), today) }}
 {% if not any_items %}
 <section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('chart') }}</span><h3>{{ _('Ainda não há subscrições') }}</h3><p>{{ _('A receita e a previsão aparecem com a primeira subscrição.') }}</p></div></section>
 {% else %}

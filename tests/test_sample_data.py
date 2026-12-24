@@ -64,7 +64,9 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
     assert all(first)
     with app.app_context():
         people = User.query.filter(User.email.endswith(sample_data.DOMAIN)).all()
-        assert len(people) == len(sample_data.PEOPLE) and not any(user.is_admin for user in people)
+        assert len(people) == len(sample_data.PEOPLE) + 2 and not any(user.is_admin for user in people)
+        # Someone who left and someone still without a password.
+        assert [user.name for user in people if not user.has_password] == ["Paulo Meireles", "Nádia Sequeira"] and [user.name for user in people if not user.active] == ["Paulo Meireles"]
         assert WorkSession.query.filter(WorkSession.user_id.in_(ids.values())).count() == 0
         assert WorkSession.query.count() == AttendanceAudit.query.count()
         # Nobody is recorded as working during an approved absence.
@@ -84,7 +86,7 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
                                                                    "/a-fazer/?pessoa=todas", "/a-fazer/1", "/tarefas/semana",
                                                                    "/equipa/", "/equipa/avisos", "/equipa/prazos", "/equipamento/", "/equipamento/4", "/documentos/", "/documentos/1",
                                                                    "/escritorio/", "/picagens/equipa", "/picagens/saldo?user=2", "/picagens/folha?user=5", "/ferias/mapa", "/ferias/feriados",
-                                                                   "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever", "/notificacoes/", "/pesquisar/?q=serra", "/gestao/semana", "/gestao/historico",
+                                                                   "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever", "/notificacoes/", "/pesquisar/?q=serra", "/gestao/semana", "/gestao/historico", "/gestao/definicoes", "/gestao/dados-pessoais", "/admin/utilizadores/ligacoes", "/financas/categorias", "/perfil/dois-passos",
                                                                    *(f"/equipa/{person}" for person in range(1, 9))))
 
 

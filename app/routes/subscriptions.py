@@ -13,7 +13,7 @@ from ..i18n import flash, gettext as _, local_target
 from ..models import Charge, Organisation, Plan, RecordChange, Subscription, SubscriptionChange
 from ..models.subscriptions import INTERVALS
 from ..money import MAXIMUM, edit_money, format_money
-from ..services import customers, subscriptions
+from ..services import customers, settings, subscriptions
 from ..utils import area_required, today
 from .customers import active, can_edit, submitted
 
@@ -149,7 +149,7 @@ def new():
     day = today()
     plans, organisations = _plans(), customers.search().with_entities(Organisation.id, Organisation.name).all()
     form = Form({"organisation_id": request.args.get("organizacao", type=int), "interval": "mensal", "quantity": 1, "starts_on": day,
-                 "term_months": 12, "notice_days": 30, "payment_days": 30}, submitted())
+                 **{name: settings.get(f"subscriptions.{name}") for name in ("term_months", "notice_days", "payment_days")}}, submitted())
     if form.submitted is not None:
         chosen = form.record("organisation_id", organisations, required=True)
         starts_on, trial_ends_on = form.day("starts_on", day - PAST, day + AHEAD), form.date("trial_ends_on")

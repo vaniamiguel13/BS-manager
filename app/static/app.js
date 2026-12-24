@@ -20,6 +20,17 @@
     button.addEventListener('click', () => print());
   }
 
+  // data-copy="id" copies the value of that field. Without this script the field can still be selected.
+  for (const button of document.querySelectorAll('[data-copy]')) {
+    if (!navigator.clipboard) continue;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      const field = document.getElementById(button.dataset.copy);
+      try { await navigator.clipboard.writeText(field.value); } catch { field.focus(); return; }
+      button.querySelector('[role=status]').textContent = button.dataset.copied;
+    });
+  }
+
   for (const field of document.querySelectorAll('[data-select]')) field.addEventListener('focus', () => field.select());
 
   // On a narrow screen the current tab may be past the edge.

@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 8 are built. The demo has not been updated yet.
-Release 9 is planned and comes next.
+Updated: 2026-12-24. Releases 1 to 9 are built. The demo has not been updated yet.
+Next come small rounds that check the whole app and improve what is there.
 
 ## How we decide
 
@@ -341,6 +341,35 @@ Data: `notification`, `user_preference`, `saved_filter`.
 
 ## Release 9: Security and data
 
+Built on 2026-12-24 with migration `0013_security`. It adds tables and columns and keeps every
+existing value. Because each device now has its own session, **everyone signs in once more after
+this update**. Settings, Personal data and Users are under Gestão, for administrators.
+
+- Two-step sign-in uses any authenticator app and works without a network. Each person turns it
+  on in their profile and gets eight recovery codes. An administrator can require it of
+  administrators or of everyone, after turning it on for themselves.
+- The secret of each phone is made from `SECRET_KEY`, so a copy of the database gives no codes.
+  Changing that key means linking the phones again; recovery codes keep working.
+- The profile lists the devices that are signed in and ends any of them. A device not used for
+  30 days is signed out.
+- Everyone can download what the app keeps about them. Some years after someone leaves, an
+  administrator can erase who they were. Hours, absences and expenses stay under a number,
+  because totals and accounts depend on them. It is never automatic.
+- Data is kept for five years after the last day unless an administrator changes it. The Labour
+  Code asks for working-time records for five years (article 202) and the corporate tax code for
+  receipts for ten (CIRC, article 123), which is why expenses keep their receipts. Confirm both
+  with the company's accountant.
+- A backup can run every day, keep a second copy elsewhere and remove old archives. Settings
+  shows the last one, and administrators are told when one fails, is late or has no second copy.
+- Settings holds the company name and the values that new accounts, invoices and subscriptions
+  start with. Expense categories can be renamed, added and archived.
+- New accounts need no password from the administrator. The app makes a link that works once,
+  for seven days, and the administrator sends it. Several accounts can come from a CSV file.
+
+Left for when there is something to connect: 9.1 needs a Cloudflare Access, Google or Microsoft
+application to be set up, and 9.8 waits until another system needs the data. The second place
+for backups still has to be chosen, because it belongs to whoever runs the server.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 9.1 | **Single sign-on**, using the Cloudflare Access identity or Google/Microsoft | L |
@@ -351,6 +380,8 @@ Data: `notification`, `user_preference`, `saved_filter`.
 | 9.6 | **Settings page** for company name, defaults, categories and rates | M |
 | 9.7 | **Staff import** from CSV | S |
 | 9.8 | **API with personal tokens**, once another system needs it | L |
+
+Data: `sign_in`, `recovery_code`, `backup_run`, `expense_category`.
 
 ## Defaults
 
@@ -370,6 +401,9 @@ Choices made so work can start. All can change after Vânia tries them.
 | Who closes a month? | The person confirms and an administrator closes |
 | Days carried over | None until an administrator sets them, with 30 April suggested as the last date |
 | Too many people away | No warning until an administrator sets the limit |
+| Two-step sign-in | Each person decides, until an administrator requires it |
+| Data of people who left | Kept for five years after their last day, then erased only when an administrator does it |
+| Automatic backups | Off until the server's operator starts them. Then every day at 02:30, keeping 7 days, 4 weeks and 3 months |
 | Removing records | Archive, so history and totals stay correct |
 | Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |
 | Languages | Portuguese and English from the first version of each screen |

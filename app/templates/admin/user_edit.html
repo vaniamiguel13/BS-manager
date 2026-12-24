@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_forms.html" as f with context %}
 {% from "_macros.html" import csrf %}
 {% block title %}{{ _('Utilizador') }} · Management{% endblock %}
 {% block content %}
@@ -7,8 +8,9 @@
   {{ csrf() }}
   <label>{{ _('Nome') }} <input name="name" required maxlength="120" autocomplete="off" value="{{ request.form.get('name', user.name if user else '') }}"></label>
   <label>{{ _('Email') }} <input type="email" name="email" required autocomplete="off" autocapitalize="none" spellcheck="false" value="{{ request.form.get('email', user.email if user else '') }}"></label>
-  <label>{{ _('Nova palavra-passe (deixe vazio para manter)') if user else _('Palavra-passe inicial') }}
-    <input type="password" name="password" minlength="12" maxlength="1024" {{ '' if user else 'required' }} autocomplete="new-password"></label>
+  <label>{{ _('Nova palavra-passe (deixe vazio para manter)') if user else _('Palavra-passe inicial (opcional)') }}
+    <input type="password" name="password" minlength="12" maxlength="1024" autocomplete="new-password"{% if not user %} aria-describedby="password-help"{% endif %}></label>
+  {% if not user %}<p class="form-help" id="password-help">{{ _('Sem palavra-passe, recebe uma ligação para enviar à pessoa, que escolhe a sua.') }}</p>{% endif %}
   <div class="grid grid-2">
     <label>{{ _('Dias de férias por ano') }} <input type="number" name="vacation_days" inputmode="numeric" min="0" max="366" value="{{ request.form.get('vacation_days', user.vacation_days if user else default_vacation_days) }}"></label>
     <label>{{ _('Cor no calendário') }} <input type="color" name="color" value="{{ request.form.get('color', user.color if user else '#3b82f6') }}"></label>
@@ -17,7 +19,7 @@
   <fieldset class="weekday-chips"><legend>{{ _('Dias habituais de trabalho') }}</legend><input type="hidden" name="schedule_present" value="1">
   {% set days = request.form.getlist('working_weekdays') if request.method == 'POST' else (user.working_weekdays.split(',') if user else ['0','1','2','3','4']) %}
   <div class="chip-row">{% for label in [_('Segunda'),_('Terça'),_('Quarta'),_('Quinta'),_('Sexta'),_('Sábado'),_('Domingo')] %}<label class="check"><input type="checkbox" name="working_weekdays" value="{{ loop.index0 }}" {{ 'checked' if loop.index0|string in days }}>{{ label }}</label>{% endfor %}</div></fieldset>
-  <label class="short-field">{{ _('Horas por dia de trabalho') }} <input name="daily_hours" required maxlength="6" autocomplete="off" value="{{ request.form.get('daily_hours', (user.daily_minutes / 60 if user else 8)|edit_hours) }}"></label>
+  <label class="short-field">{{ _('Horas por dia de trabalho') }} <input name="daily_hours" required maxlength="6" autocomplete="off" value="{{ request.form.get('daily_hours', ((user.daily_minutes if user else default_minutes) / 60)|edit_hours) }}"></label>
   <p class="form-help">{{ _('Nas férias, uma mudança de dias só afeta novos pedidos. No saldo de horas, conta para todos os meses ainda não fechados.') }}</p>
   <fieldset><legend>{{ _('Direito específico de um ano (opcional)') }}</legend><div class="grid grid-2"><label>{{ _('Ano') }} <input type="number" name="allowance_year" inputmode="numeric" min="1900" max="9998" value="{{ request.form.get('allowance_year', today.year) }}"></label><label>{{ _('Dias nesse ano') }} <input type="number" name="allowance_days" inputmode="numeric" min="0" max="366" value="{{ request.form.get('allowance_days', '') }}"></label></div>
   {% if allowances %}<ul class="plain allowance-list">{% for a in allowances %}<li><span>{{ _('{year}: {days} dias', year=a.year, days=a.days) }}</span><label class="check"><input type="checkbox" name="remove_allowance" value="{{ a.year }}" {{ 'checked' if a.year|string in request.form.getlist('remove_allowance') }}> {{ _('Remover') }}<span class="visually-hidden"> {{ a.year }}</span></label></li>{% endfor %}</ul>{% endif %}</fieldset>
@@ -26,9 +28,18 @@
     <div class="grid grid-3">{% for area, label in areas.items() %}{% set level = request.form.get('area_' ~ area, '') if request.method == 'POST' else levels.get(area, '') %}<label>{{ _(label) }} <select name="area_{{ area }}">{% for value, text in [('', _('Sem acesso')), ('ver', _('Ver')), ('editar', _('Ver e editar'))] %}<option value="{{ value }}" {{ 'selected' if level == value }}>{{ text }}</option>{% endfor %}</select></label>{% endfor %}</div>
     <p class="form-help">{{ _('Comercial: clientes e subscrições. Finanças: faturas e despesas de toda a equipa. Pessoas: fichas, equipamento e documentos. Os administradores têm sempre acesso a tudo.') }}</p></fieldset>
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if (request.form.get('active') if request.method == 'POST' else not user or user.active) }}> {{ _('Conta ativa') }}</label>
+  {% if user %}<label class="short-field">{{ _('Último dia na empresa') }} <input type="date" name="left_on" value="{{ request.form.get('left_on', user.left_on or '') }}" aria-describedby="left-help"></label>
+  <p class="form-help" id="left-help">{{ _('Só conta quando a conta deixa de estar ativa. Sem data, fica o dia de hoje. Os dados pessoais guardam-se durante {n} anos depois deste dia.', n=years) }}</p>{% endif %}
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') }}</button>
     <a class="btn btn-light" href="{{ url_for('admin.users') }}">{{ _('Cancelar') }}</a>
   </div>
 </form>
+{% if user and user.active and user.id != current_user.id %}
+<section class="card form-narrow">
+  <h2>{{ _('Se a pessoa não consegue entrar') }}</h2>
+  <div class="actions">{{ f.post(url_for('admin.new_link', user_id=user.id), _('Criar ligação para escolher a palavra-passe'), class='btn btn-light') }}
+  {% if user.two_step_since %}{{ f.post(url_for('admin.reset_two_step', user_id=user.id), _('Desativar os dois passos'), class='btn btn-light', confirm=_('Confirme primeiro com a pessoa, por telefone ou pessoalmente, que perdeu o telemóvel. Desativar?')) }}{% endif %}</div>
+</section>
+{% endif %}
 {% endblock %}

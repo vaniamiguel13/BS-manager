@@ -9,6 +9,15 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 9, "date": date(2026, 12, 24), "items": (
+        ("Entrada em dois passos", "Além da palavra-passe, um código do seu telemóvel. Ative-a no seu perfil e guarde os códigos de recuperação.", "auth.two_step_page", ""),
+        ("Sessões abertas", "Os dispositivos onde tem a sessão iniciada, no seu perfil. Termine a de um computador que já não usa.", "auth.profile", ""),
+        ("Os meus dados numa cópia", "Descarregue no seu perfil tudo o que a aplicação guarda sobre si.", "auth.profile", ""),
+        ("Categorias de despesa", "Mude os nomes, acrescente as que faltam e arquive as que não usa.", "finance.categories", "financas:editar"),
+        ("Definições", "O nome da empresa e os valores com que as contas, faturas e subscrições novas começam. Também mostra a última cópia de segurança.", "settings.index", "admin"),
+        ("Importar pessoas", "Crie várias contas a partir de uma tabela. Cada pessoa escolhe a sua palavra-passe com uma ligação.", "admin.import_file", "admin"),
+        ("Dados pessoais", "Até quando se guardam os dados de quem saiu, e como os apagar depois.", "settings.personal_data", "admin"),
+    )},
     {"number": 8, "date": date(2026, 12, 24), "items": (
         ("Notificações", "O sino mostra os pedidos, as respostas, as tarefas, os convites e os prazos que são consigo. Escolha os tipos que quer receber.", "notices.index", ""),
         ("Pesquisar em tudo", "Procure uma pessoa, uma tarefa, um projeto, um documento ou uma página. Só encontra o que pode abrir.", "search.index", ""),

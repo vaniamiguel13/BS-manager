@@ -1,14 +1,7 @@
-{% extends "base.html" %}
+{% extends "auth/_gate.html" %}
 {% from "_macros.html" import csrf %}
 {% block title %}{{ _('Entrar') }} · Management{% endblock %}
-{% block content %}
-<div class="login-layout">
-  <section class="login-identity">
-    <img class="login-logo" src="{{ asset('brand/logo.svg') }}" alt="BreastScreening-AI" width="200" height="86">
-    <div><p class="eyebrow">Management</p><h1>{{ _('Gestão da equipa') }}</h1></div>
-    <span class="login-signature">BreastScreening-AI · {{ _('Área interna') }}</span>
-  </section>
-  <section class="login-card card">
+{% block card %}
 <h2>{{ _('Iniciar sessão') }}</h2>
     <p class="muted login-intro">{{ _('Introduza o seu email e palavra-passe.') }}</p>
     {% if config.DEMO_INSTANCE %}<p class="flash flash-info">{{ _('Demonstração com dados inventados. Não introduza dados reais.') }}</p>{% endif %}
@@ -20,6 +13,4 @@
       <button class="btn btn-primary btn-block">{{ _('Entrar') }}</button>
     </form>
     <p class="login-help">{{ _('Não consegue entrar? Contacte um administrador da equipa.') }}</p>
-  </section>
-</div>
 {% endblock %}

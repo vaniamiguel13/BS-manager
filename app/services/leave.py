@@ -122,7 +122,7 @@ def away(record):
     """Who else is already away on the working days of this request, and the days that would pass the company's limit."""
     others = [other for other in LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE, LeaveRequest.user_id != record.user_id,
         LeaveRequest.user.has(active=True), LeaveRequest.start_date <= record.end_date, LeaveRequest.end_date >= record.start_date).options(db.joinedload(LeaveRequest.user))]
-    limit, crowded, weekdays = settings.number(settings.AWAY_LIMIT), [], {int(day) for day in record.working_weekdays.split(',')}
+    limit, crowded, weekdays = settings.get(settings.AWAY_LIMIT), [], {int(day) for day in record.working_weekdays.split(',')}
     for day in record.dates():
         if limit is not None and day.weekday() in weekdays and len({other.user_id for other in others if other.overlaps(day, day, record.half)}) + 1 > limit:
             crowded.append(day)

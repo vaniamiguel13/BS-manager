@@ -8,7 +8,7 @@ from . import db
 from .countries import COUNTRIES
 from .i18n import gettext as _
 from .models import AreaAccess, Equipment, Opportunity, Organisation, OrganisationFile, Pilot, RecordChange, StaffRecord
-from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
+from .models.finance import VAT_RATES, Expense, ExpenseCategory, TravelRate
 from .models.projects import Project, Task
 from .models.subscriptions import INTERVALS
 from .money import format_money, format_percent, format_units
@@ -18,7 +18,7 @@ KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
     "follow_up": "Próximo passo", "organisation_file": "Ficheiro", "activity": "Registo de contacto",
     "plan": "Plano", "subscription": "Subscrição", "charge": "Pagamento",
-    "expense": "Despesa", "invoice": "Fatura", "budget": "Orçamento", "recurring_cost": "Despesa recorrente", "travel_rate": "Valor de deslocação",
+    "expense": "Despesa", "invoice": "Fatura", "budget": "Orçamento", "expense_category": "Categoria de despesa", "setting": "Definições", "recurring_cost": "Despesa recorrente", "travel_rate": "Valor de deslocação",
     "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
     "project": "Projeto", "milestone": "Marco", "task": "Tarefa",
     "staff_record": "Ficha", "equipment": "Equipamento", "document": "Documento", "training": "Formação", "announcement": "Aviso",
@@ -32,6 +32,7 @@ ACTIONS = {
     "creditou": "{person} registou uma nota de crédito", "retirou": "{person} apagou um pagamento",
     "uniu": "{person} juntou outro projeto", "entregou": "{person} entregou", "recolheu": "{person} recebeu de volta",
     "confirmou": "{person} confirmou", "fechou": "{person} fechou", "reabriu": "{person} reabriu",
+    "convidou": "{person} criou uma ligação para escolher a palavra-passe", "anonimizou": "{person} anonimizou",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -57,20 +58,29 @@ FIELDS = {
     "shares_anniversary": "Mostrar os anos de trabalho", "holder": "Com quem", "serial": "Número de série", "bought_on": "Comprado em", "warranty_until": "Garantia até", "retired_on": "Abatido em",
     "half_days": "Dias", "until": "Gozar até", "day": "Data", "yearly": "Todos os anos",
     "edition": "Edição", "needs_reading": "Pede confirmação de leitura", "user": "Para quem", "provider": "Entidade", "body": "Texto",
-    "password": "Palavra-passe", "is_admin": "Administrador", "active": "Conta ativa", "color": "Cor", "vacation_days": "Direito anual (dias)", "working_weekdays": "Dias de trabalho", "daily_minutes": "Horas por dia",
+    "password": "Palavra-passe", "two_step": "Entrada em dois passos", "left_on": "Último dia na empresa", "is_admin": "Administrador", "active": "Conta ativa", "color": "Cor", "vacation_days": "Direito anual (dias)", "working_weekdays": "Dias de trabalho", "daily_minutes": "Horas por dia",
     "allowances": "Direito próprio de cada ano", **{f"area_{area}": label for area, label in AreaAccess.AREAS.items()},
     # The same field may have another name on one kind of record.
     ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
     ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar", ("project", "merged"): "Projeto junto", ("project", "value_cents"): "Valor acordado",
     ("training", "done_on"): "Data",
 }
+# Choices of the settings page, by the name under which they are stored.
+SETTINGS = {
+    "company.name": "Nome da empresa", "accounts.vacation_days": "Dias de férias por ano", "accounts.daily_minutes": "Horas por dia de trabalho", "leave.away_limit": "Limite de pessoas ausentes no mesmo dia",
+    "finance.vat_rate": "Taxa de IVA habitual", "finance.invoice_days": "Prazo de pagamento das faturas (dias)", "subscriptions.term_months": "Duração dos contratos (meses)",
+    "subscriptions.notice_days": "Aviso prévio dos contratos (dias)", "subscriptions.payment_days": "Prazo de pagamento das subscrições (dias)", "security.two_step": "Quem tem de usar dois passos para entrar",
+    "people.retention_years": "Anos a guardar os dados de quem saiu",
+}
+FIELDS |= SETTINGS
+TWO_STEP = {"": "Ninguém", "administradores": "Administradores", "todos": "Todas as pessoas"}
 # Fields whose stored code stands for a label.
 CHOICES = {
     ("organisation", "kind"): Organisation.KINDS, ("organisation", "country"): COUNTRIES,
     ("opportunity", "stage"): Opportunity.STAGES, ("opportunity", "lost_reason"): Opportunity.LOST_REASONS,
     ("pilot", "status"): Pilot.STATUSES, ("organisation_file", "kind"): OrganisationFile.KINDS,
     ("subscription", "interval"): INTERVALS, ("recurring_cost", "interval"): INTERVALS, ("expense", "status"): Expense.STATES | {Expense.APPROVED: "Aprovada"},
-    ("travel_rate", "unit"): TravelRate.UNITS, **{(kind, "category"): CATEGORIES for kind in ("expense", "recurring_cost", "budget")},
+    ("travel_rate", "unit"): TravelRate.UNITS,
     **{(kind, "vat_rate"): VAT_RATES for kind in ("expense", "recurring_cost", "invoice")},
     ("project", "status"): Project.STATES, ("task", "status"): Task.STATES, ("task", "priority"): Task.PRIORITIES, ("task", "repeats"): Task.REPEATS,
     **{("user", f"area_{area}"): {AreaAccess.VIEW: "Ver", AreaAccess.EDIT: "Editar"} for area in AreaAccess.AREAS},
@@ -81,7 +91,7 @@ CHOICES = {
 EMPTY = (None, "")
 
 
-def _plain(value):
+def plain(value):
     """A JSON value that still makes sense when the related record is gone."""
     if isinstance(value, (date, datetime)):
         return value.isoformat()
@@ -101,7 +111,7 @@ def change(record, **values):
         if before == value or (before in EMPTY and value in EMPTY):
             continue
         setattr(record, name, value)
-        changes[name] = None if name in private else [_plain(before), _plain(value)]
+        changes[name] = None if name in private else [plain(before), plain(value)]
     return changes
 
 
@@ -112,12 +122,12 @@ def touch(item, column="name"):
         flag_modified(item, column)
 
 
-def record(action, item, changes=None):
+def record(action, item, changes=None, actor_id=None):
     """Add one line to the history of a record that already has an id. Without a person, it was a command."""
     kind = item.__tablename__
     title = "" if getattr(item, "PRIVATE", None) else getattr(item, "title", None) or getattr(item, "name", "")
     db.session.add(RecordChange(
-        kind=kind, record_id=item.id, title=title, action=action, changes=changes or {}, actor_id=getattr(current_user, "id", None),
+        kind=kind, record_id=item.id, title=title, action=action, changes=changes or {}, actor_id=actor_id or getattr(current_user, "id", None),
         organisation_id=item.id if kind == "organisation" else getattr(item, "organisation_id", None)))
 
 
@@ -132,6 +142,14 @@ def save(item, extra=None, **values):
         record("alterou", item, changes)
 
 
+def _setting(name, value):
+    if name == "accounts.daily_minutes":
+        return format_hours(value / 60)
+    if name == "finance.vat_rate":
+        return _(VAT_RATES.get(value, value))
+    return _(TWO_STEP.get(value, value)) if name == "security.two_step" else str(value)
+
+
 def _shown(kind, name, value):
     if value is None or value == "" or value is False:
         return "—"
@@ -139,6 +157,10 @@ def _shown(kind, name, value):
         return _("Sim")
     if (kind, name) in CHOICES:
         return _(CHOICES[kind, name].get(value, value))
+    if kind == "setting":
+        return _setting(name, value)
+    if name == "category":
+        return _(ExpenseCategory.names().get(value, value))
     if name.endswith("cents"):
         return format_money(value)
     if name == "estimate_hours":

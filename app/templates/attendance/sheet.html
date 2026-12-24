@@ -23,7 +23,7 @@
 {{ month_nav('attendance.sheet', first, prev_month, next_month, current=today, user=none if own else user.id) }}
 
 <section class="card sheet" aria-labelledby="sheet-title">
-  <h2 id="sheet-title" class="print-title">{{ company_name }} · {{ user.name }} · {{ first|month_label }}</h2>
+  <h2 id="sheet-title" class="print-title">{{ company_name() }} · {{ user.name }} · {{ first|month_label }}</h2>
   <div class="summary-strip">
     <p>{{ _('Trabalhadas') }} <strong>{{ totals.worked|hours }}</strong></p>
     <p>{{ _('Previstas') }} <strong>{{ totals.expected|hours }}</strong></p>

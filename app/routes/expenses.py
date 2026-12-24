@@ -9,9 +9,9 @@ from ..csv_files import csv_response, csv_text
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import BankLine, Expense, Grant, GrantLine, Project, RecordChange, TravelRate
-from ..models.finance import CATEGORIES, VAT_RATES
+from ..models.finance import VAT_RATES, ExpenseCategory
 from ..money import edit_money, format_money, vat_within
-from ..services import bank, expenses, notices, projects
+from ..services import bank, expenses, notices, projects, settings
 from ..utils import area_required, parse_date, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -70,9 +70,9 @@ def project_choices(*current):
     return projects.choices(*current, finance=True)
 
 
-def _read_labels(form, lines, offered, total):
+def _read_labels(form, categories, lines, offered, total):
     """What the expense is for. Only the part a grant accepts counts towards it."""
-    values = {"category": form.choice("category", CATEGORIES), "project": form.record("project_id", offered), "grant_line": None, "eligible_cents": None}
+    values = {"category": form.choice("category", categories), "project": form.record("project_id", offered), "grant_line": None, "eligible_cents": None}
     if line := form.choice("grant_line_id", lines, required=False):
         values["grant_line"], values["eligible_cents"] = db.session.get(GrantLine, int(line)), form.money("eligible")
         if None not in (values["eligible_cents"], total) and values["eligible_cents"] > total:
@@ -98,7 +98,7 @@ def index():
     waiting = expenses.total(mine.filter(Expense.status == Expense.PENDING))
     repay = expenses.total(mine.filter(Expense.status == Expense.APPROVED, Expense.paid_on.is_(None)))
     page = mine.order_by(Expense.spent_on.desc(), Expense.id.desc()).paginate(per_page=PAGE, error_out=False)
-    return render_template("expenses/index.html", page=page, waiting=waiting, repay=repay, day=today(), states=Expense.STATES, categories=CATEGORIES,
+    return render_template("expenses/index.html", page=page, waiting=waiting, repay=repay, day=today(), states=Expense.STATES, categories=ExpenseCategory.names(),
                            has_rates=TravelRate.query.filter(TravelRate.archived_at.is_(None)).first() is not None)
 
 
@@ -106,7 +106,7 @@ def _claim_page(form, expense, heading, travel, **values):
     back = url_for("expenses.show", expense_id=expense.id) if expense else url_for("expenses.index")
     return render_template("form.html", form=form, heading=heading, part="expenses/_travel.html" if travel else "expenses/_claim.html", upload=True,
                            button=_("Guardar") if expense else _("Enviar para aprovação"), back=local_target(request.values.get("next"), back), expense=expense,
-                           categories=CATEGORIES, vat_rates=VAT_RATES, suppliers=expenses.suppliers(), **values), form.status
+                           vat_rates=VAT_RATES, suppliers=expenses.suppliers(), **values), form.status
 
 
 def _save_claim(form, expense, kind, values, stored):
@@ -136,17 +136,17 @@ def _own_claim(expense_id, kind):
 @files.accepts_upload()
 def edit(expense_id=None):
     expense = _own_claim(expense_id, Expense.CLAIM) if expense_id else None
-    offered = project_choices(expense and expense.project)
+    offered, categories = project_choices(expense and expense.project), ExpenseCategory.offered(expense and expense.category)
     initial = {name: getattr(expense, name) for name in ("description", "supplier", "category", "project_id", "spent_on")} | shown_amounts(expense) if expense else \
-        {"spent_on": today(), "vat_rate": "23"}
+        {"spent_on": today(), "vat_rate": settings.get(settings.VAT_RATE)}
     form = Form(initial, submitted(), expense and expense.version)
     if form.submitted is not None:
         values = {"description": form.text("description", 200, required=True), "supplier": form.text("supplier", 200), "project": form.record("project_id", offered),
-                  "category": form.choice("category", CATEGORIES), "spent_on": form.day("spent_on", today() - PAST, today()), **read_amounts(form)}
+                  "category": form.choice("category", categories), "spent_on": form.day("spent_on", today() - PAST, today()), **read_amounts(form)}
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(expense and expense.version):
             return _save_claim(form, expense, Expense.CLAIM, values, stored)
-    return _claim_page(form, expense, _("Editar despesa") if expense else _("Pedir reembolso"), travel=False, projects=offered)
+    return _claim_page(form, expense, _("Editar despesa") if expense else _("Pedir reembolso"), travel=False, projects=offered, categories=categories)
 
 
 @bp.route("/deslocacao", methods=["GET", "POST"])
@@ -162,7 +162,7 @@ def travel(expense_id=None):
     form = Form(initial, submitted(), expense and expense.version)
     if form.submitted is not None:
         rate, units = form.record("rate_id", rates, required=True), form.quantity("units")
-        values = {"description": form.text("description", 200, required=True), "project": form.record("project_id", offered), "category": "deslocacoes",
+        values = {"description": form.text("description", 200, required=True), "project": form.record("project_id", offered), "category": ExpenseCategory.TRAVEL,
                   "spent_on": form.day("spent_on", today() - PAST, today()), "vat_rate": "0", "vat_cents": 0}
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(expense and expense.version):
@@ -179,7 +179,7 @@ def show(expense_id):
     expense, day = expense_or_404(expense_id), today()
     changes = RecordChange.query.filter_by(kind="expense", record_id=expense.id).order_by(RecordChange.id.desc())
     return render_template(
-        "expenses/show.html", expense=expense, state=expense.state(day), states=Expense.STATES, kinds=Expense.KINDS, categories=CATEGORIES, vat_rates=VAT_RATES,
+        "expenses/show.html", expense=expense, state=expense.state(day), states=Expense.STATES, kinds=Expense.KINDS, categories=ExpenseCategory.names(), vat_rates=VAT_RATES,
         history=[history.describe(item) for item in changes], can_edit=expenses.may_edit(current_user, expense), can_decide=expenses.may_decide(current_user, expense),
         can_manage=can_manage(), sees_finance=current_user.can("financas"), mine=expense.is_claim and expense.person_id == current_user.id, day=day,
         budgets=expenses.budgets_of(expense) if current_user.can("financas") else [])
@@ -262,21 +262,21 @@ def classify(expense_id):
     expense = expense_or_404(expense_id)
     if not expense.is_claim or expense.status not in (Expense.PENDING, Expense.APPROVED):
         abort(409)
-    lines, offered = _grant_lines(expense.grant_line_id), project_choices(expense.project)
+    lines, offered, categories = _grant_lines(expense.grant_line_id), project_choices(expense.project), ExpenseCategory.offered(expense.category)
     form = Form({"category": expense.category, "project_id": expense.project_id, "grant_line_id": expense.grant_line_id, "eligible": edit_money(expense.eligible_cents)},
                 submitted(), expense.version)
     if form.submitted is not None:
-        values = _read_labels(form, lines, offered, expense.total_cents)
+        values = _read_labels(form, categories, lines, offered, expense.total_cents)
         if form.accepted(expense.version):
             history.save(expense, **values)
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Classificar despesa"), subtitle=f"{expense.person.name} · {expense.description}", part="expenses/_labels.html",
-                           back=url_for("expenses.show", expense_id=expense.id), categories=CATEGORIES, projects=offered, grant_lines=lines), form.status
+                           back=url_for("expenses.show", expense_id=expense.id), categories=categories, projects=offered, grant_lines=lines), form.status
 
 
 def _company_filters():
     state, category = request.args.get("estado", ""), request.args.get("categoria", "")
-    return {"state": state if state in STATES else "", "category": category if category in CATEGORIES else "", "project_id": request.args.get("projeto", type=int),
+    return {"state": state if state in STATES else "", "category": category if category in ExpenseCategory.names() else "", "project_id": request.args.get("projeto", type=int),
             "first": parse_date(request.args.get("de")), "last": parse_date(request.args.get("ate"))}
 
 
@@ -292,7 +292,7 @@ def company():
         .order_by(Expense.created_at).all() if can_manage() else []
     used = Project.query.filter(Project.id.in_(db.select(Expense.project_id).where(Expense.project_id.is_not(None)))).order_by(Project.name_key).all()
     return render_template("expenses/company.html", page=found.paginate(per_page=PAGE, error_out=False), total=expenses.total(found), filters=filters, states=STATES,
-                           expense_states=Expense.STATES, categories=CATEGORIES, kinds=Expense.KINDS, projects=used, pending=pending, day=day,
+                           expense_states=Expense.STATES, categories=ExpenseCategory.names(), kinds=Expense.KINDS, projects=used, pending=pending, day=day,
                            can_manage=can_manage(), any_items=Expense.query.first() is not None)
 
 
@@ -300,8 +300,8 @@ def company():
 @login_required
 @area_required("financas")
 def export():
-    day = today()
-    rows = ([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), csv_text(item.description), csv_text(item.supplier), _(CATEGORIES[item.category]), csv_text(item.project.name if item.project else ""),
+    day, names = today(), ExpenseCategory.names()
+    rows = ([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), csv_text(item.description), csv_text(item.supplier), _(names[item.category]), csv_text(item.project.name if item.project else ""),
              edit_money(item.total_cents), edit_money(item.vat_cents), _(Expense.STATES[item.state(day)]), item.due_on.isoformat() if item.due_on else "",
              item.paid_on.isoformat() if item.paid_on else "", csv_text(item.person.name)] for item in expenses.query(day=day, **_company_filters()))
     return csv_response(f"despesas-{day}", [_(name) for name in EXPORT_COLUMNS], rows)
@@ -322,7 +322,7 @@ def edit_company(expense_id=None):
         initial = {name: getattr(expense, name) for name in ("description", "supplier", "category", "project_id", "spent_on", "due_on", "paid_on", "grant_line_id")}
         initial |= shown_amounts(expense) | {"eligible": edit_money(expense.eligible_cents)}
     else:
-        initial = {"spent_on": day, "vat_rate": "23"}
+        initial = {"spent_on": day, "vat_rate": settings.get(settings.VAT_RATE)}
         # A movement of the bank statement can start a new expense, already paid.
         line = db.session.get(BankLine, request.values.get("linha", 0, type=int), with_for_update=True if request.method == "POST" else None)
         if line and (line.amount_cents > 0 or line.state != "porconferir"):
@@ -330,12 +330,13 @@ def edit_company(expense_id=None):
         if line:
             initial |= {"description": line.description[:200], "spent_on": line.booked_on, "paid_on": line.booked_on, "total": edit_money(-line.amount_cents)}
     lines, offered = _grant_lines(expense and expense.grant_line_id), project_choices(expense and expense.project)
+    categories = ExpenseCategory.offered(expense and expense.category)
     form = Form(initial, submitted(), expense and expense.version)
     if form.submitted is not None:
         amounts = read_amounts(form)
         values = {"description": form.text("description", 200, required=True), "supplier": form.text("supplier", 200), **amounts,
                   "spent_on": form.day("spent_on", day - PAST, day + timedelta(days=366)), "due_on": form.date("due_on"), "paid_on": form.date("paid_on"),
-                  **_read_labels(form, lines, offered, amounts["total_cents"])}
+                  **_read_labels(form, categories, lines, offered, amounts["total_cents"])}
         if values["paid_on"] and values["paid_on"] > day:
             form.fail("paid_on", "A data não pode ser no futuro.")
         if values["paid_on"] is None and values["due_on"] is None:
@@ -355,5 +356,5 @@ def edit_company(expense_id=None):
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Editar despesa") if expense else _("Nova despesa da empresa"), part="expenses/_company.html", upload=True,
                            back=local_target(request.values.get("next"), url_for("expenses.show", expense_id=expense.id) if expense else url_for("expenses.company")),
-                           expense=expense, line=line, categories=CATEGORIES, vat_rates=VAT_RATES, projects=offered, suppliers=expenses.suppliers(),
+                           expense=expense, line=line, categories=categories, vat_rates=VAT_RATES, projects=offered, suppliers=expenses.suppliers(),
                            grant_lines=lines), form.status

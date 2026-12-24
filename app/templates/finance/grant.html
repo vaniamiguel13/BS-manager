@@ -7,7 +7,7 @@
 <a class="back-link" href="{{ url_for('finance.grants') }}">{{ icon('back') }}{{ _('Financiamentos') }}</a>
 <div class="page-header record-header"><div><h1>{{ grant.name }}</h1></div>
   <div class="actions">{{ print_button() }}{% if may_restore %}{% if can_manage %}<a class="btn btn-light" href="{{ url_for('finance.edit_grant', grant_id=grant.id) }}">{{ _('Editar') }}</a>{% endif %}{{ f.post(url_for('finance.archive_grant', grant_id=grant.id), _('Reativar') if grant.archived_at else _('Arquivar'), grant.version, class='btn btn-light') }}{% endif %}</div></div>
-{{ print_head(company_name, today) }}
+{{ print_head(company_name(), today) }}
 {% if grant.archived_at %}<p class="notice">{{ _('Financiamento arquivado. Reative-o para voltar a alterar.') }}</p>{% endif %}
 <dl class="card fact-list">
   <div><dt>{{ _('Entidade financiadora') }}</dt><dd>{{ grant.funder or '—' }}</dd></div>

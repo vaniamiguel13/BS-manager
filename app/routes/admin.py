@@ -1,17 +1,17 @@
-import hashlib
 import re
-import secrets
 
-from flask import Blueprint, current_app, redirect, render_template, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from ..i18n import flash, gettext as _
 from flask_login import current_user, login_required, login_user
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
-from .. import db, history
-from ..models import AreaAccess, LeaveAllowance, LeaveRequest, LoginThrottle, User, WorkSession
-from ..services import notices
-from ..utils import admin_required, parse_hours, today
+from .. import db, files, history
+from ..csv_files import csv_response
+from ..models import AreaAccess, LeaveAllowance, LeaveRequest, User, WorkSession
+from ..services import accounts, authentication, notices, people, settings, two_step
+from ..utils import admin_required, full_url, parse_date, parse_hours, today
+from .customers import IMPORT_BYTES, read_import
 
 bp = Blueprint('admin', __name__, url_prefix='/admin')
 
@@ -21,12 +21,13 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 @admin_required
 def users():
     working = {record.user_id: record for record in WorkSession.query.filter_by(end=None, voided_at=None)}
-    return render_template('admin/users.html', working=working, users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year)
+    return render_template('admin/users.html', working=working, users=User.query.order_by(User.active.desc(), User.name).all(), year=today().year,
+                           waiting=User.query.filter(User.active, User.password_hash == '').count())
 
 
 def _account(user):
     """What the history keeps about an account. Of the name, email and password it only says that they changed."""
-    return {**{name: getattr(user, name) for name in ('is_admin', 'active', 'vacation_days', 'working_weekdays', 'daily_minutes', 'color')},
+    return {**{name: getattr(user, name) for name in ('is_admin', 'active', 'left_on', 'vacation_days', 'working_weekdays', 'daily_minutes', 'color')},
             **{f'area_{area}': next((access.level for access in user.areas if access.area == area), None) for area in AreaAccess.AREAS},
             'allowances': ', '.join(f'{item.year}: {item.days}' for item in LeaveAllowance.query.filter_by(user_id=user.id).order_by(LeaveAllowance.year))}
 
@@ -37,6 +38,8 @@ def _account(user):
 @admin_required
 def edit_user(user_id=None):
     user = db.get_or_404(User, user_id) if user_id else None
+    if user and user.anonymised_at:
+        abort(404)
     status = 200
     if request.method == 'POST':
         name = request.form.get('name', '').strip()
@@ -45,6 +48,7 @@ def edit_user(user_id=None):
         is_admin, active = bool(request.form.get('is_admin')), bool(request.form.get('active'))
         color = request.form.get('color', user.color if user else '#3b82f6')
         weekdays = request.form.getlist('working_weekdays') if 'schedule_present' in request.form else (user.working_weekdays if user else '0,1,2,3,4').split(',')
+        left_on = parse_date(request.form.get('left_on'))
         errors = []
         try:
             vacation_days = int(request.form.get('vacation_days', ''))
@@ -68,12 +72,14 @@ def edit_user(user_id=None):
             errors.append('Escolha entre alterar e remover o direito do mesmo ano.')
         if not name or len(name) > 120 or len(email) > 255 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
             errors.append('Indique um nome e email válidos.')
-        if (user is None or password) and not 12 <= len(password) <= 1024:
+        if request.form.get('left_on') and (left_on is None or not 1900 <= left_on.year <= 9998):
+            errors.append('Indique uma data válida.')
+        if password and not 12 <= len(password) <= 1024:
             errors.append('A palavra-passe deve ter entre 12 e 1024 caracteres.')
         if not weekdays or any(day not in tuple(str(i) for i in range(7)) for day in weekdays):
             errors.append('Selecione pelo menos um dia de trabalho válido.')
         try:
-            daily_minutes = round(60 * parse_hours(request.form['daily_hours'])) if 'daily_hours' in request.form else user.daily_minutes if user else 480
+            daily_minutes = round(60 * parse_hours(request.form['daily_hours'])) if 'daily_hours' in request.form else user.daily_minutes if user else settings.get(settings.DAILY_MINUTES)
         except ValueError:
             daily_minutes = 0
         if not 1 <= daily_minutes <= 1440:
@@ -113,21 +119,22 @@ def edit_user(user_id=None):
                             raise ValueError(_('O direito anual não cobre os dias reservados em {year}.', year=year))
                 before = _account(user) if user else None
                 private = [name for name, value in (('name', name), ('email', email)) if user and getattr(user, name) != value] + ['password'] * bool(user and password)
+                stamp = user.session_token if user else None
                 if user is None:
-                    user = User()
+                    user = User(password_hash='')
                     db.session.add(user)
                 elif (user.email, user.active, user.is_admin) != (email, active, is_admin):
-                    user.session_token = secrets.token_hex(32)
+                    user.end_sessions()
                 user.name, user.email, user.is_admin, user.active = name, email, is_admin, active
                 user.vacation_days, user.working_weekdays, user.color = vacation_days, ','.join(sorted(set(weekdays))), color
                 user.daily_minutes = daily_minutes
+                # Personal data is kept for some years after this day.
+                user.left_on = None if active else left_on or user.left_on or today()
                 if password:
                     user.set_password(password)
-                    bucket = db.session.get(LoginThrottle, hashlib.sha256(email.encode()).hexdigest())
-                    if bucket:
-                        from ..attendance_time import utc_now
-                        bucket.failures, bucket.blocked_until, bucket.window_start = 0, None, utc_now()
                 db.session.flush()
+                if password:
+                    authentication.allow_again(user)
                 if override:
                     allowance = db.session.get(LeaveAllowance, (user.id, override[0]))
                     if allowance is None:
@@ -142,7 +149,7 @@ def edit_user(user_id=None):
                     user.areas = [AreaAccess(user_id=user.id, area=area, level=level) for area, level in levels.items() if level]
                 db.session.flush()
                 after = _account(user)
-                changed = {name: [before[name] if before else None, value] for name, value in after.items() if (value != before[name] if before else value)}
+                changed = {name: [history.plain(before[name]) if before else None, history.plain(value)] for name, value in after.items() if (value != before[name] if before else value)}
                 if before is None:
                     history.record('criou', user, {name: value for name, value in changed.items() if name.startswith(('is_admin', 'area_'))})
                 elif changed or private:
@@ -151,12 +158,12 @@ def edit_user(user_id=None):
                     notices.start_over(user)
                 still_open = None if active else user.open_session()
                 db.session.commit()
-                if user.id == current_user.id:
-                    login_user(user, fresh=True)
+                if user.id == current_user.id and user.session_token != stamp:
+                    login_user(authentication.start(user.id, user.session_token), fresh=True)
                 flash('Utilizador guardado. Alterações de acesso/palavra-passe revogam sessões anteriores.', 'success')
                 if still_open:
                     flash(_('{name} ainda tem uma picagem em aberto. Edite-a em Picagens para indicar a hora de saída.', name=user.name), 'info')
-                return redirect(url_for('admin.users'))
+                return redirect(url_for('admin.users') if user.has_password or not user.active else url_for('admin.links'))
             except (ValueError, IntegrityError, OperationalError) as error:
                 db.session.rollback()
                 if user_id is None:
@@ -165,5 +172,77 @@ def edit_user(user_id=None):
                 status = 400 if isinstance(error, ValueError) else 409
     return render_template('admin/user_edit.html', user=user,
         areas=AreaAccess.AREAS, levels={access.area: access.level for access in user.areas} if user else {},
-        default_vacation_days=current_app.config['DEFAULT_VACATION_DAYS'],
+        default_vacation_days=settings.get(settings.VACATION_DAYS), default_minutes=settings.get(settings.DAILY_MINUTES), years=settings.get(settings.RETENTION_YEARS),
         allowances=LeaveAllowance.query.filter_by(user_id=user.id).order_by(LeaveAllowance.year).all() if user else []), status
+
+
+# ── First sign-in, forgotten passwords and lost phones ──
+
+@bp.route('/utilizadores/ligacoes')
+@login_required
+@admin_required
+def links():
+    """One link for each person who has not chosen a password yet. Making them again changes nothing."""
+    return _links(User.query.filter(User.active, User.password_hash == '').order_by(User.name).all())
+
+
+def _links(users):
+    found = [(user, full_url('auth.choose_password', token=authentication.link_token(user))) for user in users]
+    return render_template('admin/links.html', links=found, days=authentication.LINK_DAYS)
+
+
+def _other_account(user_id):
+    user = db.session.get(User, user_id, with_for_update=True) or abort(404)
+    if not user.active or user.id == current_user.id:
+        abort(409)
+    return user
+
+
+@bp.route('/utilizadores/<int:user_id>/ligacao', methods=['POST'])
+@login_required
+@admin_required
+def new_link(user_id):
+    """For someone who forgot the password. The present one keeps working until another is chosen."""
+    user = _other_account(user_id)
+    history.record('convidou', user)
+    db.session.commit()
+    return _links([user])
+
+
+@bp.route('/utilizadores/<int:user_id>/dois-passos', methods=['POST'])
+@login_required
+@admin_required
+def reset_two_step(user_id):
+    """For someone who lost the phone and the recovery codes."""
+    user = _other_account(user_id)
+    if user.two_step_since:
+        two_step.turn_off(user)
+        user.end_sessions()
+        history.record('alterou', user, {'two_step': [True, False]})
+        db.session.commit()
+    flash('Entrada em dois passos desativada. A pessoa volta a entrar só com a palavra-passe.', 'success')
+    return redirect(url_for('admin.edit_user', user_id=user.id))
+
+
+# ── Import ──
+
+@bp.route('/utilizadores/importar', methods=['GET', 'POST'])
+@login_required
+@admin_required
+@files.accepts_upload(2 * IMPORT_BYTES)
+def import_file():
+    form, items, text, confirmed = read_import(accounts.read_import, people.lock_team)
+    if confirmed:
+        created = accounts.save_import(items)
+        db.session.commit()
+        flash(_('Contas criadas: {n}. Envie a cada pessoa a sua ligação para escolher a palavra-passe.', n=created), 'success')
+        return redirect(url_for('admin.links'))
+    return render_template('admin/import.html', form=form, items=items, text=text), 200 if items is not None else form.status
+
+
+@bp.route('/utilizadores/importar/modelo')
+@login_required
+@admin_required
+def import_template():
+    example = ['Ana Exemplo', 'ana@example.com', _('Investigadora'), _('Investigação'), '+351 912 345 678', current_user.email, '2026-03-01', '22', '8']
+    return csv_response('modelo-equipa', [_(name) for name in accounts.COLUMNS], [example])

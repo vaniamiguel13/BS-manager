@@ -6,7 +6,7 @@ from flask_login import current_user, login_required
 from .. import db, files, history
 from ..attendance_time import to_local, utc_now
 from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
-from ..csv_files import csv, csv_response, decode, read_rows
+from ..csv_files import ImportFileError, csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import (Activity, Contact, Event, FollowUp, Notification, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
@@ -391,37 +391,42 @@ def delete_file(item_id):
 
 # ── Import ──
 
+def read_import(read, lock):
+    """The form, what read found in the file, its text, and whether the person confirmed after seeing the preview."""
+    form, items, text = Form({}, submitted()), None, ""
+    if form.submitted is None:
+        return form, items, text, False
+    upload, confirmed = request.files.get("file"), form.checked("confirmed")
+    data = b"" if confirmed or upload is None else upload.stream.read(IMPORT_BYTES + 1)
+    text = request.form.get("text", "") if confirmed else decode(data)
+    if not text.strip():
+        form.fail("file", "Escolha um ficheiro CSV com dados.")
+    elif len(data) > IMPORT_BYTES or len(text) > IMPORT_BYTES:
+        form.fail("file", "O ficheiro tem mais de 1 MB. Divida-o em partes.")
+    else:
+        try:
+            if confirmed:
+                lock()
+            items = read(read_rows(text))
+        except ImportFileError as error:
+            form.fail("file", str(error))
+        except csv.Error:
+            form.fail("file", "Não foi possível ler o ficheiro. Guarde-o como CSV e tente de novo.")
+    return form, items, text, form.accepted() and confirmed
+
+
 @bp.route("/importar", methods=["GET", "POST"])
 @login_required
 @area_required("comercial", edit=True)
 @files.accepts_upload(2 * IMPORT_BYTES)
 def import_file():
     """First show what would happen, then do it with the same text, which the preview sends back."""
-    form = Form({}, submitted())
-    items, text = None, ""
-    if form.submitted is not None:
-        upload = request.files.get("file")
-        confirmed = form.checked("confirmed")
-        data = b"" if confirmed or upload is None else upload.stream.read(IMPORT_BYTES + 1)
-        text = request.form.get("text", "") if confirmed else decode(data)
-        if not text.strip():
-            form.fail("file", "Escolha um ficheiro CSV com dados.")
-        elif len(data) > IMPORT_BYTES or len(text) > IMPORT_BYTES:
-            form.fail("file", "O ficheiro tem mais de 1 MB. Divida-o em partes.")
-        else:
-            try:
-                if confirmed:
-                    customers.lock_import()
-                items = customers.read_import(read_rows(text))
-            except customers.ImportFileError as error:
-                form.fail("file", str(error))
-            except csv.Error:
-                form.fail("file", "Não foi possível ler o ficheiro. Guarde-o como CSV e tente de novo.")
-        if form.accepted() and confirmed:
-            created, contacts = customers.save_import(items, current_user._get_current_object())
-            db.session.commit()
-            flash(_("Importação concluída: {organisations} organizações e {contacts} contactos novos.", organisations=created, contacts=contacts), "success")
-            return redirect(url_for("customers.index"))
+    form, items, text, confirmed = read_import(customers.read_import, customers.lock_import)
+    if confirmed:
+        created, contacts = customers.save_import(items, current_user._get_current_object())
+        db.session.commit()
+        flash(_("Importação concluída: {organisations} organizações e {contacts} contactos novos.", organisations=created, contacts=contacts), "success")
+        return redirect(url_for("customers.index"))
     status = 200 if items is not None else form.status
     return render_template("customers/import.html", form=form, items=items, text=text, kinds=Organisation.KINDS), status
 

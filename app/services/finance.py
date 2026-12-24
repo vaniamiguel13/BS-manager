@@ -9,7 +9,7 @@ from .. import db
 from ..csv_files import csv, csv_text
 from ..i18n import gettext as _
 from ..models import Charge, Expense, GrantDeadline, Grant, Invoice, Organisation, Payment, RecurringCost, StoredFile, Subscription
-from ..models.finance import CATEGORIES, VAT_RATES
+from ..models.finance import VAT_RATES, ExpenseCategory
 from ..money import edit_money, vat_added
 from . import bank, expenses, invoices, subscriptions
 from .subscriptions import add_months
@@ -47,8 +47,9 @@ def by_month(day, months=12):
 
 def by_category(first, last):
     """Money out by category, the largest first."""
+    names = ExpenseCategory.names()
     found = db.session.query(Expense.category, db.func.sum(Expense.total_cents)).filter(Expense.paid_on.between(first, last)).group_by(Expense.category)
-    return sorted(((CATEGORIES[code], int(cents)) for code, cents in found), key=lambda item: -item[1])
+    return sorted(((names[code], int(cents)) for code, cents in found), key=lambda item: -item[1])
 
 
 def expected(day, months=3):
@@ -182,7 +183,7 @@ def accountant_pack(first, last, day):
         row[0] += net
         row[1] += vat
 
-    invoice_rows, expense_rows = [], []
+    names, invoice_rows, expense_rows = ExpenseCategory.names(), [], []
     for item in issued:
         credit = sum(payment.amount_cents for payment in item.payments if payment.kind == Payment.CREDIT)
         if not item.voided_on:
@@ -195,7 +196,7 @@ def accountant_pack(first, last, day):
         add("Notas de crédito", payment.invoice.vat_rate, vat - payment.amount_cents, -vat)
     for item in costs:
         add("Despesas", item.vat_rate, item.net_cents, item.vat_cents)
-        expense_rows.append([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), item.supplier, item.description, _(CATEGORIES[item.category]), item.project.name if item.project else "",
+        expense_rows.append([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), item.supplier, item.description, _(names[item.category]), item.project.name if item.project else "",
                              item.net_cents, _(VAT_RATES[item.vat_rate]), item.vat_cents, item.total_cents,
                              item.paid_on.isoformat() if item.paid_on else "", item.person.name if item.is_claim else "",
                              document("despesas", f"{item.spent_on}-{item.supplier or item.description}", item.file)])

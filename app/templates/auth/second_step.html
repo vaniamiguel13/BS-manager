@@ -1,0 +1,13 @@
+{% extends "auth/_gate.html" %}
+{% from "_macros.html" import csrf %}
+{% block title %}{{ _('Segundo passo') }} · Management{% endblock %}
+{% block card %}
+<h2>{{ _('Segundo passo') }}</h2>
+    <p class="muted login-intro">{{ _('Escreva o código que a aplicação de autenticação do seu telemóvel mostra agora.') }}</p>
+    <form method="post">
+      {{ csrf() }}
+      <label>{{ _('Código') }} <input name="code" required maxlength="40" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" enterkeyhint="go" autofocus></label>
+      <button class="btn btn-primary btn-block">{{ _('Entrar') }}</button>
+    </form>
+    <p class="login-help">{{ _('Sem o telemóvel, use um dos seus códigos de recuperação. Se também não os tem, um administrador pode desativar o segundo passo na sua conta.') }} <a href="{{ url_for('auth.login') }}">{{ _('Ir para o início de sessão') }}</a></p>
+{% endblock %}

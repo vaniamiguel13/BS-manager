@@ -38,9 +38,9 @@ docker compose run --rm backup
 ```
 
 What it does: builds the tools image and creates one encrypted database archive
-in the pre-existing private destination. It does not install a schedule, apply
-retention, or copy the archive off-host. Protect and verify the private files
-before running it. The runtime contract is:
+in the pre-existing private destination. It does not install a schedule or remove
+older archives. Protect and verify the private files before running it. The section
+[Daily backups](#daily-backups) has the service that repeats it. The runtime contract is:
 
 - `PGHOST`, `PGPORT`, `PGUSER`, and `PGDATABASE` name the PostgreSQL source.
 - `PGPASSFILE` points to a read-only mounted password file. Do not pass the
@@ -54,8 +54,55 @@ before running it. The runtime contract is:
 Each run creates a mode-0600 partial archive in the destination, streams
 `pg_dump --format=custom --no-owner --no-acl` through age, and atomically
 publishes a timestamped `.age` file without overwriting an existing name. If
-dump or encryption fails, its partial file is removed and the command fails.
-No automatic retention deletion is implemented.
+dump or encryption fails, its partial file is removed and the command fails. It then
+writes one row to `backup_run`, so that the app can show the result to administrators.
+
+## Daily backups
+
+`docker-compose.backup.yml` adds the service `backup-daily`. It uses the same image,
+private files and restrictions as the single backup.
+
+1. Prepare the private files above and check that one `docker compose run --rm backup` works.
+2. Choose a second place that survives the loss of this server, such as a mounted network
+   share with its own access rules. Create an empty file in it, and give its path in `.env`:
+
+   ```bash
+   touch /absolute/mounted/off-server-folder/bs-manager-second-place
+   ```
+
+   What it does: marks the folder. If the share is not mounted one day, the file is missing
+   and the backup says so, instead of filling the server's own disk and calling it a copy.
+
+   ```text
+   BACKUP_COPY_DIR=/absolute/mounted/off-server-folder
+   ```
+
+3. Start it, with the same Compose files the application uses, followed by this one:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.backup.yml up -d backup-daily
+   ```
+
+   What it does: starts one container that makes a backup now if the last scheduled one is
+   missing, and then every day. It changes nothing in the application.
+
+How it behaves:
+
+- It runs at `BACKUP_AT` (02:30) in `APP_TIMEZONE`. After the server was off at that time, it
+  runs as soon as it starts. After a failure it tries again every hour.
+- Each archive is copied to the second place, read back and compared. Archives missing there
+  from earlier days are copied too. Without a second place it still makes the archive.
+- After a good backup it removes old archives in both places. It keeps all from the last seven
+  days that have one, then the newest from each of four weeks and three months. Change this
+  with `BACKUP_KEEP_DAYS`, `BACKUP_KEEP_WEEKS` and `BACKUP_KEEP_MONTHS`. Only files named by
+  this script are removed; rename an archive to keep it for longer.
+- Definições shows the last complete backup. Administrators are told in the app when an attempt
+  fails, when 36 hours pass without a good one, or when there is no second copy.
+- `docker compose ps` shows the container as unhealthy when the newest archive is older than 36
+  hours.
+
+The app cannot tell whether the second place is really off the server, and it cannot tell
+anyone anything while the whole server is down. Whoever runs the server should check both.
 
 ## Key handling
 
@@ -94,7 +141,7 @@ the dump, or prove recoverability. Preserve file timestamps when copying or
 restoring backup files if monitoring relies on this check. The freshness check
 is not a restore rehearsal.
 
-The backup tool requires a writable persistent destination, usually a mounted
+The backup tool needs a writable persistent destination, usually a mounted
 directory or volume. Copy encrypted archives off-host to a separate account or
 system with independent access controls. A disk or volume on the database host
 alone is not a disaster-recovery copy.
@@ -176,17 +223,19 @@ test requires the application Python dependencies, Docker and network access to 
 and install Alpine's `age` package. It also migrates and restores the full application schema, verifies readiness,
 login through a recreated restricted role, attendance totals/history, leave
 decisions, work logs and events. It also rejects schema creation and audit
-mutation by that role. It does
-not prove an off-host backup, key escrow, schedule, retention,
-monitoring, or production recovery process.
+mutation by that role. It also runs
+the daily service after days without a backup and checks the second copy, which archives
+remain, a clean stop and what the app is told after a failure. It does not prove an off-host
+backup, key escrow, or a production recovery process.
 
 ## Operational decisions still required
 
 Before using this for real records, choose and document the recovery-point and
 recovery-time objectives, schedule, retention, off-host destination, access
-controls, key escrow/rotation ownership, alerting, and restore approval. A
-reasonable starting policy to discuss is daily backups with seven daily, four
-weekly, and three monthly copies; this is a proposal, not an installed policy.
+controls, key escrow/rotation ownership, alerting, and restore approval. The
+starting values of the daily service, seven days, four weeks and three months, are a
+proposal to discuss. When someone's personal data is erased, older archives still hold it
+until they are removed.
 Backups contain staff attendance and work-log data. Encryption does not protect
 against a compromised database host, a malicious privileged operator, deletion
 of the only backup copy, or loss of every decryption key. This database archive

@@ -4,6 +4,8 @@ import io
 
 from flask import Response
 
+from .i18n import CATALOG, gettext as _
+
 FORMULA = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
@@ -34,6 +36,26 @@ def decode(data):
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return data.decode("cp1252", errors="replace")
+
+
+class ImportFileError(ValueError):
+    """The file as a whole cannot be used."""
+
+
+def read_table(rows, columns, limit):
+    """The number of each line and its values in the order of columns, whose names may be in either language. The first
+    column is required; any other that is missing counts as empty."""
+    from .models.customers import search_key
+
+    if not rows:
+        raise ImportFileError(_("O ficheiro está vazio."))
+    names = {search_key(name): index for index, column in enumerate(columns) for name in (column, CATALOG.get(column, column))}
+    found = {names[search_key(cell)]: position for position, cell in enumerate(rows[0]) if search_key(cell) in names}
+    if 0 not in found:
+        raise ImportFileError(_("Falta a coluna «{column}» na primeira linha.", column=_(columns[0])))
+    if len(rows) - 1 > limit:
+        raise ImportFileError(_("O ficheiro tem mais de {limit} linhas. Divida-o em partes.", limit=limit))
+    return [(number, [row[found[index]].strip() if found.get(index, len(row)) < len(row) else "" for index in range(len(columns))]) for number, row in enumerate(rows[1:], start=2)]
 
 
 def read_rows(text):

@@ -8,7 +8,7 @@
 {% set here = language_return_url() %}
 <div class="page-header"><h1>{{ _('Despesas e contas') }}</h1><div class="actions">
   {% if can_manage %}<a class="btn btn-primary" href="{{ url_for('expenses.edit_company') }}">{{ _('+ Nova despesa') }}</a>{% endif %}
-  <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list"><a href="{{ url_for('finance.recurring') }}">{{ _('Despesas recorrentes') }}</a><a href="{{ url_for('finance.rates') }}">{{ _('Valores de deslocação') }}</a><a href="{{ url_for('expenses.export', **request.args) }}">{{ _('Exportar CSV') }}</a></div></details>
+  <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list"><a href="{{ url_for('finance.recurring') }}">{{ _('Despesas recorrentes') }}</a><a href="{{ url_for('finance.rates') }}">{{ _('Valores de deslocação') }}</a><a href="{{ url_for('finance.categories') }}">{{ _('Categorias de despesa') }}</a><a href="{{ url_for('expenses.export', **request.args) }}">{{ _('Exportar CSV') }}</a></div></details>
 </div></div>
 {% if pending %}
 <section class="card" aria-labelledby="pending-title"><div class="card-header"><h2 id="pending-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div>

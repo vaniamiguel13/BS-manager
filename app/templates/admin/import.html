@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Importar pessoas') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('admin.users') }}">{{ icon('back') }}{{ _('Utilizadores') }}</a>
+<div class="page-intro"><div><h1>{{ _('Importar pessoas') }}</h1></div></div>
+{% if items is none %}
+<form method="post" class="card form-narrow" enctype="multipart/form-data">
+  {{ csrf() }}
+  <p class="form-help">{{ _('Uma linha por pessoa. Só o nome e o email são obrigatórios. Antes de guardar, verá o que vai ser criado.') }} <a href="{{ url_for('admin.import_template') }}">{{ _('Descarregar modelo') }}</a></p>
+  {{ f.file(form, 'file', _('Ficheiro CSV'), '.csv,text/csv', 1048576) }}
+  {{ f.buttons(url_for('admin.users'), _('Ver o que vai ser criado')) }}
+</form>
+{% else %}
+{% set wrong = items|selectattr('problems')|list %}
+{% set known = items|rejectattr('problems')|selectattr('existing')|list %}
+{% set created = items|rejectattr('problems')|rejectattr('existing')|list %}
+<section class="card">
+  <div class="summary-strip">
+    <p>{{ _('Contas novas') }} <strong>{{ created|length }}</strong></p>
+    <p>{{ _('Já têm conta') }} <strong>{{ known|length }}</strong></p>
+    <p>{{ _('Linhas com problemas') }} <strong>{{ wrong|length }}</strong></p>
+  </div>
+  {% if wrong %}
+  <h2>{{ _('Não vão ser importadas') }}</h2>
+  <ul class="plain entry-list">{% for item in wrong %}<li><strong>{{ _('Linha {n}', n=item.row) }}: {{ item.name }}</strong><span class="entry-note is-late">{{ item.problems|join(' ') }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if created %}
+  <form method="post" enctype="multipart/form-data" class="import-confirm">
+    {{ csrf() }}<input type="hidden" name="confirmed" value="1"><textarea name="text" hidden>
+{{ text }}</textarea>
+    <div class="actions"><button class="btn btn-primary">{{ _('Criar contas') }}</button><a class="btn btn-light" href="{{ url_for('admin.import_file') }}">{{ _('Escolher outro ficheiro') }}</a></div>
+  </form>
+  {% else %}
+  <p class="notice">{{ _('Não há nada de novo neste ficheiro.') }}</p><a class="btn btn-light" href="{{ url_for('admin.import_file') }}">{{ _('Escolher outro ficheiro') }}</a>
+  {% endif %}
+</section>
+{% if created or known %}
+<section class="card">
+  <table class="data-table">
+    <thead><tr><th>{{ _('Nome') }}</th><th>{{ _('Função') }}</th><th>{{ _('Responde a') }}</th><th>{{ _('Férias e horário') }}</th><th>{{ _('Resultado') }}</th></tr></thead>
+    <tbody>{% for item in created + known %}<tr>
+      <td class="data-main"><strong>{{ item.name }}</strong><span class="entry-note">{{ item.email }}</span></td>
+      <td data-label="{{ _('Função') }}">{{ [item.record.job_title, item.record.department]|select|join(' · ') or '—' }}</td>
+      <td data-label="{{ _('Responde a') }}">{{ item.manager_name or '—' }}</td>
+      <td data-label="{{ _('Férias e horário') }}">{{ _('{days} dias por ano', days=item.vacation_days) }} · {{ (item.daily_minutes / 60)|hours }}</td>
+      <td data-label="{{ _('Resultado') }}">{{ _('Já tem conta. Não muda.') if item.existing else _('Nova') }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

@@ -104,9 +104,9 @@ def create_app(config_overrides=None):
     login_manager.unauthorized_handler(_request_login)
 
     from . import models  # noqa: F401
-    from .routes import (admin, attendance, auth, calendar, customers, dashboard, documents, equipment, expenses, feedback, filters, finance, invoices, leave, notices, office, opportunities, people, projects, releases, reports, search, subscriptions, tasks, todo)
+    from .routes import (admin, attendance, auth, calendar, customers, dashboard, documents, equipment, expenses, feedback, filters, finance, invoices, leave, notices, office, opportunities, people, projects, releases, reports, search, settings, subscriptions, tasks, todo)
 
-    for module in (auth, dashboard, attendance, tasks, todo, projects, leave, calendar, customers, opportunities, subscriptions, expenses, invoices, finance, people, office, documents, equipment, admin, feedback, reports, notices, search, filters, releases):
+    for module in (auth, dashboard, attendance, tasks, todo, projects, leave, calendar, customers, opportunities, subscriptions, expenses, invoices, finance, people, office, documents, equipment, admin, feedback, reports, settings, notices, search, filters, releases):
         app.register_blueprint(module.bp)
 
     from . import navigation
@@ -292,14 +292,27 @@ def _register_cli(app):
         if user is None:
             raise click.ClickException('Account not found.')
         user.set_password(password)
-        from .models import LoginThrottle
-        import hashlib
-        bucket = db.session.get(LoginThrottle, hashlib.sha256(user.email.encode()).hexdigest())
-        if bucket:
-            from .attendance_time import utc_now
-            bucket.failures, bucket.blocked_until, bucket.window_start = 0, None, utc_now()
+        from .services import authentication
+        authentication.allow_again(user)
         db.session.commit()
         click.echo('Password reset; existing sessions revoked. Account activation unchanged.')
+
+    @app.cli.command("reset-two-step")
+    @click.option("--email", prompt="Email")
+    def reset_two_step(email):
+        """Operator recovery: let an account sign in with its password only, after a lost phone or a new SECRET_KEY."""
+        from . import history
+        from .services import two_step
+
+        user = User.query.filter_by(email=email.strip().lower()).first()
+        if user is None:
+            raise click.ClickException('Account not found.')
+        if user.two_step_since:
+            history.record('alterou', user, {'two_step': [True, False]})
+        two_step.turn_off(user)
+        user.end_sessions()
+        db.session.commit()
+        click.echo('Two-step sign-in turned off; existing sessions revoked. Turn it on again from the profile.')
 
     @app.cli.command("create-admin")
     @click.option("--name", prompt="Nome")
@@ -315,7 +328,7 @@ def _register_cli(app):
             user = User(name=name, email=email, vacation_days=app.config["DEFAULT_VACATION_DAYS"])
             db.session.add(user)
         user.is_admin = True
-        user.active = True
+        user.active, user.left_on = True, None
         user.set_password(password)
         db.session.commit()
         click.echo(f"Administrador {email} pronto.")

@@ -1,19 +1,54 @@
 """Money in and out, for internal control. Invoices themselves are issued elsewhere."""
+import secrets
+
+from flask import g
 from sqlalchemy.orm import validates
 
 from .. import db
 from ..attendance_time import utc_now
 from ..db_types import UTCDateTime
+from ..i18n import gettext as _
+from .customers import search_key
 from .shared import one_of, typed_project
 from .subscriptions import INTERVALS
 
 # Mainland rates. Any other rate, or a receipt with several, is entered with its own VAT amount.
 VAT_RATES = {"23": "23%", "13": "13%", "6": "6%", "0": "Isento ou 0%", "outra": "Outra ou várias taxas"}
-CATEGORIES = {
-    "software": "Software e serviços online", "equipamento": "Equipamento", "servicos": "Serviços externos", "instalacoes": "Instalações",
-    "comunicacoes": "Comunicações", "deslocacoes": "Deslocações", "alojamento": "Alojamento", "refeicoes": "Refeições",
-    "eventos": "Eventos e marketing", "formacao": "Formação", "impostos": "Impostos e taxas", "pessoal": "Salários e encargos", "outros": "Outros",
-}
+
+
+class ExpenseCategory(db.Model):
+    """What money is spent on. The names that come with the app are translated; a name written here is shown as it is."""
+    TRAVEL = "deslocacoes"  # Kilometres and daily allowances always go here.
+
+    id = db.Column(db.Integer, primary_key=True)
+    # What the records keep, so another name needs no change to them.
+    code = db.Column(db.String(20), nullable=False, unique=True, default=lambda: secrets.token_hex(8))
+    name = db.Column(db.String(60), nullable=False)
+    archived_at = db.Column(UTCDateTime())
+    version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    __mapper_args__ = {"version_id_col": version}
+
+    @classmethod
+    def ordered(cls):
+        """By name in the reader's language, with "Other" at the end."""
+        return sorted(cls.query, key=lambda item: (item.code == "outros", search_key(_(item.name))))
+
+    @classmethod
+    def names(cls):
+        """The name of every category by code, also of those no longer offered."""
+        if "category_names" not in g:
+            g.category_names = {item.code: item.name for item in cls.ordered()}
+        return g.category_names
+
+    @classmethod
+    def offered(cls, current=None):
+        """What someone can choose: everything not archived, and what the record already has."""
+        return {item.code: item.name for item in cls.ordered() if item.archived_at is None or item.code == current}
+
+
+def typed_category(**options):
+    """The category when the list was fixed. Nothing reads it any more; it stays for the same reason as typed_project."""
+    return db.Column("category", db.String(20), **options)
 
 
 class TravelRate(db.Model):
@@ -35,7 +70,8 @@ class RecurringCost(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     description = db.Column(db.String(200), nullable=False)
     supplier = db.Column(db.String(200), nullable=False, default="")
-    category = db.Column(db.String(20), nullable=False)
+    category = db.Column("category_code", db.String(20))
+    typed_category = typed_category(nullable=False, default="outros")
     project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_recurring_cost_project"))
     typed_project = typed_project(nullable=False)
     total_cents = db.Column(db.BigInteger, nullable=False)
@@ -50,7 +86,7 @@ class RecurringCost(db.Model):
     filled_until = db.Column(db.Date)
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
-    __table_args__ = (one_of("category", CATEGORIES, "ck_recurring_cost_category"), one_of("vat_rate", VAT_RATES, "ck_recurring_cost_vat_rate"),
+    __table_args__ = (one_of("vat_rate", VAT_RATES, "ck_recurring_cost_vat_rate"),
                       one_of("interval", INTERVALS, "ck_recurring_cost_interval"),
                       db.CheckConstraint("total_cents > 0 AND vat_cents BETWEEN 0 AND total_cents AND payment_days BETWEEN 0 AND 365",
                                          name="ck_recurring_cost_values"),
@@ -72,7 +108,8 @@ class Expense(db.Model):
     person_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
     description = db.Column(db.String(200), nullable=False)
     supplier = db.Column(db.String(200), nullable=False, default="")
-    category = db.Column(db.String(20), nullable=False)
+    category = db.Column("category_code", db.String(20))
+    typed_category = typed_category(nullable=False, default="outros")
     project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_expense_project"), index=True)
     typed_project = typed_project(nullable=False, index=True)
     spent_on = db.Column(db.Date, nullable=False, index=True)
@@ -96,7 +133,7 @@ class Expense(db.Model):
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
     __table_args__ = (
-        one_of("kind", KINDS, "ck_expense_kind"), one_of("category", CATEGORIES, "ck_expense_category"), one_of("vat_rate", VAT_RATES, "ck_expense_vat_rate"),
+        one_of("kind", KINDS, "ck_expense_kind"), one_of("vat_rate", VAT_RATES, "ck_expense_vat_rate"),
         one_of("status", (PENDING, APPROVED, REJECTED, CANCELLED), "ck_expense_status"),
         db.CheckConstraint("total_cents > 0 AND vat_cents BETWEEN 0 AND total_cents", name="ck_expense_amounts"),
         db.CheckConstraint("paid_on IS NULL OR status = 'aprovada'", name="ck_expense_paid"),
@@ -200,7 +237,8 @@ class Payment(db.Model):
 class Budget(db.Model):
     """A limit for one category or one project between two dates. Amounts include VAT."""
     id = db.Column(db.Integer, primary_key=True)
-    category = db.Column(db.String(20))
+    category = db.Column("category_code", db.String(20))
+    typed_category = typed_category()
     project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_budget_project"), index=True)
     typed_project = typed_project(default=None)
     first_on = db.Column(db.Date, nullable=False)
@@ -208,14 +246,13 @@ class Budget(db.Model):
     amount_cents = db.Column(db.BigInteger, nullable=False)
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
-    __table_args__ = (one_of("category", CATEGORIES, "ck_budget_category"),
-                      db.CheckConstraint("(category IS NULL) <> (project_id IS NULL)", name="ck_budget_target"),
+    __table_args__ = (db.CheckConstraint("(category_code IS NULL) <> (project_id IS NULL)", name="ck_budget_target"),
                       db.CheckConstraint("amount_cents > 0 AND last_on >= first_on", name="ck_budget_values"))
     project = db.relationship("Project")
 
     @property
     def title(self):
-        return CATEGORIES[self.category] if self.category else self.project.name
+        return ExpenseCategory.names()[self.category] if self.category else self.project.name
 
 
 class Grant(db.Model):

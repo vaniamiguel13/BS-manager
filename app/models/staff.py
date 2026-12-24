@@ -4,7 +4,7 @@ import secrets
 from flask_login import UserMixin
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .. import db, login_manager
+from .. import db
 from ..utils import now, today
 from ..db_types import UTCDateTime
 from ..attendance_time import utc_now
@@ -32,9 +32,14 @@ class User(UserMixin, db.Model):
     PRIVATE = ("name", "email")
     # The last day on which the app looked for dates to tell this person about.
     notified_on = db.Column(db.Date)
-
-    def get_id(self):
-        return self.session_token
+    # The secret of the second step is made from this and the server's key, so neither is enough alone. Without since, it is not confirmed yet.
+    two_step_salt = db.Column(db.String(64))
+    two_step_since = db.Column(UTCDateTime())
+    # The last code used, by its number of half minutes. The same code never works twice.
+    two_step_last = db.Column(db.Integer)
+    # Last day in the company. Personal data is kept for some years after it.
+    left_on = db.Column(db.Date)
+    anonymised_at = db.Column(UTCDateTime())
 
     def entitlement(self, year):
         override = db.session.get(LeaveAllowance, (self.id, year))
@@ -72,10 +77,19 @@ class User(UserMixin, db.Model):
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
+        self.end_sessions()
+
+    def end_sessions(self):
+        """Every device has to sign in again, and links to choose a password stop working."""
         self.session_token = secrets.token_hex(32)
 
     def check_password(self, password):
         return check_password_hash(self.password_hash, password)
+
+    @property
+    def has_password(self):
+        """New accounts have none until the person opens the link an administrator gave them."""
+        return bool(self.password_hash)
 
     @property
     def is_active(self):
@@ -122,11 +136,6 @@ class AreaAccess(db.Model):
         db.CheckConstraint("area IN ('comercial','financas','pessoas')", name="ck_area_access_area"),
         db.CheckConstraint("level IN ('ver','editar')", name="ck_area_access_level"),
     )
-
-
-@login_manager.user_loader
-def load_user(user_id):
-    return User.query.filter_by(session_token=user_id, active=True).first() if isinstance(user_id, str) and len(user_id) == 64 else None
 
 
 class WorkSession(db.Model):

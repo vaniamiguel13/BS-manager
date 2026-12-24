@@ -18,7 +18,7 @@
   {% if year != today.year %}<a class="btn btn-light month-current" href="{{ url_for('leave.team_map', departamento=department or none) }}">{{ _('Ano atual') }}</a>{% endif %}
 </div>
 <section class="card">
-  <h2 class="print-title">{{ company_name }} · {{ _('Mapa de ausências') }} · {{ year }}{% if department %} · {{ department }}{% endif %}</h2>
+  <h2 class="print-title">{{ company_name() }} · {{ _('Mapa de ausências') }} · {{ year }}{% if department %} · {{ department }}{% endif %}</h2>
   {% if rows %}
   <div class="project-timeline leave-map">
     <div class="timeline-months" aria-hidden="true">{% for month, left in months %}<span style="left: {{ left }}%">{{ month_name(month.month)[:3] }}</span>{% endfor %}</div>

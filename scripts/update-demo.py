@@ -29,8 +29,8 @@ MANAGED = Path('/var/lib/bs-manager-staging')
 PROJECT = 'bs-manager-staging'
 DATABASE = 'bsmanager'
 DOCKER = '/usr/bin/docker'
-# Not business records: the first changes with every migration, the second with every sign-in attempt.
-UNTRACKED = ('alembic_version', 'login_throttle')
+# Not business records: they change with every migration, sign-in attempt, visit and backup.
+UNTRACKED = ('alembic_version', 'login_throttle', 'sign_in', 'backup_run')
 # An age public key: the classic kind, or the much longer post-quantum kind.
 RECIPIENT = r'age1(?:[0-9a-z]{58}|pq1[0-9a-z]{1000,2500})'
 

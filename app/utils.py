@@ -3,7 +3,7 @@ from functools import wraps
 import re
 from zoneinfo import ZoneInfo
 
-from flask import abort, current_app, has_app_context
+from flask import abort, current_app, has_app_context, url_for
 from flask_login import current_user
 from .i18n import gettext as _
 from .money import format_money, format_percent, format_units
@@ -25,6 +25,11 @@ def now():
 
 def today():
     return now().date()
+
+
+def full_url(endpoint, **values):
+    """An address to use outside the app. Behind the HTTPS tunnel the app itself only sees HTTP."""
+    return url_for(endpoint, **values, _external=True, _scheme="https" if current_app.config["SESSION_COOKIE_SECURE"] else None)
 
 
 def admin_required(view):
@@ -150,6 +155,8 @@ def option_pairs(options):
 
 
 def register_template_helpers(app):
+    from .services import settings
+
     app.jinja_env.globals["option_pairs"] = option_pairs
     app.jinja_env.filters["time_step"] = time_step
     app.jinja_env.filters["recorded"] = format_recorded
@@ -168,7 +175,7 @@ def register_template_helpers(app):
     @app.context_processor
     def inject_globals():
         return {
-            "company_name": app.config["COMPANY_NAME"],
+            "company_name": lambda: settings.get(settings.COMPANY),
             "today": today(),
             "clocked_in": current_user.is_authenticated and current_user.open_session() is not None,
             "month_name": lambda m: _(MONTHS[m - 1]),

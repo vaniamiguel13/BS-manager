@@ -3,7 +3,7 @@
 {% block title %}{{ _('Carga de trabalho') }} · Management{% endblock %}
 {% block content %}
 <div class="page-header"><h1>{{ _('Carga de trabalho') }}</h1><div class="actions">{{ print_button() }}</div></div>
-{{ print_head(company_name, today) }}
+{{ print_head(company_name(), today) }}
 <section class="card">
   <table class="data-table compact-table load-table">
     <thead><tr><th>{{ _('Pessoa') }}</th>{% for week in weeks %}<th>{{ _('Esta semana') if loop.first else week.strftime('%d/%m') }}</th>{% endfor %}<th>{{ _('Sem data') }}</th></tr></thead>

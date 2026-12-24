@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, print_button %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Entrada em dois passos') }} · Management{% endblock %}
+{% macro password(action, button, class='btn btn-light') %}
+<form method="post">{{ csrf() }}<input type="hidden" name="action" value="{{ action }}">
+  <div class="field"><label for="password-{{ action }}">{{ _('Palavra-passe atual') }}</label><input type="password" id="password-{{ action }}" name="current_password" required autocomplete="current-password"></div>
+  <button class="{{ class }}">{{ button }}</button></form>
+{% endmacro %}
+{% block content %}
+<a class="back-link" href="{{ url_for('auth.profile') }}">{{ icon('back') }}{{ _('O meu perfil') }}</a>
+<div class="page-intro"><div><h1>{{ _('Entrada em dois passos') }}</h1></div></div>
+{% if codes %}
+<section class="card form-narrow">
+  <h2>{{ _('Códigos de recuperação') }}</h2>
+  <p>{{ _('Guarde-os agora, longe do telemóvel: não voltam a ser mostrados. Cada um serve para entrar uma vez, se ficar sem o telemóvel.') }}</p>
+  <ul class="plain recovery-codes">{% for code in codes %}<li><code>{{ code }}</code></li>{% endfor %}</ul>
+  <div class="actions"><a class="btn btn-primary" href="{{ url_for('auth.profile') }}">{{ _('Já os guardei') }}</a>{{ print_button() }}</div>
+</section>
+{% elif picture %}
+<section class="card form-narrow">
+  <h2>{{ _('Ligar o telemóvel') }}</h2>
+  <ol class="setup-steps">
+    <li>{{ _('Abra a aplicação de autenticação no telemóvel, como Google Authenticator, Microsoft Authenticator ou 2FAS, e escolha acrescentar uma conta.') }}</li>
+    <li>{{ _('Leia esta imagem com o telemóvel.') }}
+      <div class="qr" role="img" aria-label="{{ _('Imagem para ler com a aplicação de autenticação. A chave escrita está a seguir.') }}">{{ picture|safe }}</div>
+      <details><summary>{{ _('Não consigo ler a imagem') }}</summary><p>{{ _('Escreva esta chave na aplicação:') }} <code class="setup-key">{{ key }}</code></p></details></li>
+    <li>{{ _('Escreva o código de seis algarismos que a aplicação mostra.') }}
+      <form method="post">{{ csrf() }}<input type="hidden" name="action" value="confirm">
+        <div class="field"><label for="code">{{ _('Código') }}</label><input id="code" name="code" required maxlength="10" inputmode="numeric" autocomplete="one-time-code"{% if request.method == 'POST' %} aria-invalid="true" autofocus{% endif %}></div>
+        <button class="btn btn-primary">{{ _('Ativar') }}</button></form></li>
+  </ol>
+</section>
+{% elif current_user.two_step_since %}
+<section class="card form-narrow">
+  <p>{{ _('Ativa desde {date}.', date=current_user.two_step_since|attendance_local|d) }} {{ _('Códigos de recuperação por usar: {n}.', n=left) }}</p>
+  <details class="form-details"{% if left < 3 %} open{% endif %}><summary>{{ _('Criar novos códigos de recuperação') }}</summary><p class="form-help">{{ _('Os anteriores deixam de funcionar.') }}</p>{{ password('codes', _('Criar códigos')) }}</details>
+  <details class="form-details"><summary>{{ _('Mudar de telemóvel') }}</summary><p class="form-help">{{ _('O telemóvel atual deixa de funcionar já. Tenha o novo consigo para ler a imagem a seguir.') }}</p>{{ password('begin', _('Ligar outro telemóvel')) }}</details>
+  {% if required %}<p class="form-help">{{ _('A empresa pede o segundo passo à sua conta, por isso não pode desativá-lo.') }}</p>
+  {% else %}<details class="form-details"><summary>{{ _('Desativar') }}</summary><p class="form-help">{{ _('Volta a entrar só com a palavra-passe.') }}</p>{{ password('off', _('Desativar os dois passos')) }}</details>{% endif %}
+</section>
+{% else %}
+<section class="card form-narrow">
+  <p>{{ _('Além da palavra-passe, pede um código do seu telemóvel. Quem souber a sua palavra-passe não consegue entrar.') }}</p>
+  <p>{{ _('Precisa de uma aplicação de autenticação no telemóvel. Funciona sem rede e sem dar o seu número.') }}</p>
+  {{ password('begin', _('Continuar'), 'btn btn-primary') }}
+</section>
+{% endif %}
+{% endblock %}

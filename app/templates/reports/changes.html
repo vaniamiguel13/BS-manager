@@ -5,7 +5,7 @@
 {% block title %}{{ _('Histórico de alterações') }} · Management{% endblock %}
 {% block content %}
 <div class="page-header"><h1>{{ _('Histórico de alterações') }}</h1><div class="actions report-actions">{{ print_button() }}</div></div>
-{{ print_head(company_name, today) }}
+{{ print_head(company_name(), today) }}
 <form method="get" class="filters list-filters">
   <label>{{ _('Área') }} <select name="area"><option value="">{{ _('Todas') }}</option>{% for value, label in groups.items() %}<option value="{{ value }}"{{ ' selected' if value == group }}>{{ _(label) }}</option>{% endfor %}</select></label>
   <label>{{ _('Quem alterou') }} <select name="pessoa"><option value="">{{ _('Todas as pessoas') }}</option>{% for person in people %}<option value="{{ person.id }}"{{ ' selected' if person.id == actor_id }}>{{ person.name }}</option>{% endfor %}</select></label>

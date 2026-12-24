@@ -4,14 +4,12 @@ import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
 
-from flask import url_for
-
 from .. import db, history
 from ..attendance_time import local_to_utc, utc_now
 from ..holidays import holidays, is_working_day
 from ..i18n import gettext as _
 from ..models import CalendarFeed, Event, EventGuest, LeaveRequest, Notification, User
-from ..utils import today
+from ..utils import full_url, today
 from . import notices
 from .subscriptions import add_months
 
@@ -186,7 +184,7 @@ def calendar_file(user):
         add(f"ausencia-{item.id}", _("Ausência"), item.start_date, item.end_date + timedelta(days=1))
     mine = Event.query.filter(db.or_(~Event.guests.any(), Event.created_by_id == user.id, Event.guests.any(db.and_(EventGuest.user_id == user.id, db.or_(EventGuest.reply.is_(None), EventGuest.reply != "nao")))))
     for item in between(first, following, mine):
-        event, link = item.event, url_for("calendar.show_event", event_id=item.event.id, _external=True)
+        event, link = item.event, full_url("calendar.show_event", event_id=item.event.id)
         if event.all_day:
             add(f"evento-{event.id}-{item.day:%Y%m%d}", event.title, item.start.date(), (item.end or item.start).date() + timedelta(days=1), link)
         else:

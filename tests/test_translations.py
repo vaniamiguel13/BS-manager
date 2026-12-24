@@ -7,17 +7,17 @@ from pathlib import Path
 from app import history, models, navigation
 from app.countries import COUNTRIES
 from app.i18n import CATALOG
-from app.models.finance import CATEGORIES, VAT_RATES
+from app.models.finance import VAT_RATES
 from app.models.subscriptions import INTERVALS
 from app.routes import dashboard, equipment, expenses, invoices, opportunities, projects, subscriptions
 from app.routes.releases import RELEASES
-from app.services import finance, leave, people, todo, trail
+from app.services import accounts, finance, leave, people, personal, todo, trail
 from app.services.customers import COLUMNS
 
 APP = Path(__file__).parent.parent / "app"
 QUOTED = r"""(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")"""
 CALLS = (re.compile(r"\b_\(\s*" + QUOTED), re.compile(r"\bflash\(\s*" + QUOTED), re.compile(r"\.fail\(\s*[^,()]+,\s*" + QUOTED),
-         re.compile(r"\b_?done\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\b_paid\(\s*" + QUOTED), re.compile(r"raise (?:Subscription|Invoice|Statement|Timer|Attendance|Leave)Error\(\s*" + QUOTED), re.compile(r"\b_settle\([^\n]*, " + QUOTED + r"\)"), re.compile(r"\bmessage = " + QUOTED), re.compile(r"\berror = " + QUOTED), re.compile(r"\berrors\.append\(" + QUOTED), re.compile(r"\bmessage = [^\n]* else " + QUOTED),
+         re.compile(r"\b_?done\(\s*" + QUOTED), re.compile(r"\b(?:done|flash)\([^\n]* else " + QUOTED), re.compile(r"\b_paid\(\s*" + QUOTED), re.compile(r"raise (?:Subscription|Invoice|Statement|Timer|Attendance|Leave)Error\(\s*" + QUOTED), re.compile(r"\b_settle\([^\n]*, " + QUOTED + r"\)"), re.compile(r"\bmessage = " + QUOTED), re.compile(r"\berror = " + QUOTED), re.compile(r"\berrors\.append\(" + QUOTED), re.compile(r'\breturn ()"([A-Z][^"]+\.)"$', re.M), re.compile(r"\bmessage = [^\n]* else " + QUOTED),
          re.compile(r"\bdone\([^\n]* else " + QUOTED + r"(?=, )"), re.compile(r'\badd\(()"((?:[^"\\]|\\.)*)"'))
 IGNORED = {
     "aprovar",  # A decision compared beside two texts.
@@ -56,17 +56,23 @@ def listed_in_data():
             if name.isupper() and isinstance(value, dict):
                 yield from ((label, model.__name__) for label in value.values())
     for source in (COUNTRIES, history.KINDS, history.ACTIONS, history.FIELDS, opportunities.STATES, subscriptions.STATES, subscriptions.CHARGES, subscriptions.OUTCOMES,
-                   subscriptions.PER, subscriptions.STEP_DONE, INTERVALS, CATEGORIES, VAT_RATES, expenses.STATES, invoices.STATES, projects.STATES, equipment.STATES, people.EXPECTED, leave.ANSWERS,
+                   subscriptions.PER, subscriptions.STEP_DONE, INTERVALS, VAT_RATES, history.TWO_STEP, personal.NAMES, expenses.STATES, invoices.STATES, projects.STATES, equipment.STATES, people.EXPECTED, leave.ANSWERS,
                    trail.ATTENDANCE_ACTIONS, trail.LEAVE_ACTIONS, trail.ATTENDANCE_FIELDS, trail.LEAVE_FIELDS, trail.LEAVE_CHOICES["status"]):
         yield from ((label, "list") for label in source.values())
     yield from ((name, "CSV column") for name in (
-        *COLUMNS, *subscriptions.CHARGE_COLUMNS, *expenses.EXPORT_COLUMNS, *invoices.EXPORT_COLUMNS, *finance.INVOICE_COLUMNS, *finance.EXPENSE_COLUMNS, *finance.VAT_COLUMNS))
+        *COLUMNS, *accounts.COLUMNS, *subscriptions.CHARGE_COLUMNS, *expenses.EXPORT_COLUMNS, *invoices.EXPORT_COLUMNS, *finance.INVOICE_COLUMNS, *finance.EXPENSE_COLUMNS, *finance.VAT_COLUMNS))
     for _action, heading, _states, button in subscriptions.STEPS.values():
         yield from ((heading, "subscriptions.py"), (button, "subscriptions.py"))
     yield from ((area[1], "menu") for area in navigation.AREAS)
     for pages in ((*navigation.DAILY, navigation.CALENDAR, *navigation.ADMINISTRATION), *((*area[2], *area[3]) for area in navigation.AREAS)):
         yield from ((page[2], "menu") for page in pages)
     yield from ((name, "groups") for name in (*todo.GROUPS, *(label for label, _kinds in trail.GROUPS.values()), "Picagem", "Ausência"))
+    # The names of the first expense categories are in the database.
+    migration = next((APP.parent / "migrations" / "versions").glob("0013_*.py")).read_text(encoding="utf-8")
+    names = next(node.value for node in ast.parse(migration).body if isinstance(node, ast.Assign) and node.targets[0].id == "CATEGORIES")
+    yield from ((name, "expense categories") for name in ast.literal_eval(names).values())
+    yield from ((name, "personal.py") for name in (*(name for name, _model, _column in personal.OWN), "ficheiros", "passos-das-listas", "historico-das-picagens", "historico-das-ausencias",
+                                                   "historico-da-conta-e-da-ficha"))
     yield from ((label, "home cards") for label, _area in dashboard.CARDS.values())
     yield from ((step, "people.py") for steps in people.STEPS.values() for step in steps)
     for release in RELEASES:

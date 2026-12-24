@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select, text as sql_text
 from .. import db, history
 from ..attendance_time import local_to_utc, to_local, utc_now
 from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
-from ..csv_files import csv_text
+from ..csv_files import csv_text, read_table
 from ..forms import EMAIL
 from ..i18n import CATALOG, gettext as _
 from ..models import (Activity, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
@@ -182,30 +182,11 @@ def _codes(options):
     return accepted
 
 
-class ImportFileError(ValueError):
-    """The file as a whole cannot be used."""
-
-
-def _columns(header):
-    names = {search_key(name): index for index, column in enumerate(COLUMNS) for name in (column, CATALOG.get(column, column))}
-    found = {names[search_key(cell)]: position for position, cell in enumerate(header) if search_key(cell) in names}
-    if 0 not in found:
-        raise ImportFileError(_("Falta a coluna «{column}» na primeira linha.", column=_(COLUMNS[0])))
-    return found
-
-
 def read_import(rows):
     """Check every row without saving. Returns one item per organisation, with its contacts and problems."""
-    if not rows:
-        raise ImportFileError(_("O ficheiro está vazio."))
-    columns = _columns(rows[0])
-    if len(rows) - 1 > IMPORT_ROWS:
-        raise ImportFileError(_("O ficheiro tem mais de {limit} linhas. Divida-o em partes.", limit=IMPORT_ROWS))
     kinds, countries, yes = _codes(Organisation.KINDS), _codes(COUNTRIES), {"sim", "yes", "1", "x", "true"}
     items, by_name = [], {}
-    for number, row in enumerate(rows[1:], start=2):
-        cell = {index: row[position].strip() if position < len(row) else "" for index, position in columns.items()}
-        name, kind, tax_number, country, address, tags, person, role, email, phone, silent = (cell.get(i, "") for i in range(len(COLUMNS)))
+    for number, (name, kind, tax_number, country, address, tags, person, role, email, phone, silent) in read_table(rows, COLUMNS, IMPORT_ROWS):
         problems = []
         country = countries.get(search_key(country)) if country else "PT"
         kind = kinds.get(search_key(kind)) if kind else Organisation.LEAD

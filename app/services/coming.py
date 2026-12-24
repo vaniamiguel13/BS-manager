@@ -3,7 +3,7 @@ from datetime import timedelta
 
 from .. import db
 from ..models import Expense, Milestone, Notification, Project, Task
-from . import customers, expenses, finance, hours, invoices, notices, people, subscriptions, todo
+from . import backups, customers, expenses, finance, hours, invoices, notices, people, personal, subscriptions, todo
 from .attendance import lock_users
 
 # How long before the date.
@@ -42,6 +42,10 @@ def _found(user, day):
     if user.is_admin:
         monday = day - timedelta(days=day.weekday() + 7)
         yield f"week:{monday}", "O relatório da semana de {date} está pronto.", "reports.week", {"semana": f"{monday}"}, {"date": date(monday)}
+        if (backup := backups.state()) and backup.wrong:
+            yield f"backup:{backup.last.id}", "A cópia de segurança precisa de atenção.", "settings.index", {"_anchor": "copias"}, {}
+        for person in personal.due(day):
+            yield f"retention:{person.id}", "Os dados pessoais de {name} já podem ser apagados.", "settings.personal_data", {}, {"name": person.name}
     if user.can("comercial"):
         yield from _sales(user, day)
     if user.can("financas"):

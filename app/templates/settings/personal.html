@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Dados pessoais') }} · Management{% endblock %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ _('Dados pessoais') }}</h1></div></div>
+<section class="card">
+  <h2>{{ _('Quem saiu') }}</h2>
+  <p class="form-help">{{ _('Os dados guardam-se durante {n} anos depois do último dia.', n=years) }} <a href="{{ url_for('settings.index') }}">{{ _('Mudar o prazo') }}</a></p>
+  {% if people %}
+  <ul class="plain entry-list">{% for person, until in people %}<li class="entry-row"><div><strong>{{ person.name }}</strong>
+    {% if person.anonymised_at %}<span class="entry-note">{{ _('Dados apagados em {date}', date=person.anonymised_at|attendance_local|d) }}</span>
+    {% elif until is none %}<span class="entry-note is-late">{{ _('Falta o último dia na empresa.') }}</span>
+    {% else %}<span class="entry-note">{{ _('Saiu em {date}', date=person.left_on|d) }} · {{ _('a guardar até {date}', date=until|d) }}</span>{% endif %}
+    {% if not person.anonymised_at %}<span class="entry-actions"><a href="{{ url_for('settings.copy', pessoa=person.id) }}">{{ _('Descarregar cópia') }}<span class="visually-hidden"> {{ person.name }}</span></a>
+      {% if until is none %}<a href="{{ url_for('admin.edit_user', user_id=person.id) }}">{{ _('Indicar o último dia') }}<span class="visually-hidden"> {{ person.name }}</span></a>
+      {% elif until < day %}<a href="{{ url_for('settings.anonymise', user_id=person.id) }}">{{ _('Apagar os dados pessoais') }}<span class="visually-hidden"> {{ person.name }}</span></a>{% endif %}</span>{% endif %}</div></li>{% endfor %}</ul>
+  {% else %}<p class="muted">{{ _('Ninguém saiu da empresa.') }}</p>{% endif %}
+</section>
+<section class="card">
+  <h2>{{ _('Quando alguém pede os seus dados') }}</h2>
+  <p>{{ _('Cada pessoa pode descarregar uma cópia no seu perfil. Também a pode criar aqui: tem o mesmo conteúdo e, além disso, a lista de saída.') }}</p>
+  <form method="get" action="{{ url_for('settings.copy') }}" class="inline-form"><label for="pessoa">{{ _('Pessoa') }}</label><select id="pessoa" name="pessoa">{% for person in active %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select><button class="btn btn-light">{{ _('Descarregar cópia') }}</button></form>
+</section>
+{% endblock %}

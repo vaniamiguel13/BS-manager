@@ -1,0 +1,15 @@
+{# Pages before signing in: who this is on one side and one card on the other. #}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf %}
+{% block content %}
+<div class="login-layout">
+  <section class="login-identity">
+    <img class="login-logo" src="{{ asset('brand/logo.svg') }}" alt="BreastScreening-AI" width="200" height="86">
+    <div><p class="eyebrow">Management</p><h1>{{ _('Gestão da equipa') }}</h1></div>
+    <span class="login-signature">BreastScreening-AI · {{ _('Área interna') }}</span>
+  </section>
+  <section class="login-card card">
+{% block card %}{% endblock %}
+  </section>
+</div>
+{% endblock %}

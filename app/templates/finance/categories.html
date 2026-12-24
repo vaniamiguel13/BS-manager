@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Categorias de despesa') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('expenses.company') }}">{{ icon('back') }}{{ _('Despesas e contas') }}</a>
+<div class="page-header"><h1>{{ _('Categorias de despesa') }}</h1>{% if can_manage %}<div class="actions"><a class="btn btn-primary" href="{{ url_for('finance.edit_category') }}">{{ _('+ Nova categoria') }}</a></div>{% endif %}</div>
+<section class="card">
+  <ul class="plain entry-list one-line-list">{% for item in categories %}<li class="entry-row">
+    <div><strong>{{ _(item.name) }}</strong>{% if item.archived_at %} <span class="badge badge-quiet">{{ _('Arquivada') }}</span>{% endif %}
+    {% if can_manage %}<span class="entry-actions"><a href="{{ url_for('finance.edit_category', category_id=item.id) }}">{{ _('Mudar o nome') }}<span class="visually-hidden"> {{ _(item.name) }}</span></a>{{ f.post(url_for('finance.archive_category', category_id=item.id), _('Reativar') if item.archived_at else _('Arquivar'), item.version, about=_(item.name)) }}</span>{% endif %}</div></li>{% endfor %}</ul>
+</section>
+<p class="form-help">{{ _('Um nome novo aparece também nas despesas antigas. Uma categoria arquivada continua nas despesas e nos orçamentos que já a usam.') }}</p>
+{% endblock %}

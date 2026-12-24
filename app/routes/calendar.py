@@ -9,7 +9,7 @@ from ..attendance_time import utc_now
 from ..holidays import holidays
 from ..models import CalendarFeed, Event, EventGuest, EventSkip, LeaveRequest, Milestone, Organisation, Project, User
 from ..services import events as team_events, notices, people, projects
-from ..utils import parse_date, parse_datetime, today
+from ..utils import full_url, parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
 
@@ -305,7 +305,7 @@ def subscribe():
     """The private address is shown once, right after it is created. Only its hash is stored."""
     link = None
     if request.method == "POST":
-        link = url_for("calendar.feed", token=team_events.new_feed(current_user), _external=True)
+        link = full_url("calendar.feed", token=team_events.new_feed(current_user))
         db.session.commit()
     return render_template("calendar/subscribe.html", link=link, feed=db.session.get(CalendarFeed, current_user.id))
 

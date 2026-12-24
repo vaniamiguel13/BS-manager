@@ -29,6 +29,8 @@ PEOPLE = (
     ("sofia", "Sofia Abrantes", "#1d4ed8", ("Investigação", "Dados"), {"pessoas": "editar"}),
     ("andre", "André Vilaça", "#4d7c0f", ("Infraestrutura", "Testes"), {}),
 )
+# Someone who left some weeks ago, and someone who has not chosen a password yet. Neither can sign in.
+FORMER, INVITED = ("paulo", "Paulo Meireles", 45), ("nadia", "Nádia Sequeira")
 TASKS = ("Rever o plano da semana", "Corrigir erros reportados", "Preparar a apresentação", "Escrever documentação",
          "Testar a nova versão", "Reunião de acompanhamento", "Atualizar as páginas", "Analisar resultados")
 # Person, type, first day counted from today, last day, reason, approved.
@@ -229,6 +231,16 @@ def _people():
         people[key] = user
     db.session.flush()
     return people, created
+
+
+def _other_accounts(day):
+    """For the pages about personal data and about links to choose a password."""
+    key, name, days = FORMER
+    accounts = [User(name=name, email=key + DOMAIN, active=False, left_on=day - timedelta(days=days), password_hash=""), User(name=INVITED[1], email=INVITED[0] + DOMAIN, password_hash="")]
+    missing = [user for user in accounts if not User.query.filter_by(email=user.email).first()]
+    db.session.add_all(missing)
+    db.session.flush()
+    return len(missing)
 
 
 def _absences(admin, people, day):
@@ -623,7 +635,7 @@ def fill():
         raise SampleDataError("Create an administrator first: flask --app wsgi create-admin")
     day = today()
     people, accounts = _people()
-    counts = {"new people": accounts, "absences": _absences(admin, people, day), "attendance records": 0, "work logs": 0}
+    counts = {"new people": accounts + _other_accounts(day), "absences": _absences(admin, people, day), "attendance records": 0, "work logs": 0}
     named = _named_projects(people)
     for key, _name, _color, chosen, _areas in PEOPLE:
         sessions, tasks = _work(people[key], [named[name] for name in chosen], day)

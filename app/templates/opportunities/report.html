@@ -9,7 +9,7 @@
 </tbody></table>
 {% endmacro %}
 <div class="page-header"><h1>{{ _('Relatório comercial') }}</h1><div class="actions">{{ print_button() }}</div></div>
-{{ print_head(company_name, today, _('Fechadas entre {first} e {last}', first=first|d, last=last|d)) }}
+{{ print_head(company_name(), today, _('Fechadas entre {first} e {last}', first=first|d, last=last|d)) }}
 <section class="card">
   <h2>{{ _('Em aberto') }}</h2>
   <div class="summary-strip summary-money">

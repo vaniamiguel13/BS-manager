@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% import "_forms.html" as f with context %}
 {% from "_macros.html" import csrf %}
 {% block title %}{{ _('Perfil') }} · Management{% endblock %}
 {% block content %}
@@ -22,5 +23,24 @@
     <label>{{ _('Confirmar') }} <input type="password" name="confirm_password" minlength="12" maxlength="1024" required autocomplete="new-password"></label>
     <button class="btn btn-primary">{{ _('Alterar') }}</button>
   </form>
+  <section class="card" id="sessoes">
+    <h2>{{ _('Sessões abertas') }}</h2>
+    <ul class="plain entry-list">{% for item in devices %}<li class="entry-row"><div><strong>{{ item.device or _('Dispositivo desconhecido') }}</strong>{% if item.id == this %} <span class="badge badge-quiet">{{ _('Esta sessão') }}</span>{% endif %}
+      <span class="entry-note">{{ _('Entrada em {date}', date=item.created_at|attendance_local|dt) }} · {{ _('última utilização em {date}', date=item.last_seen_at|attendance_local|dt) }}</span></div>
+      {% if item.id != this %}<form method="post" action="{{ url_for('auth.end_session') }}" class="inline">{{ csrf() }}<input type="hidden" name="sign_in" value="{{ item.id }}"><button class="link">{{ _('Terminar') }}<span class="visually-hidden"> {{ item.device }}</span></button></form>{% endif %}</li>{% endfor %}</ul>
+    {% if devices|length > 1 %}{{ f.post(url_for('auth.end_session'), _('Terminar as outras'), class='btn btn-light') }}{% endif %}
+  </section>
+  <div>
+    <section class="card">
+      <h2>{{ _('Entrada em dois passos') }}</h2>
+      <p>{{ _('Ativa desde {date}.', date=current_user.two_step_since|attendance_local|d) if current_user.two_step_since else _('Além da palavra-passe, pede um código do seu telemóvel. Quem souber a sua palavra-passe não consegue entrar.') }}</p>
+      <a class="btn btn-light" href="{{ url_for('auth.two_step_page') }}">{{ _('Gerir') if current_user.two_step_since else _('Ativar') }}</a>
+    </section>
+    <section class="card">
+      <h2>{{ _('Os meus dados') }}</h2>
+      <p>{{ _('Uma cópia do que a aplicação guarda sobre si, em tabelas CSV, com os seus documentos.') }}</p>
+      <a class="btn btn-light" href="{{ url_for('auth.own_copy') }}">{{ _('Descarregar') }}</a>
+    </section>
+  </div>
 </div>
 {% endblock %}

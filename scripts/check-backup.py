@@ -5,6 +5,8 @@ Creates and removes only uniquely named Docker resources and temporary files.
 No backup, key, database, or container output is printed.
 """
 
+from datetime import date, datetime, timedelta
+import hashlib
 import os
 from pathlib import Path
 import secrets
@@ -57,6 +59,100 @@ def psql(name, database, sql):
 
 def query(name, database, sql):
     return docker("exec", name, "psql", "-U", "postgres", "-d", database, "-At", "-v", "ON_ERROR_STOP=1", "-c", sql).stdout.strip()
+
+
+def kept(names):
+    """What the retention should leave: seven days, then one archive for each of four weeks and three months."""
+    names = sorted(names, reverse=True)
+    day = {name: date.fromisoformat(name[11:21]) for name in names}
+    keep = {name for name in names if day[name] in sorted(set(day.values()), reverse=True)[:7]}
+    for period, limit in ((lambda value: value.isocalendar()[:2], 4), (lambda value: (value.year, value.month), 3)):
+        newest = {}
+        for name in names:
+            newest.setdefault(period(day[name]), name)
+        keep |= set(list(newest.values())[:limit])
+    return keep
+
+
+def check_schedule(image, network, uid, base, source, application, recipients, pgpass):
+    """The daily service: catches up, copies, removes old archives, and tells the application."""
+    global PHASE
+    from app import db
+    from app.services import backups as shown
+
+    def known():
+        with application.app_context():
+            state = shown.state()
+            result = state and (state.last.ok, state.last.copied, bool(state.good and state.good.size), state.wrong)
+            db.session.remove()
+            return result
+
+    PHASE = "preparing old archives"
+    first, second = base / "scheduled", base / "second-place"
+    first.mkdir(mode=0o700)
+    second.mkdir(mode=0o700)
+    today = datetime.now().date()
+    old = [f"bs-manager-{today - timedelta(days=days)}T02-30-{number:02d}Z-{'0' * 16}.age" for days in range(2, 120) for number in range(2 if days < 5 else 1)]
+    others = ["notes.txt", "bs-manager-before-update.age"]
+    mark = second / "bs-manager-second-place"
+    mark.touch()
+    for name in old + others:
+        (first / name).write_text("synthetic")
+        os.utime(first / name, (time.time() - 2 * 86400,) * 2)
+
+    def command(*options, places=(first, second), keys=recipients, readonly_copy=False):
+        return ["run", *options, "--network", network, "--user", uid, "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                "--env", "PGHOST=source", "--env", "PGUSER=postgres", "--env", "PGDATABASE=bs_manager", "--env", "PGPASSFILE=/run/pgpass",
+                "--env", "BACKUP_RECIPIENTS_FILE=/run/recipients", "--env", "TZ=Europe/Lisbon",
+                "--volume", f"{places[0]}:/backups", "--volume", f"{places[1]}:/copies" + (":ro" if readonly_copy else ""),
+                "--volume", f"{pgpass}:/run/pgpass:ro", "--volume", f"{keys}:/run/recipients:ro", image]
+
+    name = source + "-daily"
+    try:
+        PHASE = "running the daily backup"
+        docker(*command("--detach", "--init", "--name", name), "--schedule")
+        for _ in range(60):
+            if known() and len(list(second.glob("bs-manager-*.age"))) < len(old):
+                break
+            time.sleep(1)
+        time.sleep(1)
+        names = {path.name for path in first.iterdir()}
+        new = names - set(old) - set(others)
+        if known() != (True, True, True, False) or len(new) != 1:
+            raise CheckFailure("The daily backup did not run at once after days without one")
+        if names != kept(set(old) | new) | set(others):
+            raise CheckFailure("The daily backup kept the wrong archives")
+        if {path.name for path in second.iterdir()} != names - {"notes.txt"} | {mark.name}:
+            raise CheckFailure("The second place does not hold the same archives")
+        if len({hashlib.sha256((place / next(iter(new))).read_bytes()).hexdigest() for place in (first, second)}) != 1:
+            raise CheckFailure("The copy in the second place differs")
+        PHASE = "stopping and starting the daily backup"
+        started = time.monotonic()
+        docker("stop", name)
+        if time.monotonic() - started > 8 or docker("inspect", "--format", "{{.State.ExitCode}}", name).stdout.strip() != "0":
+            raise CheckFailure("The daily backup did not stop cleanly")
+        docker("start", name)
+        time.sleep(3)
+        if {path.name for path in first.iterdir()} != names or "every day at 02:30" not in docker("logs", name).stdout:
+            raise CheckFailure("A restart repeated a backup that was not due")
+    finally:
+        subprocess.run(["docker", "rm", "--force", name], capture_output=True, timeout=60)
+
+    PHASE = "checking that failures are told to the application"
+    broken = base / "not-a-recipient"
+    broken.write_text("not a key\n")
+    broken.chmod(0o600)
+    if docker(*command("--rm", keys=broken), check=False).returncode != 1 or known() != (False, False, True, True):
+        raise CheckFailure("A failed backup was not told to the application")
+    if docker(*command("--rm", readonly_copy=True), check=False).returncode != 2 or known() != (True, False, True, True):
+        raise CheckFailure("A missing copy was not told to the application")
+    mark.unlink()
+    before = set(second.iterdir())
+    if docker(*command("--rm"), check=False).returncode != 2 or known() != (True, False, True, True) or set(second.iterdir()) != before:
+        raise CheckFailure("A second place that is not mounted was used")
+    docker(*command("--rm", places=(first, "/dev/null")))
+    if known() != (True, False, True, True) or list(first.glob(".*")) or list(second.glob(".*")):
+        raise CheckFailure("A backup without a second place did not finish as expected")
 
 
 def main():
@@ -303,7 +399,10 @@ def main():
             if "freshness check passed" not in freshness.stdout:
                 raise CheckFailure("Freshness check did not pass for the new archive")
 
-            print("PASS: encrypted custom-format backup, private output permissions, corrupt/wrong-key rejection, disposable restore, full application schema/data, restored restricted-role login/readiness, attendance totals/history, leave decisions, foreign keys and audit triggers verified.")
+            check_schedule(image, network, backup_uid, temp, source_name, source_app, recipients, pgpass)
+            with source_app.app_context():db.engine.dispose()
+
+            print("PASS: daily schedule after missed days, verified second copy, retention, clean stop and failures told to the application; encrypted custom-format backup, private output permissions, corrupt/wrong-key rejection, disposable restore, full application schema/data, restored restricted-role login/readiness, attendance totals/history, leave decisions, foreign keys and audit triggers verified.")
     finally:
         for container in reversed(created_containers):
             subprocess.run(["docker", "rm", "--force", container], capture_output=True, timeout=60)

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Definições') }} · Management{% endblock %}
+{% macro number(name, label, unit, required=true, help=none) %}<div class="number-field">{{ f.text(form, field(name), label ~ ' (' ~ unit ~ ')', required=required, limit=5, mode='numeric', help=help) }}</div>{% endmacro %}
+{% block content %}
+<div class="page-intro"><div><h1>{{ _('Definições') }}</h1></div></div>
+<div class="grid settings-grid">
+<form method="post" class="card">
+  {{ f.hidden(form) }}
+  <h2>{{ _('Empresa') }}</h2>
+  {{ f.text(form, field(names.COMPANY), _('Nome da empresa'), required=true, limit=120, help=_('Aparece nos relatórios impressos.')) }}
+  <h2>{{ _('Contas novas') }}</h2>
+  <div class="grid grid-2">
+    {{ number(names.VACATION_DAYS, _('Férias por ano'), _('dias')) }}
+    <div class="number-field">{{ f.text(form, field(names.DAILY_MINUTES), _('Horas por dia de trabalho'), required=true, limit=6) }}</div>
+  </div>
+  <p class="form-help">{{ _('Quem já tem conta mantém os seus valores.') }}</p>
+  <h2>{{ _('Ausências') }}</h2>
+  {{ number(names.AWAY_LIMIT, _('Pessoas ausentes no mesmo dia'), _('máximo'), required=false, help=_('Avisa antes de aprovar mais uma ausência. Vazio, não avisa.')) }}
+  <h2>{{ _('Faturas, despesas e subscrições') }}</h2>
+  <div class="grid grid-2">
+    {{ f.select(form, field(names.VAT_RATE), _('Taxa de IVA habitual'), vat_rates) }}
+    {{ number(names.INVOICE_DAYS, _('Pagar faturas em'), _('dias')) }}
+    {{ number(names.TERM_MONTHS, _('Duração dos contratos'), _('meses')) }}
+    {{ number(names.NOTICE_DAYS, _('Aviso prévio'), _('dias')) }}
+    {{ number(names.PAYMENT_DAYS, _('Pagar subscrições em'), _('dias')) }}
+  </div>
+  <p class="form-help">{{ _('São os valores com que cada formulário começa. Podem mudar-se em cada registo.') }}</p>
+  <h2>{{ _('Segurança e dados pessoais') }}</h2>
+  {{ f.select(form, field(names.TWO_STEP), _('Quem tem de usar dois passos para entrar'), who, required=false, empty=_('Ninguém'), optional=false, help=_('Usam agora: {n} de {total} contas.', n=protected[0], total=protected[1])) }}
+  {{ number(names.RETENTION_YEARS, _('Guardar os dados de quem saiu'), _('anos'), help=_('A lei portuguesa pede os registos de tempos de trabalho durante cinco anos. Confirme o prazo com quem trata da contabilidade.')) }}
+  <div class="actions"><button class="btn btn-primary">{{ _('Guardar') }}</button></div>
+</form>
+<div>
+  <section class="card">
+    <h2>{{ _('Listas e valores') }}</h2>
+    <ul class="plain entry-list settings-links">
+      {% for endpoint, label in [('finance.categories', _('Categorias de despesa')), ('finance.rates', _('Valores de deslocação')), ('leave.holidays', _('Feriados')), ('leave.carryover', _('Férias transitadas')), ('admin.users', _('Utilizadores'))] %}<li><a href="{{ url_for(endpoint) }}">{{ label }}{{ icon('arrow') }}</a></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="card" id="copias">
+    <h2>{{ _('Cópias de segurança') }}</h2>
+    {% if backup is none %}<p>{{ _('Ainda não há nenhuma cópia automática. Quem trata do servidor pode ligá-las.') }}</p>
+    {% else %}
+    {% if backup.good %}<p>{{ _('Última cópia completa: {date} ({size}).', date=backup.good.finished_at|attendance_local|dt, size=backup.good.size|file_size) }}</p>{% endif %}
+    {% if backup.late %}<p class="notice is-late">{{ _('Passou mais de um dia e meio sem uma cópia completa.') if backup.good else _('Nenhuma cópia chegou ao fim.') }}</p>{% endif %}
+    {% if not backup.last.ok %}<p class="notice is-late">{{ _('A última tentativa falhou, em {date}.', date=backup.last.finished_at|attendance_local|dt) }}</p>
+    {% elif not backup.last.copied %}<p class="notice">{{ _('A última cópia só existe no servidor. Se ele avariar, perde-se.') }}</p>{% endif %}
+    {% if not backup.wrong %}<p class="muted">{{ _('Há também uma cópia no segundo local.') }}</p>{% endif %}
+    {% endif %}
+  </section>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('forms.js') }}" defer></script>{% endblock %}

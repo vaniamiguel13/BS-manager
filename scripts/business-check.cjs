@@ -5,6 +5,7 @@ const ignoredConsole=/^Viewport argument key "interactive-widget" not recognized
 // A refused form comes back with this status, which browsers report too. The steps below check what the page says.
 const refusedForm=/the server responded with a status of (400|409)/;
 const assert=require('node:assert/strict');
+const crypto=require('node:crypto');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
@@ -720,8 +721,99 @@ async function withoutScript(browser,name) {
   } finally {await context.close();}
 }
 
+// The code that an authenticator app shows for this key.
+function appCode(key,ahead=0) {
+  const letters='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',bits=[...key.replace(/\s/g,'')].map(letter=>letters.indexOf(letter).toString(2).padStart(5,'0')).join('');
+  const step=Buffer.alloc(8);step.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)+ahead));
+  const digest=crypto.createHmac('sha1',Buffer.from(bits.match(/.{8}/g).map(byte=>parseInt(byte,2)))).update(step).digest(),start=digest[19]&15;
+  return String((digest.readUInt32BE(start)&0x7fffffff)%1e6).padStart(6,'0');
+}
+// A new colleague from a file to a protected account, and what is erased long after they leave. On the phone, the colleague has no JavaScript.
+async function accounts(browser,page,engine,phone) {
+  const key=engine+(phone?'phone':'desktop'),name='Nova '+key,email='nova-'+key+'@example.invalid',password='synthetic-colleague-password';
+  await page.goto(base+'/admin/utilizadores/importar');
+  await page.locator('#file').setInputFiles({name:'equipa.csv',mimeType:'text/csv',buffer:Buffer.from(`Nome;Email;Função\n${name};${email};Investigação\n`)});
+  await page.getByRole('button',{name:'Ver o que vai ser criado'}).click();
+  await page.getByRole('button',{name:'Criar contas'}).click();
+  await told(page,'Contas criadas: 1.');
+  const link=await page.locator('.link-row',{hasText:email}).locator('input').inputValue();
+  assert(link.startsWith(base+'/entrar/'));
+  await capture(page,key+'-links');
+
+  const colleague=await browser.newContext({viewport:page.viewportSize(),javaScriptEnabled:!phone,reducedMotion:'reduce'});
+  try {
+    const own=await colleague.newPage();own.setDefaultTimeout(12000);
+    const enter=async()=>{await own.goto(base+'/login');await own.locator('[name=email]').fill(email);await own.locator('[name=password]').fill(password);await own.getByRole('button',{name:'Entrar',exact:true}).click();};
+    await own.goto(link);
+    await own.locator('[name=new_password]').fill(password);
+    await own.locator('[name=confirm_password]').fill(password);
+    await own.getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(own,'Palavra-passe guardada.');
+    assert.equal((await own.goto(link)).status(),410,'A link works once');
+    await enter();
+    await own.waitForURL(base+'/');
+    await own.goto(base+'/perfil/dois-passos');
+    await own.locator('[name=current_password]').fill(password);
+    await own.getByRole('button',{name:'Continuar',exact:true}).click();
+    const image=await own.locator('.qr svg').boundingBox();
+    assert(image.width>=200 && Math.abs(image.width-image.height)<2,'The image to read with the phone is whole');
+    const setup=await own.locator('.setup-key').textContent();
+    await own.locator('#code').fill(appCode(setup));
+    await own.getByRole('button',{name:'Ativar',exact:true}).click();
+    await told(own,'Entrada em dois passos ativada.');
+    assert.equal(await own.locator('.recovery-codes code').count(),8);
+    const spare=await own.locator('.recovery-codes code').first().textContent();
+    await colleague.clearCookies();
+    await enter();
+    await own.locator('[name=code]').fill(appCode(setup,1));
+    await own.getByRole('button',{name:'Entrar',exact:true}).click();
+    await own.waitForURL(base+'/');
+    await colleague.clearCookies();
+    await enter();
+    await own.locator('[name=code]').fill(spare);
+    await own.getByRole('button',{name:'Entrar',exact:true}).click();
+    await own.waitForURL(base+'/');
+    await own.goto(base+'/perfil');
+    await own.getByText('Esta sessão',{exact:true}).waitFor();
+    await own.getByRole('button',{name:'Terminar as outras'}).click();
+    await told(own,'As outras sessões terminaram.');
+    assert.equal(await own.locator('#sessoes li').count(),1);
+    const download=own.waitForEvent('download');
+    await own.getByRole('link',{name:'Descarregar',exact:true}).click();
+    assert.match((await download).suggestedFilename(),/^os-meus-dados-.*\.zip$/);
+    await own.goto(base+'/perfil');
+    await capture(own,key+'-profile');
+  } finally {await colleague.close();}
+
+  await page.goto(base+'/admin/utilizadores');
+  await page.locator('tr',{hasText:email}).getByRole('link',{name:'Editar'}).click();
+  await page.locator('[name=active]').uncheck();
+  await page.locator('[name=left_on]').fill('2015-03-31');
+  await page.getByRole('button',{name:'Guardar',exact:true}).click();
+  await told(page,'Utilizador guardado.');
+  await page.goto(base+'/gestao/dados-pessoais');
+  await page.locator('.entry-row',{hasText:name}).getByRole('link',{name:/Apagar os dados pessoais/}).click();
+  await page.locator('#email').fill(email);
+  await page.getByRole('button',{name:'Apagar os dados pessoais',exact:true}).click();
+  await told(page,'Os dados pessoais foram apagados.');
+  assert.equal(await page.getByText(name,{exact:true}).count(),0);
+
+  await page.goto(base+'/financas/categorias/nova');
+  await page.locator('#name').fill('Categoria '+key);
+  await save(page);
+  await told(page,'Categoria guardada.');
+  await page.goto(base+'/gestao/definicoes');
+  await capture(page,key+'-settings');
+  if(engine==='chromium' && !phone) { // Settings are one set for everyone, so only one of the four changes them.
+    await page.locator('#people_retention_years').fill('6');
+    await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(page,'Definições guardadas.');
+    assert.equal(await page.locator('#people_retention_years').inputValue(),'6');
+  }
+}
+
 // Who signs in, what they do, and the themes on a computer and on a phone.
-const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark'],['admin',time,'dark','light'],['admin',notices,'light','dark']];
+const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light'],['people',staff,'light','dark'],['admin',time,'dark','light'],['admin',notices,'light','dark'],['admin',accounts,'dark','light']];
 async function run(engine,name) {
   const browser=await engine.launch({headless:true});
   const jobs=flows.flatMap(([person,flow,...themes])=>[{width:1440,height:1000},{width:390,height:844}].map((viewport,index)=>async()=>{
@@ -743,6 +835,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, breaks, office days, half days, a repeating meeting and a month from confirmed to closed, notifications, search, saved filters, hidden cards, the weekly report and the history, import, projects, timesheet, own details, events, saved filters and search without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, a new colleague from record to approved holiday, breaks, office days, half days, a repeating meeting and a month from confirmed to closed, notifications, search, saved filters, hidden cards, the weekly report and the history, a new account from a file to two-step sign-in, sessions, a copy of personal data, erasing someone who left, categories and settings, import, projects, timesheet, own details, events, saved filters and search without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

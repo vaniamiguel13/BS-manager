@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Ligações para entrar') }} · Management{% endblock %}
+{% block content %}
+<a class="back-link" href="{{ url_for('admin.users') }}">{{ icon('back') }}{{ _('Utilizadores') }}</a>
+<div class="page-intro"><div><h1>{{ _('Ligações para entrar') }}</h1></div></div>
+<section class="card">
+{% if links %}
+  <p>{{ _('Envie a cada pessoa só a sua ligação. Quem a abrir escolhe a palavra-passe dessa conta. Funciona uma vez e durante {n} dias.', n=days) }}</p>
+  <ul class="plain entry-list">{% for user, link in links %}<li class="entry-row link-row"><div><label for="link-{{ user.id }}"><strong>{{ user.name }}</strong> <span class="entry-note">{{ user.email }}</span></label><input id="link-{{ user.id }}" readonly value="{{ link }}" autocomplete="off" data-select></div>
+    <button type="button" class="btn btn-light" data-copy="link-{{ user.id }}" data-copied="{{ _('Copiada') }}" hidden>{{ icon('copy') }}<span role="status">{{ _('Copiar') }}</span><span class="visually-hidden"> {{ user.name }}</span></button></li>{% endfor %}</ul>
+{% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('check') }}</span><h3>{{ _('Todas as pessoas já escolheram a palavra-passe') }}</h3></div>{% endif %}
+</section>
+{% endblock %}

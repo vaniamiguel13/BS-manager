@@ -192,14 +192,22 @@ in each version. Administrators also choose, per person, who may view or edit th
 Finance and People areas. Migration `0005_feedback` adds
 both features and changes no existing records.
 
-Administrators create/deactivate accounts, change roles and reset passwords.
+Administrators create/deactivate accounts, one by one or from a CSV file, change roles and
+reset passwords. A new account can choose its own password with a link that works once.
 Password and access changes revoke existing sessions. Users may change their
 own password; trusted operators have an interactive `reset-password` recovery
 command. The database shares login throttling across workers. See the
 [operations guide](docs/OPERATIONS.md) for recovery and the prepared HTTPS overlay.
 
+Each person can add a second step to their sign-in with an authenticator app, see where they
+are signed in, and download what the app keeps about them. Administrators set the company's
+values in Definições, can require the second step, and can erase who someone was some years
+after they left. Migration `0013_security` adds this. It keeps every existing record and signs
+everyone out once.
+
 Backups use a public age recipient, streaming a PostgreSQL custom dump directly
 into encryption. The optional backup profile never receives the decryption key.
+`docker-compose.backup.yml` adds a daily backup with a second copy.
 See [backup/recovery](docs/BACKUP_RECOVERY.md) for setup, failure/freshness checks,
 full-schema restore rehearsal and remaining off-host responsibilities.
 

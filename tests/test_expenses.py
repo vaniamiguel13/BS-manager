@@ -433,7 +433,7 @@ def test_the_database_refuses_impossible_expenses(money):
     good = {"kind": "empresa", "person_id": ids["finance"], "description": "X", "category": "software", "spent_on": date(2026, 3, 1), "total_cents": 100, "vat_rate": "23",
             "vat_cents": 19, "status": "aprovada"}
     from sqlalchemy.exc import IntegrityError
-    for wrong in ({"vat_cents": 101}, {"total_cents": 0}, {"status": "pendente", "paid_on": date(2026, 3, 1)}, {"kind": "deslocacao"}, {"eligible_cents": 5}, {"category": "nada"}):
+    for wrong in ({"vat_cents": 101}, {"total_cents": 0}, {"status": "pendente", "paid_on": date(2026, 3, 1)}, {"kind": "deslocacao"}, {"eligible_cents": 5}):
         with app.app_context(), pytest.raises(IntegrityError):
             db.session.add(Expense(**{**good, **wrong}))
             db.session.commit()
