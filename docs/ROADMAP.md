@@ -438,6 +438,14 @@ sooner.
 | Adversarial query parameters (`endpoint`, `_method`, `_scheme`, `_external`) on paginated and CSV-exporting pages | Replaced untrusted `url_for(..., **request.args)` unpacking with a dedicated `query_url` helper so query parameters can never collide with Flask routing arguments |
 | SQL query counts on team and administration views | Batched multi-person hours and vacation balance queries so `/picagens/equipa`, `/gestao/semana`, `/admin/utilizadores` and `/ferias/transitar` run in a constant number of queries regardless of team size |
 
+### Round 6: Anonymisation, access-revocation and concurrency lock hardening (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Personal data copy and anonymisation across phone numbers, personal documents and training history | Deduplicated multi-edition document files in ZIP exports, marked `StaffRecord.phone` private, scrubbed historical phone/document/training details on anonymisation and blocked writing new staff records, trainings or checklists onto anonymised accounts |
+| Access revocation on CRM event links and follow-up notifications | Prevented users without Comercial access from unlinking an event's organisation, and cleared `step-given` notifications when Comercial access is removed |
+| Row-lock ordering and concurrent deletes on PostgreSQL | Locked opposite-direction project merges in ascending ID order, aligned grant parent-first locking on line/deadline edits, and re-fetched child records after parent/user locks in checklist, comment, medical-document and holiday routes |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
