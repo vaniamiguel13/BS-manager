@@ -475,6 +475,13 @@ sooner.
 | SQL query counts and latency across 49 routes at 45-person scale | Eliminated O(N×M) N+1 queries on `/financas/financiamentos` by eager-loading grant lines/deadlines and aggregating approved spend per line in one SQL query (cutting 86 queries at 25 grants down to a constant count) |
 | Local Docker Compose check (`scripts/check-compose.py`) and PostgreSQL 17 CI runner timeout | Verified fresh Compose init, migrations, login, persistence and HTTPS overlay locally; backed the disposable CI PostgreSQL container with `--tmpfs` so the 844-test PostgreSQL suite finishes well within CI timeouts |
 
+### Round 11: Leave away-limit holiday handling and accountant ZIP edge cases (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Away-limit overlap warnings on holidays | Excluded national and company holidays from `leave.away()` crowded-day warnings so holidays are not flagged as over-limit working days |
+| Accountant ZIP pack timestamps and eager loading | Clamped `ZipInfo` timestamps to 1980+ so pre-1980 historical months do not raise `ValueError`, and eager-loaded expense projects and credit-note invoices |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
