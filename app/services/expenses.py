@@ -14,13 +14,20 @@ from .subscriptions import AHEAD, add_months
 NEAR = 80
 
 
-def names(column):
-    """Texts already used in a field, to suggest them again."""
-    return [value for value, in db.session.query(column).filter(column != "").distinct().order_by(column)]
+def names(column, owner):
+    """Texts already used in a field, to suggest them again. Without Finance access, only this person's own."""
+    found = db.session.query(column).filter(column != "")
+    if not current_user.can("financas"):
+        found = found.filter(owner == current_user.id)
+    return [value for value, in found.distinct().order_by(column)]
 
 
 def projects():
-    return sorted({*names(Expense.project), *names(TaskEntry.project)}, key=str.casefold)
+    return sorted({*names(Expense.project, Expense.person_id), *names(TaskEntry.project, TaskEntry.user_id)}, key=str.casefold)
+
+
+def suppliers():
+    return names(Expense.supplier, Expense.person_id)
 
 
 def sees(user, expense):

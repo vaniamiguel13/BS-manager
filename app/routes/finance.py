@@ -148,7 +148,7 @@ def edit_recurring(cost_id=None):
             expenses.refill(cost, day)
             return done("Despesa recorrente guardada.", "finance.recurring")
     return form_page(form, "_recurring", _("Editar despesa recorrente") if cost else _("Nova despesa recorrente"), url_for("finance.recurring"), categories=CATEGORIES,
-                     vat_rates=VAT_RATES, intervals=INTERVALS, projects=expenses.projects(), suppliers=expenses.names(Expense.supplier), cost=cost)
+                     vat_rates=VAT_RATES, intervals=INTERVALS, projects=expenses.projects(), suppliers=expenses.suppliers(), cost=cost)
 
 
 # ── Travel rates ──

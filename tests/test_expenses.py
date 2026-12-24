@@ -6,7 +6,7 @@ from datetime import date, datetime
 import pytest
 
 from app import db
-from app.models import AreaAccess, Budget, Expense, GrantDeadline, GrantLine, RecordChange, RecurringCost, TravelRate, User
+from app.models import AreaAccess, Budget, Expense, GrantDeadline, GrantLine, RecordChange, RecurringCost, TaskEntry, TravelRate, User
 from app.money import vat_added, vat_within
 
 from test_customers import PDF, add, version  # noqa: F401
@@ -103,6 +103,21 @@ def test_a_claim_is_private_to_its_author_and_finance(money):
     stranger, viewer = login(app, "other"), login(app, "viewer")
     assert {client.post(f"/despesas/{expense_id}/{name}", data={"version": 1, "decision": "aprovar"}).status_code for name in posts for client in (stranger, viewer)} == {403}
     assert read(app, Expense, expense_id, "status") == ("pendente",)
+
+
+def test_suggestions_do_not_reveal_the_work_of_others(money):
+    app, ids = money
+    with app.app_context():
+        db.session.add_all([TaskEntry(user_id=ids["worker"], date=date(2026, 3, 1), title="X", project="Projeto do worker"),
+                            TaskEntry(user_id=ids["other"], date=date(2026, 3, 1), title="Y", project="Projeto secreto")])
+        db.session.commit()
+    finance = login(app, "finance")
+    cost(finance, supplier="Fornecedor secreto", project="Outro secreto")
+    claim(login(app), supplier="Loja do worker")
+    page = login(app).get("/despesas/nova").text
+    assert "Projeto do worker" in page and "Loja do worker" in page and "secreto" not in page
+    page = finance.get("/despesas/empresa/nova").text
+    assert all(name in page for name in ("Projeto do worker", "Projeto secreto", "Outro secreto", "Fornecedor secreto", "Loja do worker"))
 
 
 # ── Claims ──

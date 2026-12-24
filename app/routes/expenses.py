@@ -102,7 +102,7 @@ def _claim_page(form, expense, heading, travel, **values):
     back = url_for("expenses.show", expense_id=expense.id) if expense else url_for("expenses.index")
     return render_template("form.html", form=form, heading=heading, part="expenses/_travel.html" if travel else "expenses/_claim.html", upload=True,
                            button=_("Guardar") if expense else _("Enviar para aprovação"), back=local_target(request.values.get("next"), back), expense=expense,
-                           categories=CATEGORIES, vat_rates=VAT_RATES, projects=expenses.projects(), suppliers=expenses.names(Expense.supplier), **values), form.status
+                           categories=CATEGORIES, vat_rates=VAT_RATES, projects=expenses.projects(), suppliers=expenses.suppliers(), **values), form.status
 
 
 def _save_claim(form, expense, kind, values, stored):
@@ -279,7 +279,7 @@ def company():
     pending = Expense.query.filter(Expense.status == Expense.PENDING, Expense.person_id != current_user.id).options(db.joinedload(Expense.person)) \
         .order_by(Expense.created_at).all() if can_manage() else []
     return render_template("expenses/company.html", page=found.paginate(per_page=PAGE, error_out=False), total=expenses.total(found), filters=filters, states=STATES,
-                           expense_states=Expense.STATES, categories=CATEGORIES, kinds=Expense.KINDS, projects=expenses.names(Expense.project), pending=pending, day=day,
+                           expense_states=Expense.STATES, categories=CATEGORIES, kinds=Expense.KINDS, projects=expenses.names(Expense.project, Expense.person_id), pending=pending, day=day,
                            can_manage=can_manage(), any_items=Expense.query.first() is not None)
 
 
@@ -342,5 +342,5 @@ def edit_company(expense_id=None):
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Editar despesa") if expense else _("Nova despesa da empresa"), part="expenses/_company.html", upload=True,
                            back=local_target(request.values.get("next"), url_for("expenses.show", expense_id=expense.id) if expense else url_for("expenses.company")),
-                           expense=expense, line=line, categories=CATEGORIES, vat_rates=VAT_RATES, projects=expenses.projects(), suppliers=expenses.names(Expense.supplier),
+                           expense=expense, line=line, categories=CATEGORIES, vat_rates=VAT_RATES, projects=expenses.projects(), suppliers=expenses.suppliers(),
                            grant_lines=lines), form.status
