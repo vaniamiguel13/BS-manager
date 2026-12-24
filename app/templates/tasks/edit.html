@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% from "_macros.html" import csrf %}
-{% block title %}{{ _('Tarefa') }} · Management{% endblock %}
+{% block title %}{{ _('Registo de trabalho') }} · Management{% endblock %}
 {% block content %}
-<h1>{{ _('Editar tarefa') if task else _('Registar tarefa') }}</h1>
+<h1>{{ _('Editar registo de trabalho') if task else _('Registar trabalho') }}</h1>
 {% set values = submitted if submitted is not none else none %}
 {% set base = task or source %}
 {% set selected_user = values.get('user_id', base.user_id if base else default_user_id) if values is not none else (base.user_id if base else default_user_id) %}
@@ -10,6 +10,7 @@
 <form method="post" class="card form-narrow">
   {{ csrf() }}
   {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
+  {% if planned %}<input type="hidden" name="tarefa" value="{{ planned.id }}"><p class="notice">{{ _('Estas horas contam para a tarefa') }} <a href="{{ url_for('todo.show', task_id=planned.id) }}">{{ planned.title }}</a>.</p>{% endif %}
   {% if current_user.is_admin %}
   <label>{{ _('Colaborador') }}
     <select name="user_id" required>
@@ -20,13 +21,13 @@
   {% endif %}
   <div class="grid grid-2">
     <label>{{ _('Data') }} <input type="date" name="date" required value="{{ values.get('date', (task.date if task else default_date).isoformat()) if values is not none else (task.date if task else default_date).isoformat() }}"></label>
-    <label>{{ _('Horas') }} <input type="number" name="hours" inputmode="decimal" min="0" max="24" step="any" value="{{ values.get('hours', base.hours if base else '') if values is not none else (base.hours if base else '') }}" placeholder="{{ _('ex.: 1.5') }}"></label>
+    <label>{{ _('Horas') }} <input name="hours" inputmode="decimal" maxlength="6" autocomplete="off" value="{{ values.get('hours', '') if values is not none else (base.hours|edit_hours if base else '') }}" placeholder="{{ _('ex.: 1:30') }}"></label>
   </div>
-  <label>{{ _('Projeto / cliente') }}
-    <input name="project" list="projects" maxlength="120" value="{{ values.get('project', base.project if base else '') if values is not none else (base.project if base else '') }}">
-    <datalist id="projects">{% for p in projects %}<option value="{{ p }}">{% endfor %}</datalist>
+  {% set chosen = values.get('project_id', '') if values is not none else (base or planned).project_id if base or planned else request.args.get('projeto', '') %}
+  <label>{{ _('Projeto') }}
+    <select name="project_id"><option value="">{{ _('Sem projeto') }}</option>{% for item in projects %}<option value="{{ item.id }}" {{ 'selected' if chosen|string == item.id|string }}>{{ item.name }}</option>{% endfor %}</select>
   </label>
-  <label>{{ _('Tarefa') }} <input name="title" required maxlength="200" value="{{ values.get('title', base.title if base else '') if values is not none else (base.title if base else '') }}" placeholder="{{ _('Resumo do que foi feito') }}"></label>
+  <label>{{ _('Tarefa') }} <input name="title" required maxlength="200" value="{{ values.get('title', '') if values is not none else (base or planned).title if base or planned else '' }}" placeholder="{{ _('Resumo do que foi feito') }}"></label>
   <label>{{ _('Descrição') }} <textarea name="description" rows="5" maxlength="10000" placeholder="{{ _('Detalhes, notas, próximos passos…') }}">{{ values.get('description', base.description if base else '') if values is not none else (base.description if base else '') }}</textarea></label>
   <div class="actions">
     <button class="btn btn-primary">{{ _('Guardar') }}</button>

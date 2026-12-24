@@ -2,8 +2,8 @@
 
 BS-manager is a small internal staff-management prototype. Its initial scope is
 attendance, work logs, leave and absences, the team calendar, and account
-administration. Customers, sales opportunities, subscriptions and finance were added
-next. The other modules follow the [roadmap](docs/ROADMAP.md).
+administration. Customers, sales opportunities, subscriptions, finance and projects
+were added next. The other modules follow the [roadmap](docs/ROADMAP.md).
 
 ## Status and safety
 
@@ -168,7 +168,7 @@ These defaults need company confirmation before official timekeeping use.
 Everyone can send feedback from any page. It records the page and browser; administrators
 see the list, set a status and reply. “Novidades” in the account menu lists what changed
 in each version. Administrators also choose, per person, who may view or edit the Sales,
-Finance and People areas. Those areas have no pages yet. Migration `0005_feedback` adds
+Finance and People areas. The People area has no pages yet. Migration `0005_feedback` adds
 both features and changes no existing records.
 
 Administrators create/deactivate accounts, change roles and reset passwords.
@@ -190,7 +190,7 @@ docker compose -f docker-compose.yml -f docker-compose.demo.yml exec web flask -
 ```
 
 What it does: marks the instance as a demo and adds invented people, attendance, work
-logs, leave, events and feedback. Run the second command again to bring them up to today;
+logs, leave, events, feedback, customers, money, projects and tasks. Run the second command again to bring them up to today;
 it never changes existing records. It needs an active administrator, and refuses to run
 without the demo mark (`DEMO_INSTANCE=1`). Never mark an instance that holds real data.
 

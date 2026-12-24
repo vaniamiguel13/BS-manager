@@ -11,7 +11,7 @@
     <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Categoria') }}</th><th>{{ _('Valor') }}</th><th>{{ _('Início') }}</th><th>{{ _('Fim') }}</th></tr></thead>
     <tbody>{% for item in costs %}<tr{% if item.ends_on and item.ends_on < day %} class="inactive"{% endif %}>
       <td class="data-main">{% if can_manage %}<a href="{{ url_for('finance.edit_recurring', cost_id=item.id) }}">{{ item.description }}</a>{% else %}<strong>{{ item.description }}</strong>{% endif %}{% if item.supplier %}<span class="entry-note">{{ item.supplier }}</span>{% endif %}</td>
-      <td data-label="{{ _('Categoria') }}">{{ _(categories[item.category]) }}{% if item.project %}<span class="entry-note">{{ item.project }}</span>{% endif %}</td>
+      <td data-label="{{ _('Categoria') }}">{{ _(categories[item.category]) }}{% if item.project %}<span class="entry-note">{{ item.project.name }}</span>{% endif %}</td>
       <td data-label="{{ _('Valor') }}" class="data-number">{{ item.total_cents|money }}<span class="entry-note">{{ _(intervals[item.interval]) }}</span></td>
       <td data-label="{{ _('Início') }}">{{ item.starts_on|d }}</td>
       <td data-label="{{ _('Fim') }}">{{ item.ends_on|d or '—' }}</td></tr>{% endfor %}</tbody>

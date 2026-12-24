@@ -7,7 +7,9 @@ from flask_migrate import upgrade
 from sqlalchemy import select
 
 from app import create_app, db
-from app.models import TaskEntry, User
+from app.models import Project, TaskEntry, User
+
+from conftest import add_project
 
 
 ADMIN_PASSWORD = "synthetic-admin-password"
@@ -46,7 +48,7 @@ def login(app, email, password):
 
 
 def task_form(**overrides):
-    form = {"date": "2026-03-10", "project": "Synthetic Project", "title": "Synthetic task",
+    form = {"date": "2026-03-10", "project_id": "", "title": "Synthetic task",
             "description": "Synthetic detail", "hours": "1.5"}
     form.update(overrides)
     return form
@@ -56,6 +58,7 @@ def add_task(user_id, **overrides):
     values = {"date": date(2026, 3, 10), "project": "Synthetic Project", "title": "Synthetic task",
               "description": "Synthetic detail", "hours": 1.5}
     values.update(overrides)
+    values["project"] = add_project(values["project"], user_id)
     task = TaskEntry(user_id=user_id, **values)
     db.session.add(task)
     db.session.commit()
@@ -77,9 +80,13 @@ def test_employee_crud_own_scope_and_project_suggestions_are_private(task_app):
     assert b"Other Private Project" not in create_page.data
 
     assert client.get(f"/tarefas/{own_id}/editar").status_code == 200
-    assert client.post("/tarefas/nova", data=task_form(project="Own new project")).status_code == 302
     with app.app_context():
-        created = db.session.scalar(select(TaskEntry).where(TaskEntry.title == "Synthetic task", TaskEntry.project == "Own new project"))
+        own, private = (Project.query.filter_by(name=name).one().id for name in ("Worker Private Project", "Other Private Project"))
+    assert client.post("/tarefas/nova", data=task_form(project_id=own, title="In a project")).status_code == 302
+    refused = client.post("/tarefas/nova", data=task_form(project_id=private))
+    assert refused.status_code == 400 and "Escolha um projeto da lista." in refused.text and "Other Private Project" not in refused.text
+    with app.app_context():
+        created = db.session.scalar(select(TaskEntry).where(TaskEntry.title == "In a project", TaskEntry.project_id == own))
         assert created.user_id == ids["worker"]
 
     assert client.post(f"/tarefas/{own_id}/editar", data=task_form(title="Updated by worker")).status_code == 302
@@ -117,8 +124,11 @@ def test_admin_filters_users_projects_and_can_create_for_selected_employee(task_
 
     all_rows = client.get("/tarefas/?mes=2026-03")
     assert b"Worker entry" in all_rows.data and b"Other entry" in all_rows.data
-    filtered = client.get("/tarefas/?mes=2026-03&user=" + str(ids["worker"]) + "&projeto=Worker%20Project")
-    assert b"Worker entry" in filtered.data and b"Other entry" not in filtered.data
+    with app.app_context():
+        project_id = Project.query.filter_by(name="Worker Project").one().id
+    for query in (f"user={ids['worker']}&projeto={project_id}", f"projeto={project_id}"):
+        filtered = client.get("/tarefas/?mes=2026-03&" + query)
+        assert b"Worker entry" in filtered.data and b"Other entry" not in filtered.data
     create_page = client.get("/tarefas/nova")
     assert b"Worker Project" in create_page.data and b"Other Project" in create_page.data
     assert client.post("/tarefas/nova", data=task_form(user_id="999999")).status_code == 400
@@ -131,14 +141,14 @@ def test_admin_filters_users_projects_and_can_create_for_selected_employee(task_
 @pytest.mark.parametrize("form", [
     task_form(date=""), task_form(date="not-a-date"), task_form(hours="NaN"), task_form(hours="Infinity"),
     task_form(hours="-0.1"), task_form(hours="24.1"), task_form(title=" "),
-    task_form(description="x" * 10001), task_form(project="x" * 121), task_form(title="x" * 201),
+    task_form(hours="1:75"), task_form(hours="x"), task_form(description="x" * 10001), task_form(project_id="999999"), task_form(title="x" * 201),
 ])
 def test_invalid_worklog_fields_return_400_and_preserve_submission(task_app, form):
     app, _ = task_app
     client = login(app, "worker@example.invalid", WORKER_PASSWORD)
     response = client.post("/tarefas/nova", data=form)
     assert response.status_code == 400
-    assert form.get("project", "Synthetic Project").encode()[:80] in response.data
+    assert form["title"].strip()[:80] in response.text and form["description"][:80] in response.text
     with app.app_context():
         assert db.session.scalar(select(db.func.count()).select_from(TaskEntry)) == 0
 
@@ -172,7 +182,9 @@ def test_export_filters_and_formula_escapes_all_user_text_and_disables_caching(t
     assert exported_rows["Other task"][4] == "'-unsafe"
 
     worker = login(app, "worker@example.invalid", WORKER_PASSWORD)
-    filtered = worker.get("/tarefas/exportar?mes=2026-03&projeto=%3D2%2B2")
+    with app.app_context():
+        project_id = Project.query.filter_by(name="=2+2").one().id
+    filtered = worker.get(f"/tarefas/exportar?mes=2026-03&projeto={project_id}")
     filtered_rows = list(csv.reader(io.StringIO(filtered.data.decode("utf-8-sig")), delimiter=";"))
     assert len(filtered_rows) == 2
     assert filtered_rows[1][2:5] == ["'=2+2", "'+cmd", "'@SUM(1,1)"]
@@ -185,3 +197,12 @@ def test_task_rejects_dates_outside_readable_reports(task_app, value):
     assert client.post('/tarefas/nova', data=task_form(date=value)).status_code == 400
     with app.app_context():
         assert TaskEntry.query.count() == 0
+
+
+@pytest.mark.parametrize("typed, hours", [("1:30", 1.5), ("1h30", 1.5), ("1,5", 1.5), (".5", .5), ("90m", 1.5), ("8", 8), ("0:07", 7 / 60), ("", 0), ("24", 24)])
+def test_hours_can_be_written_in_several_ways(task_app, typed, hours):
+    app, _ids = task_app
+    client = login(app, "worker@example.invalid", WORKER_PASSWORD)
+    assert client.post("/tarefas/nova", data=task_form(hours=typed)).status_code == 302
+    with app.app_context():
+        assert TaskEntry.query.one().hours == pytest.approx(hours)

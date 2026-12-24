@@ -20,6 +20,7 @@
     {% if may_restore %}
     <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
       {% if can_edit %}<a href="{{ url_for('calendar.new_event', organizacao=organisation.id) }}">{{ _('Marcar reunião') }}</a>
+      <a href="{{ url_for('projects.edit', organizacao=organisation.id) }}">{{ _('Criar projeto') }}</a>
       <a href="{{ url_for('customers.merge', organisation_id=organisation.id) }}">{{ _('Juntar um duplicado') }}</a>{% endif %}
       {{ f.post(url_for('customers.archive', organisation_id=organisation.id), _('Reativar') if organisation.archived_at else _('Arquivar'), organisation.version, confirm=none if organisation.archived_at else _('Arquivar esta organização? O histórico fica guardado.')) }}
     </div></details>
@@ -111,6 +112,13 @@
       {% endfor %}
     </ul>
     {% else %}<p class="muted">{{ _('Sem subscrições.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if projects %}
+  <section class="card" id="projetos">
+    <div class="card-header"><h2>{{ _('Projetos') }}</h2>{% if can_edit %}<a class="btn btn-light btn-sm" href="{{ url_for('projects.edit', organizacao=organisation.id) }}">{{ _('+ Novo') }}<span class="visually-hidden"> {{ _('projeto') }}</span></a>{% endif %}</div>
+    <ul class="plain entry-list">{% for item in projects %}<li class="entry-row"><div><a href="{{ url_for('projects.show', project_id=item.id) }}"><strong>{{ item.name }}</strong></a>{% if item.lead %}<span class="entry-note">{{ item.lead.name }}</span>{% endif %}</div><div class="entry-side"><span class="badge badge-project-{{ item.status }}">{{ _(item.STATES[item.status]) }}</span></div></li>{% endfor %}</ul>
   </section>
   {% endif %}
 

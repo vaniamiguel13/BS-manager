@@ -82,6 +82,10 @@
 <div class="workspace-main">
 <main class="container" id="main-content">
   {% if not current_user.is_authenticated %}<div class="guest-language">{{ language_switch() }}{{ theme_switch() }}</div>{% endif %}
+  {% if timer %}
+  <div class="timer-strip"><span class="live-dot" aria-hidden="true"></span><a href="{{ url_for('todo.show', task_id=timer.task_id) }}">{{ timer.task.title }}</a><strong data-live="{{ timer.elapsed.total_seconds()|int }}" data-live-format="hms">{{ timer.elapsed|hours }}</strong>
+    <form method="post" action="{{ url_for('todo.stop_timer') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ language_return_url() }}"><button class="btn btn-light btn-sm">{{ icon('stop') }}{{ _('Parar') }}<span class="visually-hidden"> {{ _('o temporizador') }}</span></button></form></div>
+  {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% for category, message in messages %}
       <div class="flash flash-{{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ _(message) }}</div>
@@ -104,6 +108,7 @@
 {% endif %}
 <script src="{{ asset('theme.js') }}" defer></script>
 <script src="{{ asset('app.js') }}" defer></script>
+{% if timer or ep == 'dashboard.index' %}<script src="{{ asset('live.js') }}" defer></script>{% endif %}
 {% if request.blueprint == 'leave' %}<script type="application/json" id="ui-translations">{{ client_messages|tojson }}</script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>

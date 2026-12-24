@@ -1,7 +1,7 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 4 are built. The demo has not been updated yet.
-Releases 5 to 9 are planned, and are built in order without waiting between them.
+Updated: 2026-12-24. Releases 1 to 5 are built. The demo has not been updated yet.
+Releases 6 to 9 are planned, and are built in order without waiting between them.
 
 ## How we decide
 
@@ -141,7 +141,6 @@ Finanças, for people given that area.
 - A bank movement belongs to one invoice payment or one expense. The app only suggests,
   and importing the same movements twice adds nothing. Column names of common Portuguese
   exports are recognised, but no real statement has been tried yet.
-- Projects are free text until Release 5.
 
 4.12 is open. It needs a contract and an account with the certified provider.
 
@@ -165,6 +164,26 @@ Data: `expense` (claims, trips and bills), `travel_rate`, `recurring_cost`, `inv
 
 ## Release 5: Projects and tasks
 
+Built on 2026-12-24 with migration `0009_projects`. Projects, tasks and the timesheet are
+for everyone. The result of projects is under Finanças.
+
+- Only the people of a project and administrators can open it. Its lead or an administrator
+  changes the plan, the people and the milestones. Anyone can create a project.
+- Names typed in the work log, expenses and budgets became projects. Spellings that differ
+  only in capitals, accents or spaces were joined, whoever used a name became a member, and
+  what was typed is kept. The new projects have no lead, so an administrator should choose one.
+  Duplicates can be joined.
+- The customer of a project is shown to Comercial, the agreed value to Comercial or Finanças,
+  and expenses and margin to Finanças. The cost of people's time is not included.
+- A task can exist without a project. Then only its author, the person who has to do it and
+  administrators see it.
+- Finishing a repeating task creates the next one. Dates in the past are skipped.
+- A mention is shown on the home page until the task is opened. Release 8 adds notifications.
+- The timer keeps one work log record per task and day. After 12 hours the app asks for the
+  right time.
+- Workload assumes 8 hours per working day and spreads what is left of each estimate until its
+  date. It leaves out holidays and approved leave.
+
 | ID | Feature | Size |
 | --- | --- | --- |
 | 5.1 | **Projects.** Customer, members, dates, status and hour budget. Existing project names in the work log become projects | M |
@@ -179,7 +198,8 @@ Data: `expense` (claims, trips and bills), `travel_rate`, `recurring_cost`, `inv
 | 5.10 | **Project result.** Hours and expenses against the budget and customer value | M |
 | 5.11 | **Workload.** Assigned hours per person, taking leave into account | M |
 
-Data: `project`, `project_member`, `task`, `task_comment`, `milestone`.
+Data: `project`, `project_member`, `milestone`, `task`, `checklist_item`, `task_comment`,
+`task_mention`, `timer`.
 
 ## Release 6: People
 
@@ -257,6 +277,8 @@ Choices made so work can start. All can change after Vânia tries them.
 | Cancelling a subscription | Takes effect at the end of the paid period |
 | New subscriptions | 12 months, 30 days' notice, 30 days to pay. All three are editable |
 | Approving expenses | Never your own claim |
+| Who sees a project? | Its members and administrators |
+| A full working day | 8 hours, only to compare workload |
 | Removing records | Archive, so history and totals stay correct |
 | Files | PDF, PNG and JPEG up to 10 MB, stored in the database so the encrypted backup includes them |
 | Languages | Portuguese and English from the first version of each screen |

@@ -9,6 +9,16 @@ bp = Blueprint("releases", __name__)
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 5, "date": date(2026, 12, 24), "items": (
+        ("Projetos", "Junte pessoas, tarefas, marcos e horas. Os nomes que já escrevia no registo de trabalho passaram a projetos.", "projects.index", ""),
+        ("Por fazer", "As tarefas atribuídas, com data, prioridade, lista de pontos e comentários. Escreva @ e o nome para avisar alguém.", "todo.index", ""),
+        ("Contar tempo", "Comece e pare o temporizador numa tarefa. O tempo fica no registo de trabalho.", "todo.index", ""),
+        ("Folha semanal", "As horas da semana numa só grelha, com uma linha por tarefa.", "tasks.week", ""),
+        ("Cronograma", "Os projetos e os marcos ao longo dos meses. Os marcos também estão no calendário.", "projects.index", ""),
+        ("Modelos de projeto", "Guarde um projeto como modelo e use-o de novo, por exemplo na instalação num novo hospital.", "projects.edit", ""),
+        ("Carga de trabalho", "As horas previstas de cada pessoa nas próximas semanas, sem contar feriados nem ausências.", "projects.workload", ""),
+        ("Resultado dos projetos", "Horas e despesas de cada projeto, comparadas com o previsto e com o valor acordado.", "projects.results", "financas"),
+    )},
     {"number": 4, "date": date(2026, 12, 24), "items": (
         ("As minhas despesas", "Pagou algo pela empresa? Envie o recibo ou uma deslocação e acompanhe a aprovação e o reembolso.", "expenses.index", ""),
         ("Despesas e contas", "O que a empresa paga, os pedidos por aprovar e as despesas que se repetem, como a renda.", "expenses.company", "financas"),

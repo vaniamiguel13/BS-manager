@@ -1,5 +1,6 @@
 from datetime import date, datetime, timedelta
 from functools import wraps
+import re
 from zoneinfo import ZoneInfo
 
 from flask import abort, current_app, has_app_context
@@ -88,6 +89,28 @@ def format_hours(value):
     return f"{sign}{h}h{m:02d}"
 
 
+HOURS = re.compile(r"(?=[.,]?\d)(\d{0,4})(?:[.,](\d{1,4}))?|(\d{1,4})[:h](\d{2})?|(\d{1,4}) ?m(?:in)?")
+
+
+def parse_hours(text):
+    """Hours written as 1,5 or 1:30 or 1h30 or 90m, to the minute. Anything else raises ValueError."""
+    found = HOURS.fullmatch((text or "").strip().lower())
+    if not found or int(found[4] or 0) > 59:
+        raise ValueError(text)
+    whole, fraction, hour, minute, minutes = found.groups()
+    if minutes:
+        return int(minutes) / 60
+    if hour:
+        return int(hour) + int(minute or 0) / 60
+    return round(float(f"{whole or 0}.{fraction or 0}") * 60) / 60
+
+
+def edit_hours(value):
+    """Hours the way a form shows them: 8 or 1:30."""
+    whole, minutes = divmod(round((value or 0) * 60), 60)
+    return f"{whole}:{minutes:02d}" if minutes else str(whole)
+
+
 def format_recorded(value):
     """Show an audit snapshot's ISO date or instant in local time; other values unchanged."""
     if not isinstance(value, str) or len(value) < 10:
@@ -120,6 +143,7 @@ def register_template_helpers(app):
     app.jinja_env.filters["time_step"] = time_step
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
+    app.jinja_env.filters["edit_hours"] = edit_hours
     app.jinja_env.filters["money"] = format_money
     app.jinja_env.filters["percent"] = format_percent
     app.jinja_env.filters["units"] = format_units

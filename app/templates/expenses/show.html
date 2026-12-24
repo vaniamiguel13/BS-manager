@@ -23,7 +23,7 @@
   <div><dt>{{ _('Pessoa') if expense.is_claim else _('Registada por') }}</dt><dd>{{ expense.person.name }}</dd></div>
   {% if expense.kind == 'deslocacao' %}<div class="fact-half"><dt>{{ _('Contas') }}</dt><dd>{{ expense.travel_units|units }} {{ _('km') if expense.travel_rate.unit == 'km' else _('dias') }} × {{ expense.travel_cents|money }} · {{ expense.travel_rate.name }}</dd></div>{% endif %}
   <div><dt>{{ _('Categoria') }}</dt><dd>{{ _(categories[expense.category]) }}</dd></div>
-  <div><dt>{{ _('Projeto') }}</dt><dd>{{ expense.project or '—' }}</dd></div>
+  <div><dt>{{ _('Projeto') }}</dt><dd>{{ expense.project.name if expense.project else '—' }}</dd></div>
   {% if expense.kind != 'deslocacao' %}<div><dt>{{ _('Fornecedor') }}</dt><dd>{{ expense.supplier or '—' }}</dd></div>{% endif %}
   {% if expense.due_on %}<div><dt>{{ _('Pagar até') }}</dt><dd>{{ expense.due_on|d }}</dd></div>{% endif %}
   {% if expense.paid_on %}<div><dt>{{ _('Pago em') }}</dt><dd>{{ expense.paid_on|d }}</dd></div>{% endif %}

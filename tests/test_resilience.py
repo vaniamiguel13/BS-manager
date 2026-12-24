@@ -248,7 +248,7 @@ def test_former_employees_leave_the_team_availability(staff):
 def test_editing_a_task_returns_to_the_list_it_came_from(staff):
     app, ids = staff
     with app.app_context():
-        task = TaskEntry(user_id=ids["worker"], date=datetime(2026, 3, 10).date(), title="Task", project="A", hours=1)
+        task = TaskEntry(user_id=ids["worker"], date=datetime(2026, 3, 10).date(), title="Task", hours=1)
         db.session.add(task)
         db.session.commit()
         task_id = task.id
@@ -256,7 +256,7 @@ def test_editing_a_task_returns_to_the_list_it_came_from(staff):
     origin = "/tarefas/?mes=2026-03&projeto=A"
     page = client.get(f"/tarefas/{task_id}/editar", query_string={"next": origin}).text
     assert page.count("/tarefas/?mes=2026-03&amp;projeto=A") == 2  # Hidden return address and Cancel.
-    data = {"user_id": ids["worker"], "date": "2026-03-11", "title": "Task", "project": "A", "hours": "1", "next": origin}
+    data = {"user_id": ids["worker"], "date": "2026-03-11", "title": "Task", "project_id": "", "hours": "1", "next": origin}
     assert client.post(f"/tarefas/{task_id}/editar", data=data).location == origin
     # An entry moved to another month opens where it can be seen.
     moved = client.post(f"/tarefas/{task_id}/editar", data={**data, "date": "2026-04-02"}).location

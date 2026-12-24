@@ -9,8 +9,8 @@ from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
 from ..csv_files import csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
-from ..models import (Activity, Contact, Event, FollowUp, Organisation, OrganisationFile, Pilot, RecordChange, User)
-from ..services import customers, subscriptions
+from ..models import (Activity, Contact, Event, FollowUp, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
+from ..services import customers, projects, subscriptions
 from ..utils import area_required, now, today
 
 bp = Blueprint("customers", __name__, url_prefix="/organizacoes")
@@ -145,7 +145,8 @@ def show(organisation_id):
     timeline += [{"at": item.start, "kind": "Evento no calendário", "body": item.title, "person": item.created_by, "activity": None} for item in met]
     timeline.sort(key=lambda item: item["at"], reverse=True)
     related = [organisation.id, *db.session.scalars(db.select(Organisation.id).filter_by(merged_into_id=organisation.id))]
-    changes = RecordChange.query.filter(RecordChange.organisation_id.in_(related)).order_by(RecordChange.id.desc())
+    # A project is described on its own page, for the people who work on it.
+    changes = RecordChange.query.filter(RecordChange.organisation_id.in_(related), RecordChange.kind != "project").order_by(RecordChange.id.desc())
     sees_invoices = current_user.can("financas")
     if not sees_invoices:
         changes = changes.filter(RecordChange.kind != "invoice")
@@ -157,6 +158,7 @@ def show(organisation_id):
         last_contact=customers.last_contacts([organisation.id]).get(organisation.id),
         subscriptions=[(item, subscriptions.state_on(item, today()), subscriptions.terms_on(item, today()) or item.changes[0]) for item in organisation.subscriptions],
         invoices=organisation.invoices if sees_invoices else [], can_invoice=current_user.can("financas", edit=True) and not organisation.archived_at,
+        projects=projects.visible(current_user).filter(Project.organisation_id == organisation.id, Project.status != Project.TEMPLATE).order_by(Project.id.desc()).all(),
         kinds=Organisation.KINDS, countries=COUNTRIES, activity_kinds=Activity.KINDS, activity_form=Form(_activity_defaults()))
 
 

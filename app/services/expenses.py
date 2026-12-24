@@ -6,7 +6,7 @@ from flask_login import current_user
 
 from .. import db, history
 from ..attendance_time import utc_now
-from ..models import Budget, Expense, RecurringCost, TaskEntry
+from ..models import Budget, Expense, RecurringCost
 from ..models.subscriptions import MONTHS
 from .subscriptions import AHEAD, add_months
 
@@ -14,20 +14,12 @@ from .subscriptions import AHEAD, add_months
 NEAR = 80
 
 
-def names(column, owner):
-    """Texts already used in a field, to suggest them again. Without Finance access, only this person's own."""
-    found = db.session.query(column).filter(column != "")
-    if not current_user.can("financas"):
-        found = found.filter(owner == current_user.id)
-    return [value for value, in found.distinct().order_by(column)]
-
-
-def projects():
-    return sorted({*names(Expense.project, Expense.person_id), *names(TaskEntry.project, TaskEntry.user_id)}, key=str.casefold)
-
-
 def suppliers():
-    return names(Expense.supplier, Expense.person_id)
+    """Suppliers already used, to suggest them again. Without Finance access, only this person's own."""
+    found = db.session.query(Expense.supplier).filter(Expense.supplier != "")
+    if not current_user.can("financas"):
+        found = found.filter(Expense.person_id == current_user.id)
+    return [value for value, in found.distinct().order_by(Expense.supplier)]
 
 
 def sees(user, expense):
@@ -52,9 +44,9 @@ def decide(expense, approve, note):
     history.record("aprovou" if approve else "rejeitou", expense, changes)
 
 
-def query(state="", day=None, category="", project="", first=None, last=None):
+def query(state="", day=None, category="", project_id=None, first=None, last=None):
     """Expenses that match every filter given, newest first."""
-    found = Expense.query.options(db.joinedload(Expense.person), db.joinedload(Expense.bank_line))
+    found = Expense.query.options(db.joinedload(Expense.person), db.joinedload(Expense.bank_line), db.joinedload(Expense.project))
     approved = Expense.status == Expense.APPROVED
     late = db.and_(approved, Expense.paid_on.is_(None), Expense.due_on < day)
     conditions = {"porpagar": db.and_(approved, Expense.paid_on.is_(None)), "atraso": late, "paga": Expense.paid_on.is_not(None)}
@@ -66,8 +58,8 @@ def query(state="", day=None, category="", project="", first=None, last=None):
         found = found.filter(Expense.status.in_((Expense.PENDING, Expense.APPROVED)))
     if category:
         found = found.filter(Expense.category == category)
-    if project:
-        found = found.filter(Expense.project == project)
+    if project_id:
+        found = found.filter(Expense.project_id == project_id)
     if first:
         found = found.filter(Expense.spent_on >= first)
     if last:
@@ -101,7 +93,7 @@ def _fill(cost, day):
             db.session.add(Expense(
                 kind=Expense.COMPANY, status=Expense.APPROVED, recurring_id=cost.id, spent_on=spent_on, person_id=cost.created_by_id,
                 due_on=spent_on + timedelta(days=cost.payment_days), **{name: getattr(cost, name) for name in (
-                    "description", "supplier", "category", "project", "total_cents", "vat_rate", "vat_cents")}))
+                    "description", "supplier", "category", "project_id", "total_cents", "vat_rate", "vat_cents")}))
     db.session.flush()
     # Not a change anybody made, so it must not invalidate a form that is open.
     db.session.execute(db.update(RecurringCost).where(RecurringCost.id == cost.id).values(filled_until=day + AHEAD, version=RecurringCost.version)
@@ -132,7 +124,7 @@ def refill(cost, day):
 
 def _within(budget):
     return db.and_(Expense.spent_on.between(budget.first_on, budget.last_on),
-                   Expense.category == budget.category if budget.category else Expense.project == budget.project)
+                   Expense.category == budget.category if budget.category else Expense.project_id == budget.project_id)
 
 
 def usage(budget):
@@ -149,7 +141,11 @@ def budgets_of(expense):
     """Budgets that this expense counts towards."""
     return [usage(budget) for budget in Budget.query.filter(
         Budget.first_on <= expense.spent_on, Budget.last_on >= expense.spent_on,
-        db.or_(Budget.category == expense.category, Budget.project == expense.project) if expense.project else Budget.category == expense.category)]
+        db.or_(Budget.category == expense.category, Budget.project_id == expense.project_id) if expense.project_id else Budget.category == expense.category)]
+
+
+def budgets_for(project):
+    return Budget.query.filter_by(project_id=project.id).order_by(Budget.first_on, Budget.id).all()
 
 
 def tight_budgets(day):

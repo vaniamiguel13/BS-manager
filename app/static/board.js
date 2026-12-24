@@ -1,4 +1,4 @@
-// Dragging a card fills in and sends the same form as "Mudar fase".
+// Dragging a card fills in and sends the same form as the button on the card.
 (() => {
   const board = document.querySelector('[data-board]');
   let card = null;
@@ -23,7 +23,7 @@
     event.preventDefault();
     if (column.contains(card)) return;
     const form = card.querySelector('.board-move form');
-    form.elements.stage.value = column.dataset.stage;
+    form.elements[board.dataset.board].value = column.dataset.value;
     form.requestSubmit();
   });
 })();

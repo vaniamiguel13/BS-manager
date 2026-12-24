@@ -1,14 +1,16 @@
 """Claims, company costs, costs that repeat, travel, budgets and grants."""
 import io
+import re
 import threading
 from datetime import date, datetime
 
 import pytest
 
 from app import db
-from app.models import AreaAccess, Budget, Expense, GrantDeadline, GrantLine, RecordChange, RecurringCost, TaskEntry, TravelRate, User
+from app.models import AreaAccess, Budget, Expense, GrantDeadline, GrantLine, RecordChange, RecurringCost, TravelRate, User
 from app.money import vat_added, vat_within
 
+from conftest import add_project
 from test_customers import PDF, add, version  # noqa: F401
 from test_resilience import login, staff  # noqa: F401
 
@@ -35,7 +37,7 @@ def money(staff, monkeypatch):  # noqa: F811
 
 
 def claim_form(**values):
-    return {"description": "Comboio", "supplier": "", "category": "deslocacoes", "project": "", "spent_on": "2026-03-09", "total": "12,30", "vat_rate": "23", "vat": "", **values}
+    return {"description": "Comboio", "supplier": "", "category": "deslocacoes", "project_id": "", "spent_on": "2026-03-09", "total": "12,30", "vat_rate": "23", "vat": "", **values}
 
 
 def cost_form(**values):
@@ -108,11 +110,13 @@ def test_a_claim_is_private_to_its_author_and_finance(money):
 def test_suggestions_do_not_reveal_the_work_of_others(money):
     app, ids = money
     with app.app_context():
-        db.session.add_all([TaskEntry(user_id=ids["worker"], date=date(2026, 3, 1), title="X", project="Projeto do worker"),
-                            TaskEntry(user_id=ids["other"], date=date(2026, 3, 1), title="Y", project="Projeto secreto")])
+        add_project("Projeto do worker", ids["worker"])
+        add_project("Projeto secreto", ids["other"])
+        ended = add_project("Outro secreto", ids["other"], status="concluido").id
         db.session.commit()
     finance = login(app, "finance")
-    cost(finance, supplier="Fornecedor secreto", project="Outro secreto")
+    cost(finance, supplier="Fornecedor secreto", project_id=ended)
+    assert login(app).post("/despesas/nova", data=claim_form(project_id=ended)).status_code == 400
     claim(login(app), supplier="Loja do worker")
     page = login(app).get("/despesas/nova").text
     assert "Projeto do worker" in page and "Loja do worker" in page and "secreto" not in page
@@ -210,9 +214,13 @@ def test_a_cancelled_claim_no_longer_counts(money):
 def test_finance_sorts_a_claim_without_changing_the_request(money):
     app, _ids = money
     finance, expense_id = login(app, "finance"), claim(login(app))
-    response = finance.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "eventos", "project": "Feira", "grant_line_id": "", "eligible": "", "total": "1"})
+    with app.app_context():
+        project_id = add_project("Feira").id
+        db.session.commit()
+    response = finance.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "eventos", "project_id": project_id, "grant_line_id": "", "eligible": "", "total": "1"})
     assert response.status_code == 302
-    assert read(app, Expense, expense_id, "category", "project", "total_cents", "status") == ("eventos", "Feira", 1230, "pendente")
+    assert read(app, Expense, expense_id, "category", "project_id", "total_cents", "status") == ("eventos", project_id, 1230, "pendente")
+    assert "Projeto: — → Feira" in " ".join(re.sub("<[^>]+>", " ", finance.get(f"/despesas/{expense_id}").text.replace("passou a", "")).split())
 
 
 # ── Travel ──
@@ -225,7 +233,7 @@ def test_travel_keeps_the_rate_of_its_day(money):
     assert finance.post("/financas/deslocacoes/nova", data={"name": "Carro", "unit": "km", "amount": "0,33"}).status_code == 302
     with app.app_context():
         rate_id = TravelRate.query.one().id
-    form = {"description": "Porto", "project": "", "spent_on": "2026-03-10", "rate_id": rate_id, "units": "100,5"}
+    form = {"description": "Porto", "project_id": "", "spent_on": "2026-03-10", "rate_id": rate_id, "units": "100,5"}
     expense_id = int(worker.post("/despesas/deslocacao", data=form).location.split("/")[-1])
     assert read(app, Expense, expense_id, "total_cents", "travel_units", "category", "vat_cents") == (3317, 10050, "deslocacoes", 0)  # 33,165 rounds up.
     assert "100,5 km × 0,33" in worker.get(f"/despesas/{expense_id}").text
@@ -271,7 +279,7 @@ def test_export_follows_the_filters_and_is_safe_in_a_spreadsheet(money):
 # ── Costs that repeat ──
 
 def recurring_form(**values):
-    return {"description": "Renda", "supplier": "Senhorio", "category": "instalacoes", "project": "", "interval": "mensal", "starts_on": "2026-02-28", "ends_on": "",
+    return {"description": "Renda", "supplier": "Senhorio", "category": "instalacoes", "project_id": "", "interval": "mensal", "starts_on": "2026-02-28", "ends_on": "",
             "payment_days": "8", "total": "615", "vat_rate": "23", "vat": "", **values}
 
 
@@ -351,14 +359,17 @@ def test_simultaneous_visits_add_each_repeating_cost_once(money, monkeypatch):
 def test_budget_warns_near_the_limit_and_past_it(money):
     app, _ids = money
     client = login(app, "finance")
-    form = {"scope": "categoria", "category": "software", "project": "", "first_on": "2026-01-01", "last_on": "2026-12-31", "amount": "100"}
+    form = {"scope": "categoria", "category": "software", "project_id": "", "first_on": "2026-01-01", "last_on": "2026-12-31", "amount": "100"}
+    with app.app_context():
+        project_id = add_project("Portal").id
+        db.session.commit()
     assert client.post("/financas/orcamentos/novo", data=form).status_code == 302
-    assert client.post("/financas/orcamentos/novo", data={**form, "scope": "projeto", "category": "", "project": "Portal", "amount": "50"}).status_code == 302
+    assert client.post("/financas/orcamentos/novo", data={**form, "scope": "projeto", "category": "", "project_id": project_id, "amount": "50"}).status_code == 302
     cost(client, total="79,99")
     assert "Orçamentos no limite" not in client.get("/financas/").text
     response = client.post("/despesas/empresa/nova", data=cost_form(total="5"), follow_redirects=True)
     assert "O orçamento de Software e serviços online está quase no limite: 84% usado." in response.text
-    response = client.post("/despesas/empresa/nova", data=cost_form(total="60", project="Portal"), follow_redirects=True)
+    response = client.post("/despesas/empresa/nova", data=cost_form(total="60", project_id=project_id), follow_redirects=True)
     assert "O orçamento de Software e serviços online foi ultrapassado: 144% usado." in response.text and "O orçamento de Portal foi ultrapassado: 120% usado." in response.text
     # A claim only counts after it is approved, and until then it is shown apart.
     expense_id = claim(login(app), category="software", total="10")
@@ -374,7 +385,7 @@ def test_budget_warns_near_the_limit_and_past_it(money):
 def test_budget_form_is_checked(money):
     app, _ids = money
     client = login(app, "finance")
-    form = {"scope": "categoria", "category": "software", "project": "", "first_on": "2026-01-01", "last_on": "2026-12-31", "amount": "100"}
+    form = {"scope": "categoria", "category": "software", "project_id": "", "first_on": "2026-01-01", "last_on": "2026-12-31", "amount": "100"}
     for wrong in ({"last_on": "2025-12-31"}, {"amount": "0"}, {"scope": "projeto"}, {"category": ""}, {"scope": "tudo"}):
         assert client.post("/financas/orcamentos/novo", data={**form, **wrong}).status_code == 400, wrong
     client.post("/financas/orcamentos/novo", data=form)
@@ -401,7 +412,7 @@ def test_grant_counts_only_the_eligible_part(money):
     cost(client, total="61,50", grant_line_id=line_id)  # The amount before VAT: 50.
     assert client.post("/despesas/empresa/nova", data=cost_form(grant_line_id=line_id, eligible="12,31")).status_code == 400
     expense_id = claim(login(app))
-    assert client.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "outros", "project": "", "grant_line_id": line_id, "eligible": "12"}).status_code == 302
+    assert client.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "outros", "project_id": "", "grant_line_id": line_id, "eligible": "12"}).status_code == 302
     page = client.get(grant).text
     assert "50,00\N{NO-BREAK SPACE}€ de 100,00\N{NO-BREAK SPACE}€" in page and "Comboio" in page
     decide(app, client, expense_id)

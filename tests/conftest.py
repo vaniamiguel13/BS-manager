@@ -38,3 +38,18 @@ def database_url(tmp_path):
         with engine.begin() as connection:
             connection.execute(DropSchema(schema, cascade=True))
         engine.dispose()
+
+
+def add_project(name, *people, **values):
+    """A project with these people, added to the current session. Users or their ids."""
+    from app import db
+    from app.models import Project, User
+    from app.models.customers import search_key
+
+    project = Project.query.filter_by(name_key=search_key(name)).first() or Project(name=name)
+    for key, value in values.items():
+        setattr(project, key, value)
+    project.members = [*project.members, *(person for person in (item if isinstance(item, User) else db.session.get(User, item) for item in people) if person not in project.members)]
+    db.session.add(project)
+    db.session.flush()
+    return project

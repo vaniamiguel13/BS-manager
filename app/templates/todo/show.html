@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% from "todo/_parts.html" import due, marks with context %}
+{% block title %}{{ task.title }} · Management{% endblock %}
+{% block content %}
+{% set here = url_for('todo.show', task_id=task.id) %}
+{% set template = task.project and task.project.is_template %}
+{% macro status_button(status, label, class) %}<form method="post" action="{{ url_for('todo.move', task_id=task.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="version" value="{{ task.version }}"><button class="{{ class }}" name="status" value="{{ status }}">{{ label }}</button></form>{% endmacro %}
+<a class="back-link" href="{{ url_for('projects.show', project_id=task.project_id) if task.project else url_for('todo.index') }}">{{ icon('back') }}{{ task.project.name if task.project else _('Por fazer') }}</a>
+<div class="page-header record-header">
+  <div>
+    <h1>{{ task.title }}</h1>
+    <p class="record-facts"><span class="badge badge-task-{{ task.status }}">{{ _(states[task.status]) }}</span>{% if task.priority in ('urgente', 'alta') %}<span class="badge badge-priority-{{ task.priority }}">{{ _(priorities[task.priority]) }}</span>{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if not template %}
+    {% if not task.is_open %}{{ status_button('porfazer', _('Reabrir'), 'btn btn-light') }}
+    {% else %}
+    {% if not (timer and timer.task_id == task.id) %}<form method="post" action="{{ url_for('todo.start_timer', task_id=task.id) }}" class="inline">{{ csrf() }}<button class="btn btn-light">{{ icon('play') }}{{ _('Contar tempo') }}</button></form>{% endif %}
+    {{ status_button('feito', _('Concluir'), 'btn btn-primary') }}
+    {% endif %}
+    {% endif %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      <a href="{{ url_for('todo.edit', task_id=task.id) }}">{{ _('Editar') }}</a>
+      {% if not template %}<a href="{{ url_for('tasks.edit', tarefa=task.id, next=here) }}">{{ _('Registar horas') }}</a>{% endif %}
+      {% if can_delete %}{{ f.post(url_for('todo.delete', task_id=task.id), _('Apagar'), task.version, confirm=_('Apagar esta tarefa, com os comentários e a lista? As horas registadas ficam no registo de trabalho.')) }}{% endif %}
+    </div></details>
+  </div>
+</div>
+
+<dl class="card fact-list">
+  <div><dt>{{ _('Pessoa') }}</dt><dd>{{ task.assignee.name if task.assignee else _('Sem pessoa') }}</dd></div>
+  <div><dt>{{ _('Data') }}</dt><dd>{{ due(task, day) }}</dd></div>
+  <div><dt>{{ _('Tempo') }}</dt><dd{% if task.estimate_hours and worked > task.estimate_hours %} class="is-late"{% endif %}>{{ _('{worked} de {planned}', worked=worked|hours, planned=task.estimate_hours|hours) if task.estimate_hours else worked|hours }}</dd></div>
+  <div><dt>{{ _('Criada por') }}</dt><dd>{{ task.created_by.name }}</dd></div>
+  {% if task.milestone %}<div><dt>{{ _('Marco') }}</dt><dd>{{ task.milestone.title }}</dd></div>{% endif %}
+  {% if task.repeats %}<div class="fact-half"><dt>{{ _('Repetição') }}</dt><dd>{{ _(repeats[task.repeats]) }}</dd></div>{% endif %}
+  {% if task.description %}<div class="fact-wide"><dt>{{ _('Descrição') }}</dt><dd class="pre-line">{{ task.description }}</dd></div>{% endif %}
+</dl>
+
+<div class="record-layout">
+<div class="record-main">
+  <section class="card" id="pontos">
+    <div class="card-header"><h2>{{ _('Lista de pontos') }}</h2>{% if task.checklist %}<span class="count-pill">{{ task.checklist|selectattr('done')|list|length }}/{{ task.checklist|length }}</span>{% endif %}</div>
+    {% if task.checklist %}
+    <ul class="plain check-list">
+      {% for item in task.checklist %}
+      <li class="{{ 'is-done' if item.done }}">
+        <form method="post" action="{{ url_for('todo.tick', item_id=item.id) }}">{{ csrf() }}<input type="hidden" name="done" value="{{ '' if item.done else '1' }}"><button class="check-button" aria-pressed="{{ 'true' if item.done else 'false' }}"><span class="check-box" aria-hidden="true">{% if item.done %}{{ icon('check') }}{% endif %}</span>{{ item.title }}</button></form>
+        {{ f.post(url_for('todo.delete_item', item_id=item.id), _('Apagar'), about=item.title, class='link danger') }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    <form method="post" action="{{ url_for('todo.add_item', task_id=task.id) }}" class="add-line">
+      {{ csrf() }}<label class="visually-hidden" for="new-item">{{ _('Novos pontos, um por linha') }}</label><textarea id="new-item" name="title" rows="1" required maxlength="20000" placeholder="{{ _('Novo ponto') }}"></textarea><button class="btn btn-light">{{ _('Adicionar') }}</button>
+    </form>
+  </section>
+
+  <section class="card" id="comentarios">
+    <div class="card-header"><h2>{{ _('Conversa') }}</h2></div>
+    {% if task.comments %}
+    <ol class="plain history-line">
+      {% for item in task.comments %}
+      <li>
+        <p class="history-meta"><strong>{{ item.author.name }}</strong> · {{ item.created_at|attendance_local|dt }}{% if item.mentions %} · {{ _('para {names}', names=item.mentions|map(attribute='user.name')|sort|join(', ')) }}{% endif %}</p>
+        <p class="history-body">{{ item.body }}</p>
+        {% if item.author_id == current_user.id or current_user.is_admin %}<span class="entry-actions">{{ f.post(url_for('todo.delete_comment', comment_id=item.id), _('Apagar'), about=_('comentário de {name}', name=item.author.name), class='link danger', confirm=_('Apagar este comentário?')) }}</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+    <form method="post" action="{{ url_for('todo.add_comment', task_id=task.id) }}" class="comment-form">
+      {{ csrf() }}
+      <label for="comment-body">{{ _('Novo comentário') }}</label>
+      <textarea id="comment-body" name="body" rows="3" required maxlength="4000"{% if readers %} aria-describedby="comment-help"{% endif %}></textarea>
+      {% if readers %}<p class="field-help" id="comment-help">{{ _('Para avisar alguém, escreva @ e o nome.') }}</p>
+      <div class="mention-row" data-mentions="comment-body" hidden>{% for person in readers %}<button type="button" class="chip" data-name="{{ person.name }}">@{{ person.name }}</button>{% endfor %}</div>{% endif %}
+      <button class="btn btn-primary">{{ _('Comentar') }}</button>
+    </form>
+  </section>
+</div>
+
+<div class="record-side">
+  {% if not template %}
+  <section class="card" id="horas">
+    <div class="card-header"><h2>{{ _('Horas registadas') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('tasks.edit', tarefa=task.id, next=here) }}">{{ _('+ Nova') }}<span class="visually-hidden"> {{ _('registo de horas') }}</span></a></div>
+    {% if entries %}
+    <ul class="plain entry-list">{% for item in entries %}<li class="entry-row"><div><strong>{{ item.date|d }}</strong><span class="entry-note">{{ item.user.name }}</span></div><div class="entry-side"><strong>{{ item.hours|hours }}</strong>{% if item.user_id == current_user.id or current_user.is_admin %}<a href="{{ url_for('tasks.edit', task_id=item.id, next=here) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('horas de {date}', date=item.date|d) }}</span></a>{% endif %}</div></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Ainda não registou horas nesta tarefa.') }}</p>{% endif %}
+  </section>
+  {% endif %}
+  {% include "_history.html" %}
+</div>
+</div>
+{% endblock %}
+{% block scripts %}{% if readers %}<script src="{{ asset('mentions.js') }}" defer></script>{% endif %}{% endblock %}

@@ -2,6 +2,8 @@
 from flask import request
 from flask_login import current_user
 
+from .services import todo
+
 # Blueprint, icon, label, endpoint.
 DAILY = (
     ("dashboard", "home", "Início", "dashboard.index"),
@@ -31,6 +33,13 @@ AREAS = (
         ("charges", "euro", "Pagamentos previstos", "subscriptions.charges"),
         ("revenue", "chart", "Receita recorrente", "subscriptions.revenue"),
     )),
+    # Everyone works on projects; what they cost belongs to Finance.
+    ("financas", "Projetos", (
+        ("projects", "briefcase", "Projetos", "projects.index"),
+        ("workload", "users", "Carga de trabalho", "projects.workload"),
+    ), (
+        ("project_results", "chart", "Resultado dos projetos", "projects.results"),
+    )),
 )
 ADMINISTRATION = (
     ("admin", "users", "Utilizadores", "admin.users"),
@@ -43,6 +52,8 @@ BELOW = {
     "grants": ("finance.grant", "finance.edit_grant", "finance.edit_grant_line", "finance.edit_deadline"),
     "bank": ("finance.import_statement",),
 }
+# Blueprints whose pages are reached from the entry of another one.
+WITHIN = {"todo": "tasks"}
 
 
 def groups():
@@ -57,7 +68,7 @@ def current():
     """The menu entry of this page: its own endpoint when listed, otherwise the page it belongs to or its blueprint."""
     own = {page[3]: page[0] for _area, _title, everyone, pages in AREAS for page in everyone + pages}
     own |= {endpoint: name for name, endpoints in BELOW.items() for endpoint in endpoints}
-    return own.get(request.endpoint, request.blueprint)
+    return own.get(request.endpoint, WITHIN.get(request.blueprint, request.blueprint))
 
 
 def init_app(app):
@@ -65,4 +76,4 @@ def init_app(app):
     def navigation():
         if not current_user.is_authenticated:
             return {}
-        return {"nav_daily": DAILY, "nav_calendar": CALENDAR, "nav_groups": groups(), "nav_current": current()}
+        return {"nav_daily": DAILY, "nav_calendar": CALENDAR, "nav_groups": groups(), "nav_current": current(), "timer": todo.running(current_user)}

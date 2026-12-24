@@ -5,7 +5,7 @@ from sqlalchemy import inspect, text
 from app import create_app, db
 from app.models import User
 
-TABLES = {"user", "work_session", "task_entry", "leave_request", "event", "attendance_audit", "attendance_request", "area_access", "activity", "contact", "follow_up", "opportunity", "organisation", "organisation_file", "organisation_tag", "pilot", "record_change", "plan", "subscription", "subscription_change", "charge", "bank_line", "budget", "expense", "funding_grant", "grant_deadline", "grant_line", "invoice", "payment", "recurring_cost", "travel_rate", "stored_file", "feedback", "leave_audit", "leave_allowance", "login_throttle"}
+TABLES = {"user", "work_session", "task_entry", "leave_request", "event", "attendance_audit", "attendance_request", "area_access", "activity", "contact", "follow_up", "opportunity", "organisation", "organisation_file", "organisation_tag", "pilot", "record_change", "plan", "subscription", "subscription_change", "charge", "bank_line", "budget", "expense", "funding_grant", "grant_deadline", "grant_line", "invoice", "payment", "recurring_cost", "travel_rate", "project", "project_member", "milestone", "task", "task_comment", "task_mention", "checklist_item", "timer", "stored_file", "feedback", "leave_audit", "leave_allowance", "login_throttle"}
 
 
 @pytest.fixture
@@ -25,7 +25,7 @@ def test_initial_schema_matches_models_and_repeated_upgrades_preserve_data(app):
     with app.app_context():
         upgrade()
         assert set(inspect(db.engine).get_table_names()) == TABLES | {"alembic_version"}
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0008_finance"
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0009_projects"
         user = User(name="Synthetic employee", email="staff@example.invalid")
         user.set_password("synthetic-test-password")
         db.session.add(user)

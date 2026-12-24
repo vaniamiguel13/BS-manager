@@ -7,11 +7,12 @@ from types import SimpleNamespace
 from . import db, history
 from .attendance_time import local_to_utc, to_local, utc_now
 from .holidays import holidays
-from .models import (Activity, AreaAccess, AttendanceRequest, BankLine, Budget, Contact, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline,
-                     GrantLine, Invoice, LeaveRequest, Opportunity, Organisation, OrganisationFile, OrganisationTag, Payment, Pilot, Plan,
-                     RecurringCost, StoredFile, Subscription, SubscriptionChange, TaskEntry, TravelRate, User, WorkSession)
+from .models.customers import search_key
+from .models import (Activity, AreaAccess, AttendanceRequest, BankLine, Budget, ChecklistItem, Contact, Event, Expense, Feedback, FollowUp, Grant, GrantDeadline,
+                     GrantLine, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, OrganisationFile, OrganisationTag, Payment, Pilot, Plan,
+                     Project, RecurringCost, StoredFile, Subscription, SubscriptionChange, Task, TaskEntry, TravelRate, User, WorkSession)
 from .money import edit_money, vat_added, vat_within
-from .services import attendance, attendance_requests, bank, expenses, invoices, leave, subscriptions
+from .services import attendance, attendance_requests, bank, expenses, invoices, leave, projects, subscriptions, todo
 from .utils import today
 
 DOMAIN = "@sample.invalid"
@@ -130,6 +131,38 @@ GRANT_LINES = (("Equipamento", 4000), ("Serviços e software", 9000), ("Desloca�
 GRANT_DEADLINES = (("Relatório de arranque", -110, True), ("Relatório intercalar", 18, False), ("Relatório final", 560, False))
 
 
+# Project, state, organisation, responsible person, first and last day counted from today, planned hours, value in euros.
+PROJECTS = (
+    ("Plataforma", "ativo", None, "rui", -120, 75, 420, None),
+    ("Website", "ativo", None, "ines", -60, 30, 90, None),
+    ("Dados", "ativo", None, "sofia", -90, 120, 260, None),
+    ("Infraestrutura", "pausado", None, "andre", -80, None, 120, None),
+    ("Instalação na Ribeira Clara", "ativo", 5, "marta", -24, 46, 80, 9600),
+    ("Instalação num hospital", "modelo", None, "marta", 0, 45, 80, None),
+)
+INSTALLERS = ("marta", "rui", "andre", "ines")
+# Project, title, person, days from today, hours, priority, status, points (ticked, open).
+TASKS_TO_DO = (
+    (4, "Reunião de arranque com a radiologia", "ines", -20, 2, "normal", "feito", ((), ())),
+    (4, "Criar as contas dos médicos", "andre", -2, 3, "alta", "emcurso", (("Receber a lista de nomes", "Criar os utilizadores"), ("Enviar as instruções",))),
+    (4, "Configurar a ligação ao arquivo de imagem", "rui", 4, 12, "urgente", "emcurso", (("Endereço e porta",), ("Testar com um exame", "Testar com dez exames"))),
+    (4, "Formação da equipa", "marta", 15, 6, "normal", "porfazer", ((), ("Reservar a sala", "Preparar os exemplos", "Imprimir o guia rápido"))),
+    (4, "Confirmar a data da visita", "ines", 1, 1, "normal", "espera", ((), ())),
+    (4, "Relatório de aceitação", "marta", 40, 4, "normal", "porfazer", ((), ())),
+    (0, "Rever o acesso por teclado", "marta", 6, 8, "normal", "porfazer", ((), ())),
+    (0, "Atualizar as dependências", "rui", 9, 5, "baixa", "porfazer", ((), ())),
+    (0, "Corrigir o tempo de abertura dos exames grandes", "rui", 0, 10, "alta", "emcurso", ((), ())),
+    (1, "Escrever a página de perguntas frequentes", "ines", 8, 6, "normal", "porfazer", ((), ())),
+    (2, "Documentar o conjunto de validação", "sofia", 12, 16, "normal", "emcurso", ((), ())),
+    (2, "Rever as métricas com a equipa clínica", "tiago", None, 4, "normal", "porfazer", ((), ())),
+)
+MILESTONES = ((4, "Arranque", -20, True), (4, "Primeiros exames recebidos", 6, False), (4, "Entrada em funcionamento", 30, False), (4, "Aceitação", 46, False),
+              (0, "Versão de inverno", 28, False), (2, "Dados validados", -4, False), (1, "Página nova publicada", 25, False))
+# Task, person, text.
+COMMENTS = ((2, "rui", "O firewall do hospital só abre à quinta-feira. @Marta, consegues falar com a informática?"), (2, "marta", "Falei com a Clara. Abrem amanhã às 9h."),
+            (1, "andre", "Faltam dois nomes na lista. @Inês, pedes à coordenação?"))
+
+
 class SampleDataError(RuntimeError):
     pass
 
@@ -181,7 +214,56 @@ def _workdays(user, day):
         current += timedelta(1)
 
 
-def _work(user, projects, day):
+def _named_projects(people):
+    """The projects of each person's work log, by name."""
+    named = {}
+    for key, _name, _color, names, _areas in PEOPLE:
+        for name in names:
+            project = named.get(name) or Project.query.filter_by(name_key=search_key(name)).first() or Project(name=name)
+            if people[key] not in project.members:
+                project.members.append(people[key])
+            db.session.add(project)
+            named[name] = project
+    db.session.flush()
+    return named
+
+
+def _tasks(people, named, day):
+    """Plans, tasks and comments. Added once."""
+    if Task.query.first():
+        return 0
+    chosen, organisations = [], {item.name: item for item in Organisation.query}
+    for name, status, organisation, lead, first, last, hours, euros in PROJECTS:
+        project = named.get(name) or Project()
+        members = {person.id: person for person in (*project.members, people[lead], *((people[key] for key in INSTALLERS) if project.id is None else ()))}
+        projects.set_members(project, list(members.values()))
+        history.save(project, name=name, status=status, organisation=organisations.get(ORGANISATIONS[organisation][0]) if organisation is not None else None, lead=people[lead],
+                     starts_on=day + timedelta(first), ends_on=day + timedelta(last) if last else None, budget_hours=hours, value_cents=euros * 100 if euros else None)
+        chosen.append(project)
+    for position, title, offset, done in MILESTONES:
+        history.save(Milestone(project_id=chosen[position].id, done_on=day + timedelta(offset) if done else None), title=title, due_on=day + timedelta(offset))
+    tasks = []
+    for position, title, key, offset, hours, priority, status, (ticked, open_points) in TASKS_TO_DO:
+        project = chosen[position]
+        if people[key] not in project.members:
+            projects.set_members(project, [*project.members, people[key]])
+        task = Task(created_by_id=project.lead_id, status=Task.TODO, checklist=[ChecklistItem(title=text, done=text in ticked) for text in (*ticked, *open_points)])
+        history.save(task, title=title, project=project, assignee=people[key], due_on=day + timedelta(offset) if offset is not None else None, estimate_hours=hours, priority=priority)
+        todo.move(task, status, day)
+        tasks.append(task)
+        if status != Task.TODO:
+            todo.add_time(people[key].id, task, day - timedelta(1), min(hours, 2))
+    weekly = Task(created_by_id=people["rui"].id, status=Task.TODO, repeat_day=(day + timedelta(3)).day)
+    history.save(weekly, title="Verificar as cópias de segurança", project=chosen[3], assignee=people["andre"], due_on=day + timedelta(3), estimate_hours=1, repeats="semanal", priority="normal")
+    template, installed = chosen[5], chosen[4]
+    projects.copy_plan(installed, template, people["marta"])
+    for position, key, body in COMMENTS:
+        todo.comment(tasks[position], body, people[key])
+    db.session.flush()
+    return Task.query.count()
+
+
+def _work(user, chosen, day):
     sessions = tasks = 0
     for current in _workdays(user, day):
         chance = random.Random(f"{user.email}:{current}")  # The same day always produces the same records.
@@ -195,7 +277,7 @@ def _work(user, projects, day):
             attendance.record_audit(record, user.id, "manual", "Dados de exemplo.", None)
             sessions += 1
         for title in chance.sample(TASKS, 2):
-            db.session.add(TaskEntry(user_id=user.id, date=current, project=chance.choice(projects), title=title,
+            db.session.add(TaskEntry(user_id=user.id, date=current, project=chance.choice(chosen), title=title,
                                      hours=chance.choice((1.5, 2, 2.5, 3, 3.5))))
             tasks += 1
     return sessions, tasks
@@ -326,7 +408,7 @@ def _bill(admin, organisation, issued_on, net, note, charge=None):
     return invoice
 
 
-def _money(admin, people, day):
+def _money(admin, people, named, day):
     """Invoices, costs, budgets, a grant and a bank statement that mostly agrees with them."""
     if Expense.query.first() or Invoice.query.first():
         return 0
@@ -357,7 +439,7 @@ def _money(admin, people, day):
 
     def cost(description, supplier, category, project, age, cents, rate, **values):
         item = Expense(vat_rate=rate, vat_cents=vat_within(cents, int(rate)), **values)
-        history.save(item, description=description, supplier=supplier, category=category, project=project, spent_on=day - timedelta(age), total_cents=cents)
+        history.save(item, description=description, supplier=supplier, category=category, project=named.get(project), spent_on=day - timedelta(age), total_cents=cents)
         return item
 
     for description, supplier, category, project, age, euros, rate, due, line in COSTS:
@@ -377,13 +459,13 @@ def _money(admin, people, day):
     for description, supplier, category, euros, months in RECURRING:
         repeating = RecurringCost(created_by_id=admin.id)
         cents = euros * 100
-        history.save(repeating, description=description, supplier=supplier, category=category, project="", total_cents=cents, vat_rate="23", vat_cents=vat_within(cents, 23), interval="mensal",
+        history.save(repeating, description=description, supplier=supplier, category=category, project=None, total_cents=cents, vat_rate="23", vat_cents=vat_within(cents, 23), interval="mensal",
                      starts_on=subscriptions.add_months(day, -months, 1), ends_on=None, payment_days=8)
         expenses.refill(repeating, day)
         for item in Expense.query.filter(Expense.recurring_id == repeating.id, Expense.due_on < day):
             item.paid_on = item.due_on
     for category, project, euros in BUDGETS:
-        history.save(Budget(), category=category, project=project, first_on=day.replace(month=1, day=1), last_on=day.replace(month=12, day=31), amount_cents=euros * 100)
+        history.save(Budget(), category=category, project=named.get(project), first_on=day.replace(month=1, day=1), last_on=day.replace(month=12, day=31), amount_cents=euros * 100)
     db.session.flush()
 
     # The statement of the last month: what was paid and received, and movements nobody has looked at yet.
@@ -412,15 +494,17 @@ def fill():
     day = today()
     people, accounts = _people()
     counts = {"new people": accounts, "absences": _absences(admin, people, day), "attendance records": 0, "work logs": 0}
-    for key, _name, _color, projects, _areas in PEOPLE:
-        sessions, tasks = _work(people[key], projects, day)
+    named = _named_projects(people)
+    for key, _name, _color, chosen, _areas in PEOPLE:
+        sessions, tasks = _work(people[key], [named[name] for name in chosen], day)
         counts["attendance records"] += sessions
         counts["work logs"] += tasks
     counts["correction requests"] = _correction(people["rui"])
 
     counts["organisations"] = _customers(admin, people, day)
     counts["subscriptions"] = _subscriptions(day)
-    counts["invoices and expenses"] = _money(admin, people, day)
+    counts["invoices and expenses"] = _money(admin, people, named, day)
+    counts["tasks"] = _tasks(people, named, day)
 
     ids = [user.id for user in people.values()]
     counts["events"] = counts["feedback"] = 0

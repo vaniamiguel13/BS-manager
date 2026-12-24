@@ -1,15 +1,16 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf, month_nav %}
-{% block title %}{{ _('Tarefas') }} · Management{% endblock %}
+{% from "_macros.html" import csrf, month_nav, work_tabs %}
+{% block title %}{{ _('Registo de trabalho') }} · Management{% endblock %}
 {% block content %}
 {% set filters = {'user': request.args.get('user', ''), 'projeto': request.args.get('projeto', '')} %}
 <div class="page-header">
   <h1>{{ _('Tarefas') }}</h1>
   <div class="actions">
-    <a class="btn btn-primary" href="{{ url_for('tasks.edit', user=filters.user or none, next=language_return_url()) }}">{{ _('+ Registar tarefa') }}</a>
+    <a class="btn btn-primary" href="{{ url_for('tasks.edit', user=filters.user or none, next=language_return_url()) }}">{{ _('+ Registar trabalho') }}</a>
     <a class="btn btn-light" href="{{ url_for('tasks.export', mes=first.strftime('%Y-%m'), user=filters.user, projeto=filters.projeto) }}">{{ _('Exportar CSV') }}</a>
   </div>
 </div>
+{{ work_tabs('log') }}
 
 <div class="report-toolbar">
 <form method="get" class="filters report-filters">
@@ -22,7 +23,7 @@
   {% endif %}
   <label>{{ _('Projeto') }} <select name="projeto">
     <option value="">{{ _('Todos os projetos') }}</option>
-    {% for p in projects %}<option {{ 'selected' if filters.projeto == p }}>{{ p }}</option>{% endfor %}
+    {% for item in projects %}<option value="{{ item.id }}" {{ 'selected' if filters.projeto == item.id|string }}>{{ item.name }}</option>{% endfor %}
   </select></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
   {% if filters.user or filters.projeto %}<a class="btn btn-light" href="{{ url_for('tasks.index', mes=first.strftime('%Y-%m')) }}">{{ _('Limpar filtros') }}</a>{% endif %}
@@ -56,15 +57,15 @@
       <tr>
         <td class="cell-day">{% if loop.first %}<strong><span class="cell-weekday">{{ day|weekday }}</span> {{ day|d }}</strong>{% endif %}</td>
         {% if current_user.is_admin %}<td class="cell-user">{{ e.user.name }}</td>{% endif %}
-        <td class="cell-project">{% if e.project %}<span class="tag">{{ e.project }}</span>{% endif %}</td>
+        <td class="cell-project">{% if e.project %}<span class="tag">{{ e.project.name }}</span>{% endif %}</td>
         <td class="cell-task"><strong>{{ e.title }}</strong>{% if e.description %}<div class="desc">{{ e.description }}</div>{% endif %}</td>
         <td class="cell-duration">{{ e.hours|hours }}</td>
         <td class="row-actions">
           {% if e.user_id == current_user.id or current_user.is_admin %}
-          <a href="{{ url_for('tasks.edit', task_id=e.id, next=language_return_url()) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
-          <a href="{{ url_for('tasks.edit', de=e.id, next=language_return_url()) }}">{{ _('Duplicar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></a>
-          <form method="post" action="{{ url_for('tasks.delete', task_id=e.id) }}" class="inline" data-confirm="{{ _('Apagar esta tarefa?') }}">
-            {{ csrf() }}<input type="hidden" name="next" value="{{ language_return_url() }}"><button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ _('tarefa de {date}', date=e.date|d) }}</span></button>
+          <a href="{{ url_for('tasks.edit', task_id=e.id, next=language_return_url()) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('registo de {date}', date=e.date|d) }}</span></a>
+          <a href="{{ url_for('tasks.edit', de=e.id, next=language_return_url()) }}">{{ _('Duplicar') }}<span class="visually-hidden"> {{ _('registo de {date}', date=e.date|d) }}</span></a>
+          <form method="post" action="{{ url_for('tasks.delete', task_id=e.id) }}" class="inline" data-confirm="{{ _('Apagar este registo?') }}">
+            {{ csrf() }}<input type="hidden" name="next" value="{{ language_return_url() }}"><button class="link danger">{{ _('Apagar') }}<span class="visually-hidden"> {{ _('registo de {date}', date=e.date|d) }}</span></button>
           </form>
           {% endif %}
         </td>
@@ -77,7 +78,7 @@
     {% endfor %}
   </table>
   {% else %}
-    <p class="muted empty-state">{{ _('Sem tarefas registadas neste mês.') }}</p>
+    <p class="muted empty-state">{{ _('Sem trabalho registado neste mês.') }}</p>
   {% endif %}
 </div>
 {% endblock %}

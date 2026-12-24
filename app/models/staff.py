@@ -9,6 +9,7 @@ from ..holidays import is_working_day
 from ..utils import now
 from ..db_types import UTCDateTime
 from ..attendance_time import utc_now
+from .shared import typed_project
 
 
 class User(UserMixin, db.Model):
@@ -205,13 +206,17 @@ class TaskEntry(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
     date = db.Column(db.Date, nullable=False, index=True)
-    project = db.Column(db.String(120), default="")
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_task_entry_project"), index=True)
+    task_id = db.Column(db.Integer, db.ForeignKey("task.id", name="fk_task_entry_task"), index=True)
+    typed_project = typed_project()
     title = db.Column(db.String(200), nullable=False)
     description = db.Column(db.Text, default="")
     hours = db.Column(db.Float, default=0.0, nullable=False)
     created_at = db.Column(db.DateTime, default=now, nullable=False)
 
     user = db.relationship("User", back_populates="tasks")
+    project = db.relationship("Project")
+    task = db.relationship("Task")
 
 
 class LeaveRequest(db.Model):

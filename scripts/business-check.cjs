@@ -86,9 +86,9 @@ async function customers(page,name,phone) {
     await card().locator('.board-move summary').click();
     await card().locator('[name=stage]').selectOption('contactado');
     await card().getByRole('button',{name:'Mudar',exact:true}).click();
-  } else await card().dragTo(page.locator('.board-column[data-stage=contactado]'));
+  } else await card().dragTo(page.locator('.board-column[data-value=contactado]'));
   await told(page,'está agora em Contactado');
-  assert.equal(await page.locator('.board-column[data-stage=contactado] .board-card').filter({hasText:'Venda '+label}).count(),1);
+  assert.equal(await page.locator('.board-column[data-value=contactado] .board-card').filter({hasText:'Venda '+label}).count(),1);
   await capture(page,label+'-board');
   await card().getByRole('link',{name:'Venda '+label}).click();
   await page.locator('#stage').selectOption('perdido');
@@ -269,6 +269,92 @@ async function finance(browser,page,name,phone) {
   assert(pack.headers()['content-type'].startsWith('application/zip')&&(await pack.body()).subarray(0,2).toString()==='PK','The accountant file must be a ZIP');
 }
 
+async function projects(browser,page,name,phone) {
+  const label=name+(phone?'-phone':'-desktop'),member='member-'+label,project='Projeto '+label,task='Rever '+label;
+  await page.locator('.nav-more > summary').click();
+  await page.locator('details[open]').getByRole('link',{name:'Projetos',exact:true}).click();
+  await page.locator('main').getByRole('link',{name:'+ Novo projeto'}).first().click();
+  await page.locator('#name').fill(project);
+  await page.locator('#ends_on').fill(day(-3));
+  await page.getByRole('checkbox',{name:'Synthetic '+member,exact:true}).check();
+  await save(page);
+  await page.getByText('O fim não pode ser anterior ao início.').waitFor();
+  assert(await page.getByRole('checkbox',{name:'Synthetic '+member,exact:true}).isChecked(),'A refused form must keep the people chosen');
+  await page.locator('#ends_on').fill(day(40));
+  await page.locator('#budget_hours').fill('10');
+  await save(page);
+  await told(page,'Projeto guardado.');
+  const record=page.url().split('#')[0];
+  await page.locator('#marcos').getByRole('link',{name:'+ Novo'}).click();
+  await page.locator('#title').fill('Entrega '+label);
+  await page.locator('#due_on').fill(day(30));
+  await save(page);
+  await page.goto(record);
+  await page.locator('.record-header').getByRole('link',{name:'+ Nova tarefa'}).click();
+  await page.locator('#title').fill(task);
+  await page.locator('#assignee_id').selectOption({label:'Synthetic '+member});
+  await page.locator('#due_on').fill(day(0));
+  await page.locator('#estimate').fill('1:30');
+  await page.locator('#repeats').selectOption('semanal');
+  await save(page);
+  await told(page,'Tarefa guardada.');
+  const card=()=>page.locator('.board-card').filter({hasText:task});
+  if(phone) {
+    await card().locator('.board-move summary').click();
+    await card().locator('[name=status]').selectOption('emcurso');
+    await card().getByRole('button',{name:'Mudar',exact:true}).click();
+  } else await card().dragTo(page.locator('.board-column[data-value=emcurso]'));
+  await told(page,'está agora em Em curso');
+  await capture(page,label+'-project');
+  await card().getByRole('link',{name:task,exact:true}).click();
+  await page.locator('#new-item').fill('Primeiro ponto\nSegundo ponto');
+  await page.locator('#pontos').getByRole('button',{name:'Adicionar'}).click();
+  await page.locator('#pontos').getByRole('button',{name:'Primeiro ponto',exact:true}).click();
+  await page.locator('#pontos .count-pill').getByText('1/2').waitFor();
+  await page.locator('#comment-body').fill('Consegues ver?');
+  await page.locator('.mention-row').getByRole('button',{name:'@Synthetic '+member,exact:true}).click();
+  await page.getByRole('button',{name:'Comentar',exact:true}).click();
+  await told(page,'Avisámos Synthetic '+member);
+  await capture(page,label+'-task');
+
+  // The other person finds it on the home page, counts time and fills in the week.
+  const other=await open(browser,{viewport:page.viewportSize()},member);
+  try {
+    await other.page.locator('.card').filter({hasText:'Comentários para si'}).getByRole('link',{name:task}).click();
+    await other.page.getByRole('button',{name:'Contar tempo'}).click();
+    await other.page.locator('.timer-strip').waitFor();
+    await other.page.goto(base+'/calendario/');
+    await other.page.locator('.timer-strip').getByRole('button',{name:'Parar'}).click();
+    await told(other.page,'Passou menos de um minuto');
+    assert.equal(await other.page.locator('.timer-strip').count(),0);
+    await other.page.goto(base+'/tarefas/semana');
+    const line=other.page.locator('.week-grid tbody tr').filter({hasText:task});
+    await line.locator('.week-cell input:not([type=hidden])').first().fill('9:75');
+    await other.page.getByRole('button',{name:'Guardar semana'}).click();
+    await other.page.getByText('Use 1:30 ou 1,5, até 24.').waitFor();
+    await line.locator('.week-cell input:not([type=hidden])').first().fill('1,75');
+    assert.equal(await line.locator('[data-total]').innerText(),'1h45','The total must follow what is typed');
+    await capture(other.page,label+'-week');
+    await other.page.getByRole('button',{name:'Guardar semana'}).click();
+    await told(other.page,'Semana guardada.');
+    await other.page.goto(base+'/a-fazer/');
+    await other.page.locator('.step-list li, .task-list li').filter({hasText:task}).getByRole('button',{name:'Concluir'}).click();
+    await told(other.page,'A próxima ficou para');
+    assert.equal((await other.page.goto(record+'/editar')).status(),403,'Only the lead changes the plan');
+    assert.equal((await other.page.goto(base+'/projetos/resultados')).status(),403);
+    assert.deepEqual(other.failures.filter(text=>!text.includes('403')),[],name+' script errors');
+  } finally {await other.context.close();}
+  await page.goto(record);
+  await page.locator('.fact-list').getByText('1h45 de 10h00').waitFor();
+  assert.equal(await page.locator('.board-column[data-value=feito] .board-card').filter({hasText:task}).count(),1);
+  assert.equal(await page.locator('.board-column[data-value=porfazer] .board-card').filter({hasText:task}).count(),1);
+  await page.goto(base+'/projetos/?vista=cronograma');
+  await page.locator('main').getByRole('link',{name:project,exact:true}).first().waitFor();
+  await capture(page,label+'-timeline');
+  await page.goto(base+'/projetos/carga');
+  await capture(page,label+'-workload');
+}
+
 async function withoutScript(browser,name) {
   const {context,page}=await open(browser,{viewport:{width:390,height:844},javaScriptEnabled:false},'seller');
   try {
@@ -293,6 +379,22 @@ async function withoutScript(browser,name) {
     await told(page,'Subscrição guardada.');
     await page.locator('#pagamentos').getByRole('button',{name:'Recebido hoje'}).click();
     await told(page,'Pagamento marcado como recebido hoje.');
+    await page.goto(base+'/projetos/novo');
+    await page.locator('#name').fill('Sem script '+name);
+    await save(page);
+    await told(page,'Projeto guardado.');
+    await page.locator('.record-header').getByRole('link',{name:'+ Nova tarefa'}).click();
+    await page.locator('#title').fill('Tarefa '+name);
+    await save(page);
+    const card=page.locator('.board-card').filter({hasText:'Tarefa '+name});
+    await card.locator('.board-move summary').click();
+    await card.locator('[name=status]').selectOption('emcurso');
+    await card.getByRole('button',{name:'Mudar',exact:true}).click();
+    await told(page,'está agora em Em curso');
+    await page.goto(base+'/tarefas/semana');
+    await page.locator('.week-grid tbody tr').filter({hasText:'Tarefa '+name}).locator('.week-cell input:not([type=hidden])').first().fill('2');
+    await page.getByRole('button',{name:'Guardar semana'}).click();
+    await told(page,'Semana guardada.');
   } finally {await context.close();}
 }
 
@@ -318,6 +420,12 @@ async function run(engine,name) {
         assert.deepEqual(failures,[],name+' script errors');
         await context.close();
       }),
+      ...[[{width:1440,height:1000},'dark'],[{width:390,height:844},'light']].map(async([viewport,colorScheme])=>{
+        const {context,page,failures}=await open(browser,{viewport,colorScheme},'worker');
+        await projects(browser,page,name,viewport.width<700);
+        assert.deepEqual(failures,[],name+' script errors');
+        await context.close();
+      }),
       withoutScript(browser,name),
       (async()=>{
         const {context,page}=await open(browser,{viewport:{width:1440,height:1000}},'worker');
@@ -330,6 +438,6 @@ async function run(engine,name) {
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
-  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, import without JavaScript and access, in Chromium/WebKit on desktop and phone.');
+  console.log('PASS: customers from first contact to a closed opportunity, files, subscriptions from trial to cancellation, payments, expense claims, invoices, bank matching, projects from plan to hours worked, import, projects and timesheet without JavaScript, and access, in Chromium/WebKit on desktop and phone.');
   console.log('Screenshots: '+artifacts);
 })().catch(error=>{console.error(error);process.exitCode=1;});

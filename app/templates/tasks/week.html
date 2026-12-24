@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, work_tabs %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Folha semanal') }} · Management{% endblock %}
+{% block content %}
+{% set user = person.id if person.id != current_user.id else none %}
+{% macro cells(index, line, about) %}
+  {% for day in days %}
+  {% set cell = line.cells[loop.index0] if line else none %}
+  <td class="week-cell"><label class="week-label" for="h-{{ index }}-{{ loop.index0 }}">{{ day|weekday }} {{ day.strftime('%d/%m') }}</label>
+    {% if cell and cell.several %}<a href="{{ url_for('tasks.index', mes=day.strftime('%Y-%m'), user=user) }}" title="{{ _('Vários registos neste dia. Abra o registo de trabalho para os alterar.') }}" data-hours="{{ cell.value }}">{{ cell.value }}</a>
+    {% else %}<input id="h-{{ index }}-{{ loop.index0 }}" name="h-{{ index }}-{{ loop.index0 }}" value="{{ cell.value if cell }}" inputmode="decimal" autocomplete="off" maxlength="6" aria-label="{{ about }}, {{ day|weekday }} {{ day.strftime('%d/%m') }}"{% if cell and cell.error %} aria-invalid="true" aria-describedby="e-{{ index }}-{{ loop.index0 }}"{% endif %}><input type="hidden" name="o-{{ index }}-{{ loop.index0 }}" value="{{ cell.saved if cell }}">
+    {% if cell and cell.error %}<span class="field-error" id="e-{{ index }}-{{ loop.index0 }}">{{ _(cell.error) }}</span>{% endif %}{% endif %}</td>
+  {% endfor %}
+{% endmacro %}
+<div class="page-header"><h1>{{ _('Tarefas') }}</h1></div>
+{{ work_tabs('week') }}
+{% if users %}
+<form method="get" class="filters list-filters"><input type="hidden" name="semana" value="{{ monday.isoformat() }}"><label>{{ _('Colaborador') }} <select name="user">{% for item in users %}<option value="{{ item.id }}" {{ 'selected' if item.id == person.id }}>{{ item.name }}</option>{% endfor %}</select></label><button class="btn btn-light">{{ _('Ver') }}</button></form>
+{% endif %}
+<div class="month-nav">
+  <a class="btn btn-light btn-icon" href="{{ url_for('tasks.week', semana=previous.isoformat(), user=user) }}" aria-label="{{ _('Semana anterior') }}" title="{{ _('Semana anterior') }}">{{ icon('prev') }}</a>
+  <strong>{{ monday.strftime('%d/%m') }} – {{ days[6]|d }}</strong>
+  <a class="btn btn-light btn-icon" href="{{ url_for('tasks.week', semana=following.isoformat(), user=user) }}" aria-label="{{ _('Semana seguinte') }}" title="{{ _('Semana seguinte') }}">{{ icon('next') }}</a>
+  {% if monday != this_week %}<a class="btn btn-light month-current" href="{{ url_for('tasks.week', user=user) }}">{{ _('Semana atual') }}</a>{% endif %}
+</div>
+<form method="post" class="card" data-timesheet>
+  {{ csrf() }}<input type="hidden" name="linhas" value="{{ lines|length + 1 }}">
+  <table class="week-grid">
+    <thead><tr><th>{{ _('Tarefa') }}</th>{% for day in days %}<th{% if day == today %} class="is-today"{% endif %}>{{ day|weekday }} <span>{{ day.strftime('%d/%m') }}</span></th>{% endfor %}<th>{{ _('Total') }}</th></tr></thead>
+    <tbody>
+    {% for line in lines %}
+      <tr>
+        <th scope="row"><input type="hidden" name="task-{{ loop.index0 }}" value="{{ line.task.id if line.task }}"><input type="hidden" name="project-{{ loop.index0 }}" value="{{ line.project.id if line.project }}"><input type="hidden" name="title-{{ loop.index0 }}" value="{{ line.title }}">
+          {% if line.task %}<a href="{{ url_for('todo.show', task_id=line.task.id) }}">{{ line.title }}</a>{% else %}{{ line.title or _('Linha nova') }}{% endif %}<span class="entry-note">{{ line.project.name if line.project else _('Sem projeto') }}</span>{% if line.error %}<span class="field-error">{{ _(line.error) }}</span>{% endif %}</th>
+        {{ cells(loop.index0, line, line.title) }}
+        <td class="week-total" data-total data-label="{{ _('Total') }}">{{ line.hours|sum|hours }}</td>
+      </tr>
+    {% endfor %}
+      {% set new = lines|length %}
+      <tr class="week-new">
+        <th scope="row"><input name="title-{{ new }}" maxlength="200" placeholder="{{ _('Outra tarefa') }}" aria-label="{{ _('Outra tarefa') }}" autocomplete="off"><select name="project-{{ new }}" aria-label="{{ _('Projeto') }}"><option value="">{{ _('Sem projeto') }}</option>{% for item in projects %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></th>
+        {{ cells(new, none, _('Outra tarefa')) }}
+        <td class="week-total" data-total data-label="{{ _('Total') }}">{{ 0|hours }}</td>
+      </tr>
+    </tbody>
+    <tfoot><tr><th scope="row">{{ _('Total') }}</th>{% for total in totals %}<td data-label="{{ days[loop.index0]|weekday }}">{{ total|hours }}</td>{% endfor %}<td data-label="{{ _('Total') }}">{{ totals|sum|hours }}</td></tr></tfoot>
+  </table>
+  <div class="actions"><button class="btn btn-primary">{{ _('Guardar semana') }}</button>{% if request.method == 'GET' and request.args.get('linhas') != 'anteriores' %}<a class="btn btn-light" href="{{ url_for('tasks.week', semana=monday.isoformat(), user=user, linhas='anteriores') }}">{{ _('Trazer as linhas da semana anterior') }}</a>{% endif %}</div>
+  <p class="form-help">{{ _('Escreva 1:30 ou 1,5. Esvaziar uma célula apaga esse registo.') }}</p>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('timesheet.js') }}" defer></script>{% endblock %}

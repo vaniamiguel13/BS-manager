@@ -154,7 +154,7 @@ async function run(engine,name) {
           await geometry(page,width,role,label+'-dark');
           if(role==='admin' && [320,390,768,1440,1920].includes(width)) await capture(page,label+'-attendance-dark');
           if(width===390 || width===1440) {
-            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil','/despesas/','/despesas/nova',...(role==='admin'?['/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio','/subscricoes/','/subscricoes/nova','/subscricoes/pagamentos','/subscricoes/receita','/financas/','/financas/banco','/financas/orcamentos','/financas/financiamentos','/faturas/','/faturas/nova','/despesas/empresa','/despesas/empresa/nova']:[])]) {
+            for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil','/despesas/','/despesas/nova','/a-fazer/','/a-fazer/nova','/tarefas/semana','/projetos/','/projetos/novo','/projetos/carga',...(role==='admin'?['/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio','/subscricoes/','/subscricoes/nova','/subscricoes/pagamentos','/subscricoes/receita','/financas/','/financas/banco','/financas/orcamentos','/financas/financiamentos','/faturas/','/faturas/nova','/despesas/empresa','/despesas/empresa/nova','/projetos/resultados']:[])]) {
               await page.goto(base+endpoint);
               assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
               assert(!(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2)),label+endpoint+' dark overflow');

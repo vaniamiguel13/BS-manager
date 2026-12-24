@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+{% from "todo/_parts.html" import due, marks with context %}
+{% block title %}{{ project.name }} · Management{% endblock %}
+{% block content %}
+{% set here = url_for('projects.show', project_id=project.id, pessoa=person_id) %}
+<a class="back-link" href="{{ url_for('projects.index') }}">{{ icon('back') }}{{ _('Projetos') }}</a>
+<div class="page-header record-header">
+  <div>
+    <h1>{{ project.name }}</h1>
+    <p class="record-facts"><span class="badge badge-project-{{ project.status }}">{{ _(states[project.status]) }}</span></p>
+  </div>
+  <div class="actions">
+    {% if project.is_template %}<a class="btn btn-primary" href="{{ url_for('projects.edit', de=project.id) }}">{{ _('Criar projeto') }}</a>{% endif %}
+    {% if project.is_open or project.is_template %}<a class="btn {{ 'btn-light' if project.is_template else 'btn-primary' }}" href="{{ url_for('todo.edit', projeto=project.id, next=here) }}">{{ _('+ Nova tarefa') }}</a>{% endif %}
+    {% if manages %}<a class="btn btn-light" href="{{ url_for('projects.edit', project_id=project.id) }}">{{ _('Editar') }}</a>{% endif %}
+    <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
+      {% if manages %}<a href="{{ url_for('projects.edit_milestone', project_id=project.id) }}">{{ _('Novo marco') }}</a>{% endif %}
+      {% if not project.is_template %}<a href="{{ url_for('projects.edit', de=project.id, estado='modelo') }}">{{ _('Guardar como modelo') }}</a>{% endif %}
+      <a href="{{ url_for('projects.edit', de=project.id) }}">{{ _('Copiar projeto') }}</a>
+      {% if current_user.is_admin %}<a href="{{ url_for('projects.merge', project_id=project.id) }}">{{ _('Juntar um duplicado') }}</a>{% endif %}
+      {% if can_delete %}{{ f.post(url_for('projects.delete', project_id=project.id), _('Apagar'), project.version, confirm=_('Apagar este projeto?')) }}{% endif %}
+    </div></details>
+  </div>
+</div>
+
+<dl class="card fact-list">
+  <div><dt>{{ _('Responsável') }}</dt><dd>{{ project.lead.name if project.lead else _('Sem responsável') }}</dd></div>
+  <div><dt>{{ _('Datas') }}</dt><dd>{% if project.starts_on or project.ends_on %}{{ project.starts_on|d or '…' }} – {{ project.ends_on|d or '…' }}{% else %}{{ _('Sem datas') }}{% endif %}</dd></div>
+  <div><dt>{{ _('Tarefas') }}</dt><dd>{{ _('{done} de {total} feitas', done=done_tasks, total=total_tasks) if total_tasks else _('Nenhuma') }}</dd></div>
+  <div><dt>{{ _('Horas') }}</dt><dd{% if result.level == 'over' %} class="is-late"{% endif %}>{{ _('{worked} de {planned}', worked=result.hours|hours, planned=project.budget_hours|hours) if project.budget_hours else result.hours|hours }}</dd></div>
+  {% if sees_customers and project.organisation %}<div class="fact-half"><dt>{{ _('Cliente') }}</dt><dd><a href="{{ url_for('customers.show', organisation_id=project.organisation_id) }}">{{ project.organisation.name }}</a></dd></div>{% endif %}
+  <div class="{{ 'fact-half' if sees_customers and project.organisation else 'fact-wide' }}"><dt>{{ _('Pessoas') }}</dt><dd>{{ project.members|map(attribute='name')|join(', ') or _('Só os administradores') }}</dd></div>
+  {% if project.description %}<div class="fact-wide"><dt>{{ _('Descrição') }}</dt><dd class="pre-line">{{ project.description }}</dd></div>{% endif %}
+</dl>
+
+<section aria-labelledby="board-title">
+  <div class="board-bar">
+    <h2 id="board-title">{{ _('Quadro') }}</h2>
+    {% if project.members|length > 1 and not project.is_template %}
+    <form method="get" class="filters"><label><span class="visually-hidden">{{ _('Pessoa') }}</span><select name="pessoa"><option value="">{{ _('Todas as pessoas') }}</option>{% for person in project.members %}<option value="{{ person.id }}" {{ 'selected' if person_id == person.id }}>{{ person.name }}</option>{% endfor %}</select></label><button class="btn btn-light">{{ _('Filtrar') }}</button></form>
+    {% endif %}
+  </div>
+  <div class="board board-tasks" data-board="status">
+    {% for status, label, cards in columns %}
+    <section class="board-column" data-value="{{ status }}" aria-labelledby="column-{{ status }}">
+      <header><h3 id="column-{{ status }}">{{ _(label) }} <span class="count-pill">{{ cards|length }}</span></h3></header>
+      <ul class="plain">
+        {% for task in cards %}
+        <li class="board-card" draggable="true">
+          <a class="board-title" href="{{ url_for('todo.show', task_id=task.id) }}">{{ task.title }}</a>
+          <p class="entry-note">{{ due(task, day) }} · {{ task.assignee.name if task.assignee else _('Sem pessoa') }}</p>
+          <p class="task-marks">{{ marks(task) }}</p>
+          <details class="board-move"><summary>{{ _('Mudar estado') }}<span class="visually-hidden"> {{ _('de {title}', title=task.title) }}</span></summary>
+            <form method="post" action="{{ url_for('todo.move', task_id=task.id) }}">{{ csrf() }}<input type="hidden" name="version" value="{{ task.version }}"><input type="hidden" name="next" value="{{ here }}">
+              <select name="status" aria-label="{{ _('Novo estado') }}">{% for value, text in task_states.items() %}<option value="{{ value }}" {{ 'selected' if value == task.status }}>{{ _(text) }}</option>{% endfor %}</select><button class="btn btn-light btn-sm">{{ _('Mudar') }}</button></form></details>
+        </li>
+        {% endfor %}
+      </ul>
+      {% if status == 'feito' and not project.is_template %}<a class="board-more" href="{{ url_for('todo.index', projeto=project.id, estado='feito', pessoa='todas') }}">{{ _('Ver todas as feitas') }}</a>{% endif %}
+    </section>
+    {% endfor %}
+  </div>
+</section>
+
+<div class="record-layout">
+<div class="record-main">
+  <section class="card" id="marcos">
+    <div class="card-header"><h2>{{ _('Marcos') }}</h2>{% if manages %}<a class="btn btn-light btn-sm" href="{{ url_for('projects.edit_milestone', project_id=project.id) }}">{{ _('+ Novo') }}<span class="visually-hidden"> {{ _('marco') }}</span></a>{% endif %}</div>
+    {% if project.milestones %}
+    <ol class="plain history-line milestone-line">
+      {% for item in project.milestones %}
+      <li class="{{ 'is-done' if item.done_on }}">
+        <p class="history-meta">{% if project.is_template %}{{ _('Dia {n}', n=(item.due_on - project.starts_on).days + 1) }}{% else %}<span class="{{ 'is-late' if not item.done_on and item.due_on < day }}">{{ item.due_on|d }}</span>{% if item.done_on %} · {{ _('concluído em {date}', date=item.done_on|d) }}{% endif %}{% endif %}</p>
+        <p class="history-body"><strong>{{ item.title }}</strong></p>
+        {% if manages %}<span class="entry-actions">
+          {% if not project.is_template %}{{ f.post(url_for('projects.finish_milestone', milestone_id=item.id), _('Reabrir') if item.done_on else _('Concluir'), item.version, about=item.title) }}{% endif %}
+          <a href="{{ url_for('projects.edit_milestone', milestone_id=item.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ item.title }}</span></a>
+          {{ f.post(url_for('projects.delete_milestone', milestone_id=item.id), _('Apagar'), item.version, about=item.title, class='link danger', confirm=_('Apagar este marco? As tarefas ficam.')) }}
+        </span>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="muted">{{ _('Sem marcos. Um marco é uma data a cumprir, como uma entrega.') }}</p>{% endif %}
+  </section>
+  {% include "_history.html" %}
+</div>
+{% if not project.is_template %}
+<div class="record-side">
+  {% if sees_money or sees_value %}
+  <section class="card" id="resultado">
+    <div class="card-header"><h2>{{ _('Resultado do projeto') }}</h2></div>
+    <dl class="result-list">
+      <div><dt>{{ _('Valor acordado') }}</dt><dd>{{ project.value_cents|money if project.value_cents is not none else _('Por indicar') }}</dd></div>
+      {% if sees_money %}
+      <div><dt>{{ _('Despesas') }}</dt><dd>{{ result.spent|money }}</dd></div>
+      {% if result.left is not none %}<div class="is-total"><dt>{{ _('Margem') }}</dt><dd{% if result.left < 0 %} class="is-late"{% endif %}>{{ result.left|money }}</dd></div>{% endif %}
+      {% if result.per_hour is not none %}<div><dt>{{ _('Por hora trabalhada') }}</dt><dd>{{ result.per_hour|money }}</dd></div>{% endif %}
+      {% endif %}
+    </dl>
+    {% if budgets %}{% include "finance/_usage.html" %}{% endif %}
+    <p class="form-help">{{ _('Valores sem IVA. O custo do tempo das pessoas não está incluído.') }}</p>
+  </section>
+  {% endif %}
+  <section class="card" id="horas">
+    <div class="card-header"><h2>{{ _('Horas por pessoa') if manages else _('As minhas horas') }}</h2></div>
+    {% if by_person %}
+    <ul class="plain project-bars">{% for person, hours in by_person %}<li><span class="project-name">{{ person.name }}</span><span class="project-bar" aria-hidden="true"><span style="width: {{ (100 * hours / by_person[0][1])|round|int if by_person[0][1] else 0 }}%"></span></span><strong>{{ hours|hours }}</strong></li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ _('Sem horas registadas.') }}</p>{% endif %}
+  </section>
+</div>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ asset('board.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,38 @@
+{% import "_forms.html" as f with context %}
+{% from "_macros.html" import csrf %}
+{% from "_icons.html" import icon %}
+
+{# When a task is due. In a template, dates count from the start of the project. #}
+{% macro due(task, day) %}
+{%- if task.project and task.project.is_template -%}{{ _('Dia {n}', n=(task.due_on - task.project.starts_on).days + 1) if task.due_on else _('Sem data') }}
+{%- elif not task.is_open -%}{{ _('Feita em {date}', date=task.done_at|attendance_local|d) }}
+{%- elif not task.due_on -%}{{ _('Sem data') }}
+{%- else %}{% set wait = (task.due_on - day).days %}<span class="{{ 'is-late' if wait < 0 }}">{{ _('Hoje') if wait == 0 else _('Amanhã') if wait == 1 else _('Prazo: {date}', date=task.due_on|d) }}</span>{% endif -%}
+{% endmacro %}
+
+{% macro marks(task) %}
+{%- if task.priority in ('urgente', 'alta') %}<span class="badge badge-priority-{{ task.priority }}">{{ _(priorities[task.priority]) }}</span>{% endif -%}
+{%- if task.checklist %}<span class="task-mark">{{ icon('check') }}<span class="visually-hidden">{{ _('Lista de pontos:') }} </span>{{ task.checklist|selectattr('done')|list|length }}/{{ task.checklist|length }}</span>{% endif -%}
+{%- if task.comments %}<span class="task-mark">{{ icon('message') }}<span class="visually-hidden">{{ _('Comentários:') }} </span>{{ task.comments|length }}</span>{% endif -%}
+{%- if task.repeats %}<span class="task-mark">{{ icon('repeat') }}<span class="visually-hidden">{{ _('Repete-se') }}</span></span>{% endif -%}
+{% endmacro %}
+
+{% macro timer_button(task, back) %}
+{% if timer and timer.task_id == task.id %}{{ f.post(url_for('todo.stop_timer'), icon('stop') ~ _('Parar'), about=_('o tempo de {title}', title=task.title), class='link', next=back) }}
+{% else %}{{ f.post(url_for('todo.start_timer', task_id=task.id), icon('play') ~ _('Contar tempo'), about=_('em {title}', title=task.title), class='link', next=back) }}{% endif %}
+{% endmacro %}
+
+{# One line of a list, with the two things done most often. #}
+{% macro task_item(task, day, back, show_person=false) %}
+<li class="{{ 'is-done' if not task.is_open }}">
+  <div class="step-copy">
+    <strong><a href="{{ url_for('todo.show', task_id=task.id) }}">{{ task.title }}</a></strong>
+    <span class="entry-note">{{ due(task, day) }}{% if task.project %} · {{ task.project.name }}{% endif %}{% if show_person %} · {{ task.assignee.name if task.assignee else _('Sem pessoa') }}{% endif %}{% if task.status in ('emcurso', 'espera') %} · {{ _(states[task.status]) }}{% endif %}</span>
+    <span class="task-marks">{{ marks(task) }}</span>
+  </div>
+  <span class="step-actions">
+    {% if task.is_open %}{{ timer_button(task, back) }}{% endif %}
+    <form method="post" action="{{ url_for('todo.move', task_id=task.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="version" value="{{ task.version }}"><input type="hidden" name="next" value="{{ back }}"><button class="link" name="status" value="{{ 'feito' if task.is_open else 'porfazer' }}">{{ _('Concluir') if task.is_open else _('Reabrir') }}<span class="visually-hidden"> {{ task.title }}</span></button></form>
+  </span>
+</li>
+{% endmacro %}

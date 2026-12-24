@@ -10,6 +10,13 @@
 </div>
 {% endmacro %}
 
+{# Work to do, work done and the week, all under Tarefas. #}
+{% macro work_tabs(current) %}
+<nav class="section-tabs" aria-label="{{ _('Tarefas') }}">
+  {% for name, label, endpoint in [('todo', _('Por fazer'), 'todo.index'), ('log', _('Registo de trabalho'), 'tasks.index'), ('week', _('Folha semanal'), 'tasks.week')] %}<a href="{{ url_for(endpoint) }}"{% if name == current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endmacro %}
+
 {% macro status_badge(status) %}
 {% set labels = {'pendente': _('Pendente'), 'aprovado': _('Aprovado'), 'rejeitado': _('Rejeitado'), 'cancelado': _('Cancelado')} %}
 <span class="badge badge-{{ status }}">{{ labels.get(status, status|capitalize) }}</span>

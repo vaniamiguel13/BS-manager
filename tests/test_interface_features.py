@@ -11,6 +11,8 @@ from app.models import TaskEntry, User
 from app.routes import dashboard
 from app.services import attendance
 
+from conftest import add_project
+
 
 PASSWORD = "synthetic-interface-password"
 
@@ -87,7 +89,7 @@ def test_quick_task_returns_only_to_local_pages(ui_app, target, expected):
     app, ids = ui_app
     client = login(app, "worker")
     response = client.post("/tarefas/nova", data={"date": "2026-03-10", "title": "Synthetic quick task",
-                                                 "hours": "0.5", "project": "", "next": target})
+                                                 "hours": "0.5", "project_id": "", "next": target})
     assert response.status_code == 302
     location = response.headers["Location"]
     if expected:
@@ -101,16 +103,16 @@ def test_quick_task_returns_only_to_local_pages(ui_app, target, expected):
 def test_duplicate_prefills_own_task_and_refuses_other_users(ui_app):
     app, ids = ui_app
     with app.app_context():
-        own = TaskEntry(user_id=ids["worker"], date=date(2026, 3, 10), project="Synthetic Project",
+        own = TaskEntry(user_id=ids["worker"], date=date(2026, 3, 10), project=add_project("Synthetic Project", ids["worker"]),
                         title="Synthetic original", hours=1.5, description="Synthetic detail")
-        foreign = TaskEntry(user_id=ids["other"], date=date(2026, 3, 10), project="Private Project",
+        foreign = TaskEntry(user_id=ids["other"], date=date(2026, 3, 10), project=add_project("Private Project", ids["other"]),
                             title="Private original", hours=2)
         db.session.add_all([own, foreign])
         db.session.commit()
         own_id, foreign_id = own.id, foreign.id
     client = login(app, "worker")
     page = client.get(f"/tarefas/nova?de={own_id}").get_data(as_text=True)
-    assert 'value="Synthetic original"' in page and 'value="Synthetic Project"' in page
+    assert 'value="Synthetic original"' in page and 'selected>Synthetic Project</option>' in page
     assert 'value="2026-03-10"' not in page
     assert client.get(f"/tarefas/nova?de={foreign_id}").status_code == 403
     assert client.get("/tarefas/nova?de=999999").status_code == 404
@@ -123,11 +125,11 @@ def test_project_summary_counts_only_visible_tasks(ui_app):
     app, ids = ui_app
     with app.app_context():
         db.session.add_all([
-            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 10), project="Alpha", title="A", hours=1.5),
-            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 11), project="Alpha", title="B", hours=2),
-            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 11), project="", title="C", hours=0.5),
-            TaskEntry(user_id=ids["other"], date=date(2026, 3, 10), project="Zeta other", title="D", hours=7),
-            TaskEntry(user_id=ids["worker"], date=date(2026, 4, 1), project="Next month", title="E", hours=3),
+            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 10), project=add_project("Alpha", ids["worker"]), title="A", hours=1.5),
+            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 11), project=add_project("Alpha", ids["worker"]), title="B", hours=2),
+            TaskEntry(user_id=ids["worker"], date=date(2026, 3, 11), title="C", hours=0.5),
+            TaskEntry(user_id=ids["other"], date=date(2026, 3, 10), project=add_project("Zeta other", ids["other"]), title="D", hours=7),
+            TaskEntry(user_id=ids["worker"], date=date(2026, 4, 1), project=add_project("Next month", ids["worker"]), title="E", hours=3),
         ])
         db.session.commit()
     page = login(app, "worker").get("/tarefas/?mes=2026-03").get_data(as_text=True)
@@ -158,7 +160,7 @@ def test_manifest_and_icons_are_served_and_linked(ui_app):
 
 def test_new_interface_strings_have_english_translations():
     catalog = json.loads((Path(__file__).resolve().parents[1] / "app/translations/templates.en.json").read_text())
-    for source in ("A trabalhar", "Horas por dia", "Registo rápido de tarefa", "O que fez?", "Adicionar", "Fora hoje",
+    for source in ("A trabalhar", "Horas por dia", "O que fez?", "Adicionar", "Fora hoje",
                    "Em teletrabalho hoje", "Ausências a seguir", "Mês atual", "Dias trabalhados", "Média por dia", "Horas por projeto", "Sem projeto",
                    "Duplicar", "Seg", "Dom"):
         assert catalog.get(source) and catalog[source] != source, source

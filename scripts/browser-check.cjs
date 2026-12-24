@@ -111,7 +111,6 @@ async function run(engine, name, width, height) {
     await page.goto(base+'/tarefas/nova');
     await page.locator('[name=date]').fill('2026-10-29');
     await page.locator('[name=title]').fill(taskTitle);
-    await page.locator('[name=project]').fill('Synthetic project');
     await page.locator('[name=hours]').fill('2.5');
     await page.getByRole('button',{name:'Guardar',exact:true}).click();
     await page.getByText(taskTitle,{exact:true}).waitFor();
@@ -136,7 +135,7 @@ async function run(engine, name, width, height) {
       assert((await download).suggestedFilename().startsWith('tarefas-'));
     }
     await page.locator('tr').filter({hasText:taskTitle}).getByRole('button',{name:/^Apagar/}).click();
-    await page.getByText('Tarefa apagada.',{exact:true}).waitFor();
+    await page.getByText('Registo apagado.',{exact:true}).waitFor();
 
     await page.goto(base+'/ferias/?ano=2026');
     assert((await page.locator('#leave-request select').boundingBox()).height >= 40, 'Leave selector touch target');
@@ -270,7 +269,7 @@ async function run(engine, name, width, height) {
     await page.getByRole('button',{name:'English',exact:true}).click();
     await page.locator('html[lang="en"]').waitFor({state:'attached'});
     assert.equal(new URL(page.url()).searchParams.get('mes'),'2026-10');
-    await page.getByRole('heading',{name:'Work logs',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'Tasks',exact:true}).waitFor();
     for (const [endpoint,heading] of [['/','Hello, Synthetic'],['/picagens/','Attendance'],['/tarefas/nova','Log work'],['/ferias/','Leave and absences'],['/calendario/','Team calendar'],['/perfil','My profile'],['/comentarios/','Feedback'],['/novidades',"What's new"],['/admin/utilizadores','Users'],['/admin/utilizadores/novo','New user']]) {
       await page.goto(base+endpoint);
       if(endpoint==='/') await page.getByRole('heading').filter({hasText:'Hello,'}).first().waitFor();

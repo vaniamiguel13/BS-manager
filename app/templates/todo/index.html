@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import work_tabs %}
+{% from "_icons.html" import icon %}
+{% from "todo/_parts.html" import task_item with context %}
+{% block title %}{{ _('Por fazer') }} · Management{% endblock %}
+{% block content %}
+{% set here = language_return_url() %}
+<div class="page-header"><h1>{{ _('Tarefas') }}</h1><div class="actions"><a class="btn btn-primary" href="{{ url_for('todo.edit', next=here) }}">{{ _('+ Nova tarefa') }}</a></div></div>
+{{ work_tabs('todo') }}
+{% if unseen %}
+<section class="card">
+  <div class="card-header"><h2>{{ _('Comentários para si') }}</h2></div>
+  {% include "todo/_mentions.html" %}
+</section>
+{% endif %}
+<form method="get" class="filters list-filters">
+  {% if people|length > 1 %}<label>{{ _('Pessoa') }} <select name="pessoa"><option value="">{{ _('Eu') }}</option><option value="todas" {{ 'selected' if everyone }}>{{ _('Todas as pessoas') }}</option>{% for person in people if person.id != current_user.id %}<option value="{{ person.id }}" {{ 'selected' if person_id == person.id }}>{{ person.name }}</option>{% endfor %}</select></label>{% endif %}
+  {% if projects %}<label>{{ _('Projeto') }} <select name="projeto"><option value="">{{ _('Todos') }}</option>{% for item in projects %}<option value="{{ item.id }}" {{ 'selected' if project_id == item.id }}>{{ item.name }}</option>{% endfor %}</select></label>{% endif %}
+  <label>{{ _('Prioridade') }} <select name="prioridade"><option value="">{{ _('Todas') }}</option>{% for value, label in priorities.items() %}<option value="{{ value }}" {{ 'selected' if priority == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Estado') }} <select name="estado"><option value="">{{ _('Em aberto') }}</option><option value="feito" {{ 'selected' if finished }}>{{ _('Feitas') }}</option></select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% for heading, tasks in sections %}
+<section class="card">
+  <div class="card-header"><h2>{{ _(heading) }} <span class="count-pill">{{ tasks|length }}</span></h2></div>
+  <ul class="plain step-list">{% for task in tasks %}{{ task_item(task, day, here, show_person=everyone or person_id != current_user.id) }}{% endfor %}</ul>
+</section>
+{% else %}
+<section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('check') }}</span><h3>{{ _('Nada por fazer') if not finished else _('Nenhuma tarefa feita com estes filtros') }}</h3><p>{{ _('Aqui ficam as tarefas atribuídas, com data e prioridade. O que já fez está no registo de trabalho.') }}</p></div></section>
+{% endfor %}
+{% endblock %}

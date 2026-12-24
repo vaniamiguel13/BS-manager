@@ -1,0 +1,3 @@
+<p class="form-help">{{ _('As tarefas, as horas, os marcos e as despesas passam para este projeto, e o outro deixa de existir. Não é possível desfazer.') }}</p>
+{{ f.select(form, 'other_id', _('Projeto a juntar'), others, empty=_('Escolha um projeto')) }}
+{{ f.check(form, 'confirmed', _('Confirmo que são o mesmo projeto.')) }}

@@ -3,6 +3,7 @@
 {% from "_icons.html" import icon %}
 {% from "customers/_steps.html" import step_item with context %}
 {% from "subscriptions/_attention.html" import attention_item with context %}
+{% from "todo/_parts.html" import task_item with context %}
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
@@ -19,7 +20,7 @@
   <a class="card stat stat-pink link-card" href="{{ url_for('leave.index') }}"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave }}</strong></a>
   {% endif %}
   {% else %}
-  <div class="card stat stat-pink"><span class="stat-label">{{ icon('tasks') }}{{ _('Tarefas hoje') }}</span><strong>{{ today_tasks|length }}</strong></div>
+  <div class="card stat stat-pink"><span class="stat-label">{{ icon('tasks') }}{{ _('Registos hoje') }}</span><strong>{{ today_tasks|length }}</strong></div>
   {% endif %}
 </div>
 
@@ -56,25 +57,24 @@
 
   <section class="card today-work">
       <div class="card-header">
-      <div><h2>{{ _('Tarefas de hoje') }}</h2></div>
+      <div><h2>{{ _('Trabalho de hoje') }}</h2></div>
       <a class="btn btn-light" href="{{ url_for('tasks.edit') }}">{{ _('+ Nova') }}</a>
     </div>
     {% if today_tasks %}
       <ul class="plain">
         {% for t in today_tasks %}
-          <li><div class="task-copy"><strong>{{ t.title }}</strong>{% if t.project %}<span class="task-project">{{ t.project }}</span>{% endif %}</div><span class="time-value">{{ t.hours|hours }}</span></li>
+          <li><div class="task-copy"><strong>{{ t.title }}</strong>{% if t.project %}<span class="task-project">{{ t.project.name }}</span>{% endif %}</div><span class="time-value">{{ t.hours|hours }}</span></li>
         {% endfor %}
       </ul>
     {% else %}
-      <p class="muted">{{ _('Ainda não registou tarefas hoje.') }}</p>
+      <p class="muted">{{ _('Ainda não registou trabalho hoje.') }}</p>
     {% endif %}
-    <form class="quick-task" method="post" action="{{ url_for('tasks.edit') }}" aria-label="{{ _('Registo rápido de tarefa') }}">
+    <form class="quick-task" method="post" action="{{ url_for('tasks.edit') }}" aria-label="{{ _('Registo rápido de trabalho') }}">
       {{ csrf() }}
       <input type="hidden" name="date" value="{{ day.isoformat() }}"><input type="hidden" name="next" value="{{ url_for('dashboard.index') }}">
       <label class="visually-hidden" for="quick-title">{{ _('Tarefa') }}</label><input id="quick-title" class="quick-title" name="title" required maxlength="200" placeholder="{{ _('O que fez?') }}" enterkeyhint="done">
-      <label class="visually-hidden" for="quick-hours">{{ _('Horas') }}</label><input id="quick-hours" name="hours" type="number" inputmode="decimal" min="0" max="24" step="any" placeholder="{{ _('Horas') }}">
-      <label class="visually-hidden" for="quick-project">{{ _('Projeto') }}</label><input id="quick-project" name="project" list="quick-projects" maxlength="120" placeholder="{{ _('Projeto (opcional)') }}">
-      <datalist id="quick-projects">{% for p in projects %}<option value="{{ p }}">{% endfor %}</datalist>
+      <label class="visually-hidden" for="quick-hours">{{ _('Horas') }}</label><input id="quick-hours" name="hours" inputmode="decimal" maxlength="6" autocomplete="off" placeholder="{{ _('Horas') }}">
+      <label class="visually-hidden" for="quick-project">{{ _('Projeto') }}</label><select id="quick-project" name="project_id"><option value="">{{ _('Sem projeto') }}</option>{% for item in projects %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select>
       <button class="btn btn-primary">{{ _('Adicionar') }}</button>
     </form>
     <div class="today-work-total"><span>{{ _('Total registado') }}</span><strong>{{ today_tasks|map(attribute='hours')|sum|hours }}</strong></div>
@@ -82,8 +82,16 @@
 </div>
 </div>
 
-{% if steps or expiring or renewals or money or deadlines %}
+{% if assigned or mentions or steps or expiring or renewals or money or deadlines %}
 <div class="dashboard-sales">
+{% if assigned %}<section class="card">
+  <div class="card-header"><h2>{{ _('As minhas tarefas') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('todo.index') }}">{{ _('Ver todas') }}</a></div>
+  <ul class="plain step-list">{% for task in assigned[:6] %}{{ task_item(task, day, url_for('dashboard.index')) }}{% endfor %}</ul>
+</section>{% endif %}
+{% if mentions %}<section class="card">
+  <div class="card-header"><h2>{{ _('Comentários para si') }}</h2><span class="section-icon">{{ icon('message') }}</span></div>
+  {% with unseen = mentions %}{% include "todo/_mentions.html" %}{% endwith %}
+</section>{% endif %}
 {% if steps %}<section class="card">
   <div class="card-header"><h2>{{ _('Os meus próximos passos') }}</h2><span class="section-icon">{{ icon('target') }}</span></div>
   <ul class="plain step-list">{% for step in steps %}{{ step_item(step, day, url_for('dashboard.index'), can_sell, show_organisation=true) }}{% endfor %}</ul>

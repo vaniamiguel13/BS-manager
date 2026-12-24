@@ -105,7 +105,7 @@ def test_admin_manual_session(app, admin):
 
 def test_tasks_crud_and_permissions(app, worker, admin):
     worker.post("/tarefas/nova", data={
-        "date": "2026-10-27", "title": "Relatório", "project": "Cliente X", "hours": "2,5", "description": "x",
+        "date": "2026-10-27", "title": "Relatório", "project_id": "", "hours": "2,5", "description": "x",
     })
     with app.app_context():
         task = TaskEntry.query.one()

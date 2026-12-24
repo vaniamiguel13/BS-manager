@@ -45,6 +45,17 @@ id="{{ name }}" name="{{ name }}"{% if required %} required{% endif %}{% if form
 <div class="field"><label class="check"><input type="checkbox" value="1" {{ attributes(form, name, false, help) }}{{ ' checked' if form.value(name) }}> {{ label }}</label>{{ notes(form, name, help) }}</div>
 {% endmacro %}
 
+{# Several records at once. The field starts as a list. #}
+{% macro many(form, name, label, records, help=none) %}
+{% set chosen = form.value(name).split(',') %}
+<fieldset class="field pick-list"><legend>{{ label }}</legend>
+{% for item in records %}<label class="check"><input type="checkbox" name="{{ name }}" value="{{ item.id }}"{{ ' checked' if item.id|string in chosen }}> {{ item.name }}</label>{% endfor %}
+{% if help %}<span class="field-help">{{ help }}</span>{% endif %}
+{% if form.errors[name] %}<span class="field-error">{{ form.errors[name] }}</span>{% endif %}
+{% if name in form.current %}{% set saved = form.current[name].split(',') %}<span class="field-current">{{ _('Valor guardado:') }} <strong>{% for item in records if item.id|string in saved %}{{ item.name }}{{ ', ' if not loop.last }}{% else %}{{ _('vazio') }}{% endfor %}</strong></span>{% endif %}
+</fieldset>
+{% endmacro %}
+
 {% macro file(form, name, label, accept, size, required=true, help=none) %}
 <div class="field">{{ caption(name, label, required) }}
 <input type="file" {{ attributes(form, name, required, help) }} accept="{{ accept }}" data-max-size="{{ size }}" data-too-large="{{ _('O ficheiro é demasiado grande.') }}">

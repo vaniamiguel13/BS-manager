@@ -8,9 +8,10 @@ from .countries import COUNTRIES
 from .i18n import gettext as _
 from .models import Opportunity, Organisation, OrganisationFile, Pilot, RecordChange
 from .models.finance import CATEGORIES, VAT_RATES, Expense, TravelRate
+from .models.projects import Project, Task
 from .models.subscriptions import INTERVALS
 from .money import format_money, format_percent, format_units
-from .utils import format_recorded
+from .utils import format_hours, format_recorded
 
 KINDS = {
     "organisation": "Organização", "contact": "Contacto", "opportunity": "Oportunidade", "pilot": "Piloto",
@@ -18,6 +19,7 @@ KINDS = {
     "plan": "Plano", "subscription": "Subscrição", "charge": "Pagamento",
     "expense": "Despesa", "invoice": "Fatura", "budget": "Orçamento", "recurring_cost": "Despesa recorrente", "travel_rate": "Valor de deslocação",
     "funding_grant": "Financiamento", "grant_line": "Rubrica", "grant_deadline": "Prazo",
+    "project": "Projeto", "milestone": "Marco", "task": "Tarefa",
 }
 ACTIONS = {
     "criou": "{person} criou", "alterou": "{person} alterou", "apagou": "{person} apagou",
@@ -25,6 +27,7 @@ ACTIONS = {
     "importou": "{person} importou", "corrigiu": "{person} corrigiu", "desfez": "{person} desfez uma alteração",
     "aprovou": "{person} aprovou", "rejeitou": "{person} rejeitou", "recebeu": "{person} registou um pagamento",
     "creditou": "{person} registou uma nota de crédito", "retirou": "{person} apagou um pagamento",
+    "uniu": "{person} juntou outro projeto",
 }
 FIELDS = {
     "name": "Nome", "kind": "Tipo", "tax_number": "NIF", "country": "País", "address": "Morada", "owner": "Responsável",
@@ -43,9 +46,11 @@ FIELDS = {
     "travel_cents": "Valor por unidade", "decision_note": "Nota da decisão", "grant_line": "Financiamento", "eligible_cents": "Valor elegível", "file": "Documento",
     "number": "Número da fatura", "organisation": "Organização", "issued_on": "Data", "unit": "Pago por", "cents": "Valor", "first_on": "De", "last_on": "Até",
     "funder": "Entidade financiadora", "reference": "Referência", "done_on": "Cumprido em",
+    "lead": "Responsável", "members": "Pessoas", "budget_hours": "Horas previstas", "milestone": "Marco", "priority": "Prioridade", "repeats": "Repetição",
+    "estimate_hours": "Horas previstas",
     # The same field may have another name on one kind of record.
     ("expense", "paid_on"): "Pago em", ("expense", "due_on"): "Pagar até", ("invoice", "due_on"): "Vencimento", ("invoice", "amount_cents"): "Valor",
-    ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar",
+    ("budget", "amount_cents"): "Limite", ("grant_line", "amount_cents"): "Valor aprovado", ("grant_deadline", "title"): "O que entregar", ("project", "merged"): "Projeto junto", ("project", "value_cents"): "Valor acordado",
 }
 # Fields whose stored code stands for a label.
 CHOICES = {
@@ -55,6 +60,7 @@ CHOICES = {
     ("subscription", "interval"): INTERVALS, ("recurring_cost", "interval"): INTERVALS, ("expense", "status"): Expense.STATES | {Expense.APPROVED: "Aprovada"},
     ("travel_rate", "unit"): TravelRate.UNITS, **{(kind, "category"): CATEGORIES for kind in ("expense", "recurring_cost", "budget")},
     **{(kind, "vat_rate"): VAT_RATES for kind in ("expense", "recurring_cost", "invoice")},
+    ("project", "status"): Project.STATES, ("task", "status"): Task.STATES, ("task", "priority"): Task.PRIORITIES, ("task", "repeats"): Task.REPEATS,
 }
 
 
@@ -67,7 +73,9 @@ def _plain(value):
         return value.isoformat()
     if isinstance(value, list):
         return ", ".join(value)
-    return getattr(value, "name", value)
+    if isinstance(value, db.Model):
+        return getattr(value, "name", None) or value.title
+    return value
 
 
 def change(record, **values):
@@ -112,6 +120,8 @@ def _shown(kind, name, value):
         return _(CHOICES[kind, name].get(value, value))
     if name.endswith("cents"):
         return format_money(value)
+    if name == "estimate_hours":
+        return format_hours(value)
     if name.endswith("_units"):
         return format_units(value)
     if name.endswith("_points"):
@@ -119,11 +129,13 @@ def _shown(kind, name, value):
     return format_recorded(value)
 
 
-def describe(entry):
-    """What the page shows for one entry: a sentence and the values before and after."""
+def describe(entry, hidden=()):
+    """What the page shows for one entry: a sentence and the values before and after, without fields the reader may not see."""
     person = entry.actor.name if entry.actor else _("Sistema")
     fields = []
     for name, values in entry.changes.items():
+        if name in hidden:
+            continue
         label = _(FIELDS.get((entry.kind, name)) or FIELDS.get(name, name))
         # Personal details are never copied into the history, only the fact that they changed.
         fields.append((label, None) if values is None else (label, [_shown(entry.kind, name, value) for value in values]))

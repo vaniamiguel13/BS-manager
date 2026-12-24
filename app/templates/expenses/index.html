@@ -14,7 +14,7 @@
     <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Data') }}</th><th>{{ _('Total') }}</th><th>{{ _('Estado') }}</th></tr></thead>
     <tbody>{% for item in page.items %}{% set state = item.state(day) %}
       <tr>
-        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ _(categories[item.category]) }}{% if item.project %} · {{ item.project }}{% endif %}</span></td>
+        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ _(categories[item.category]) }}{% if item.project %} · {{ item.project.name }}{% endif %}</span></td>
         <td data-label="{{ _('Data') }}">{{ item.spent_on|d }}</td>
         <td data-label="{{ _('Total') }}" class="data-number">{{ item.total_cents|money }}</td>
         <td data-label="{{ _('Estado') }}"><span class="badge badge-cost-{{ state }}">{{ _(states[state]) }}</span>{% if item.paid_on %}<span class="entry-note">{{ item.paid_on|d }}</span>{% endif %}</td>

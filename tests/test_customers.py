@@ -480,7 +480,7 @@ def test_calendar_link_is_visible_only_with_access(sales):
     assert client.post("/calendario/evento", data={**data, "organisation_id": "999"}).status_code == 400
     assert client.post("/calendario/evento", data=data).status_code == 302
     feed = "/calendario/eventos?start=2027-01-01&end=2027-02-01"
-    assert next(item for item in client.get(feed).json if item["kind"] == "evento")["organisation"] == "Hospital Discreto"
+    assert next(item for item in client.get(feed).json if item["kind"] == "evento")["link"] == "Hospital Discreto"
     with app.app_context():
         AreaAccess.query.filter_by(user_id=ids["worker"]).delete()
         db.session.commit()

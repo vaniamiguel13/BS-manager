@@ -195,7 +195,7 @@ def accountant_pack(first, last, day):
         add("Notas de crédito", payment.invoice.vat_rate, vat - payment.amount_cents, -vat)
     for item in costs:
         add("Despesas", item.vat_rate, item.net_cents, item.vat_cents)
-        expense_rows.append([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), item.supplier, item.description, _(CATEGORIES[item.category]), item.project,
+        expense_rows.append([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), item.supplier, item.description, _(CATEGORIES[item.category]), item.project.name if item.project else "",
                              item.net_cents, _(VAT_RATES[item.vat_rate]), item.vat_cents, item.total_cents,
                              item.paid_on.isoformat() if item.paid_on else "", item.person.name if item.is_claim else "",
                              document("despesas", f"{item.spent_on}-{item.supplier or item.description}", item.file)])

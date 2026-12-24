@@ -1,4 +1,3 @@
-import math
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
@@ -8,8 +7,10 @@ from flask_login import current_user, login_required
 
 from .. import db
 from ..csv_files import csv_response, csv_text
-from ..models import TaskEntry, User
-from ..utils import parse_date, parse_month, today
+from ..models import Project, Task, TaskEntry, User
+from ..services import projects, timesheet, todo
+from ..services.attendance import lock_users
+from ..utils import parse_date, parse_hours, parse_month, today
 
 bp = Blueprint("tasks", __name__, url_prefix="/tarefas")
 
@@ -23,17 +24,18 @@ def _filtered_query():
             query = query.filter(TaskEntry.user_id == user_id)
     else:
         query = query.filter(TaskEntry.user_id == current_user.id)
-    project = request.args.get("projeto", "").strip()
-    if project:
-        query = query.filter(TaskEntry.project == project)
-    return first, following, query.order_by(TaskEntry.date.desc(), TaskEntry.id.desc())
+    project_id = request.args.get("projeto", type=int)
+    if project_id:
+        query = query.filter(TaskEntry.project_id == project_id)
+    return first, following, query.options(db.joinedload(TaskEntry.project), db.joinedload(TaskEntry.user)).order_by(TaskEntry.date.desc(), TaskEntry.id.desc())
 
 
-def _available_projects():
-    query = db.session.query(TaskEntry.project).distinct()
+def _recorded_projects():
+    """Projects with work recorded, to filter the list. Without administration, only this person's own work."""
+    used = db.select(TaskEntry.project_id).where(TaskEntry.project_id.is_not(None))
     if not current_user.is_admin:
-        query = query.filter(TaskEntry.user_id == current_user.id)
-    return sorted(p for (p,) in query if p)
+        used = used.where(TaskEntry.user_id == current_user.id)
+    return Project.query.filter(Project.id.in_(used)).order_by(Project.name_key).all()
 
 
 def _get_own_or_admin(task_id):
@@ -48,11 +50,11 @@ def _get_own_or_admin(task_id):
 def index():
     first, following, query = _filtered_query()
     entries = query.all()
-    projects = _available_projects()
     days, per_project = {}, {}
     for entry in entries:
         days.setdefault(entry.date, []).append(entry)
-        per_project[entry.project or ""] = per_project.get(entry.project or "", 0) + entry.hours
+        name = entry.project.name if entry.project else ""
+        per_project[name] = per_project.get(name, 0) + entry.hours
     return render_template(
         "tasks/index.html",
         entries=entries,
@@ -62,7 +64,7 @@ def index():
         first=first,
         prev_month=(first - timedelta(days=1)).strftime("%Y-%m"),
         next_month=following.strftime("%Y-%m"),
-        projects=projects,
+        projects=_recorded_projects(),
         users=User.query.order_by(User.name).all() if current_user.is_admin else [],
     )
 
@@ -85,28 +87,37 @@ def _after_save(task):
 def edit(task_id=None):
     task = _get_own_or_admin(task_id) if task_id else None
     submitted = request.form if request.method == "POST" else None
+    source_id = request.args.get("de", type=int) if task is None else None
+    source = _get_own_or_admin(source_id) if source_id else None
+    # The assigned task these hours belong to, when opened from it.
+    planned = (task or source).task if task or source else db.session.get(Task, request.values.get("tarefa", 0, type=int))
+    if planned and not (task or source) and not todo.sees(current_user, planned):
+        abort(403)
+    offered = projects.choices(*(item.project for item in (task, source, planned) if item))
+    page = {"task": task, "source": source, "planned": planned, "projects": offered, "default_date": today(), "submitted": submitted,
+            "users": User.query.order_by(User.name).all() if current_user.is_admin else []}
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         task_date = parse_date(request.form.get("date"))
         raw_date = request.form.get("date", "")
         try:
-            hours = float(request.form.get("hours", "0").replace(",", ".") or 0)
-        except (TypeError, ValueError):
-            hours = math.nan
+            hours = parse_hours(request.form.get("hours", "").strip() or "0")
+        except ValueError:
+            hours = None
         description = request.form.get("description", "").strip()
-        project = request.form.get("project", "").strip()
+        project = next((item for item in offered if str(item.id) == request.form.get("project_id")), None)
         target_user_id = (request.form.get("user_id", type=int) if "user_id" in request.form else (task.user_id if task else current_user.id)) if current_user.is_admin else current_user.id
         errors = []
         if not task_date or not 1900 <= task_date.year <= 9998 or not raw_date or raw_date != task_date.isoformat():
-            errors.append("Indique uma data válida para a tarefa.")
+            errors.append("Indique uma data válida.")
         if not title:
             errors.append("Indique o título da tarefa.")
-        if not math.isfinite(hours) or not 0 <= hours <= 24:
-            errors.append("As horas devem ser um número finito entre 0 e 24.")
+        if hours is None or hours > 24:
+            errors.append("Indique as horas como 1:30 ou 1,5, até 24.")
         if len(description) > 10000:
             errors.append("A descrição não pode exceder 10000 caracteres.")
-        if len(project) > 120:
-            errors.append("O projeto não pode exceder 120 caracteres.")
+        if request.form.get("project_id") and project is None:
+            errors.append("Escolha um projeto da lista.")
         if len(title) > 200:
             errors.append("O título não pode exceder 200 caracteres.")
         if not target_user_id or db.session.get(User, target_user_id) is None:
@@ -123,22 +134,15 @@ def edit(task_id=None):
             task.date = task_date
             task.title = title
             task.project = project
+            if planned is not None:
+                task.task = planned if project and planned.project_id == project.id or not (project or planned.project_id) else None
             task.description = description
             task.hours = hours
             db.session.commit()
-            flash("Tarefa guardada.", "success")
+            flash("Registo guardado.", "success")
             return redirect(_after_save(task))
-        projects = _available_projects()
-        return render_template("tasks/edit.html", task=task, projects=projects, default_date=today(), submitted=submitted,
-                               default_user_id=current_user.id,
-                               users=User.query.order_by(User.name).all() if current_user.is_admin else []), 400
-
-    projects = _available_projects()
-    source_id = request.args.get("de", type=int) if task is None else None
-    return render_template("tasks/edit.html", task=task, projects=projects, default_date=today(), submitted=submitted,
-                           default_user_id=request.args.get("user", type=int) or current_user.id,
-                           source=_get_own_or_admin(source_id) if source_id else None,
-                           users=User.query.order_by(User.name).all() if current_user.is_admin else [])
+        return render_template("tasks/edit.html", default_user_id=current_user.id, **page), 400
+    return render_template("tasks/edit.html", default_user_id=request.args.get("user", type=int) or current_user.id, **page)
 
 
 @bp.route("/<int:task_id>/apagar", methods=["POST"])
@@ -148,7 +152,7 @@ def delete(task_id):
     month = task.date.strftime("%Y-%m")
     db.session.delete(task)
     db.session.commit()
-    flash("Tarefa apagada.", "success")
+    flash("Registo apagado.", "success")
     return redirect(local_target(request.form.get("next"), url_for("tasks.index", mes=month)))
 
 
@@ -158,5 +162,37 @@ def export():
     first, _following, query = _filtered_query()
     header = [_(label) for label in ["Colaborador", "Data", "Projeto", "Tarefa", "Descrição", "Horas"]]
     return csv_response(f"tarefas-{first:%Y-%m}", header, (
-        [csv_text(e.user.name), e.date.isoformat(), csv_text(e.project), csv_text(e.title), csv_text(e.description),
+        [csv_text(e.user.name), e.date.isoformat(), csv_text(e.project.name if e.project else ""), csv_text(e.title), csv_text(e.description),
          f"{e.hours:.2f}".replace(".", ",")] for e in query))
+
+
+# ── The week as a grid ──
+
+def _week_page(person, monday, lines, status=200):
+    return render_template("tasks/week.html", person=person, monday=monday, lines=lines, totals=[sum(line.hours[index] for line in lines) for index in range(7)], days=[monday + timedelta(days=index) for index in range(7)],
+                           previous=monday - timedelta(days=7), following=monday + timedelta(days=7), this_week=timesheet.monday_of(today()), projects=projects.choices(),
+                           users=User.query.filter(User.active).order_by(User.name).all() if current_user.is_admin else []), status
+
+
+@bp.route("/semana", methods=["GET", "POST"])
+@login_required
+def week():
+    """Hours of one week, for this person or, for administrators, anyone."""
+    person = current_user
+    if current_user.is_admin and (user_id := request.args.get("user", type=int)):
+        person = db.get_or_404(User, user_id)
+    monday = timesheet.monday_of(parse_date(request.args.get("semana"), today()))
+    if not 1900 <= monday.year <= 9997:
+        abort(400)
+    if request.method == "GET":
+        return _week_page(person, monday, timesheet.lines(person, monday, previous=request.args.get("linhas") == "anteriores"))
+    lock_users(person.id)  # Two windows saving the same week wait for each other.
+    lines = timesheet.typed(request.form, person, monday, projects.choices())
+    if any(line.error or any(cell.error for cell in line.cells) for line in lines):
+        db.session.rollback()
+        flash("Reveja os campos assinalados. Nada foi guardado.", "error")
+        return _week_page(person, monday, lines, 400)
+    changed = timesheet.save(person, monday, lines)
+    db.session.commit()
+    flash("Semana guardada." if changed else "Nada mudou nesta semana.", "success" if changed else "info")
+    return redirect(url_for("tasks.week", semana=monday.isoformat(), user=person.id if person.id != current_user.id else None))

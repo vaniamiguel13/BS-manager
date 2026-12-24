@@ -4,6 +4,6 @@
   {{ f.date(form, 'spent_on', _('Data'), required=true) }}
   {{ f.select(form, 'category', _('Categoria'), categories, empty=_('Escolha uma categoria')) }}
   {{ f.text(form, 'supplier', _('Fornecedor'), limit=200, suggestions=suppliers) }}
-  {{ f.text(form, 'project', _('Projeto'), limit=120, suggestions=projects) }}
+  {{ f.select(form, 'project_id', _('Projeto'), projects, required=false, empty=_('Sem projeto')) }}
 </div>
 {% with label = _('Recibo'), record = expense %}{% include "expenses/_file.html" %}{% endwith %}

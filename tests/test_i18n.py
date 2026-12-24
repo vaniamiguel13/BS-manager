@@ -8,6 +8,8 @@ from flask_migrate import upgrade
 from app import create_app, db
 from app.models import Event, LeaveRequest, TaskEntry, User
 
+from conftest import add_project
+
 PASSWORD = 'synthetic-language-password'
 
 
@@ -92,7 +94,7 @@ def test_english_pages_messages_calendar_and_privacy(localized_app):
     switch(client, 'en')
     assert login(client, 'admin').status_code == 302
     for path, label in [('/', 'Hello, admin'), ('/picagens/?mes=2026-11', 'November 2026'),
-                        ('/tarefas/?mes=2026-11', 'Work logs'), ('/ferias/', 'Leave balance'),
+                        ('/tarefas/?mes=2026-11', 'Work log'), ('/ferias/', 'Leave balance'),
                         ('/calendario/', 'Team calendar'), ('/perfil', 'Current password'),
                         ('/admin/utilizadores', 'Users'), ('/admin/utilizadores/novo', 'New user')]:
         response = client.get(path)
@@ -106,7 +108,7 @@ def test_english_pages_messages_calendar_and_privacy(localized_app):
         'csrf_token':csrf(client, '/ferias/')})
     assert response.status_code == 400 and response.json['error'] == 'Choose a valid leave type and date range.'
     response = client.get('/tarefas/exportar?mes=2026-11')
-    assert response.status_code == 200 and 'Employee;Date;Project;Work log;Description;Hours' in response.text
+    assert response.status_code == 200 and 'Employee;Date;Project;Task;Description;Hours' in response.text
     response = client.get('/picagens/exportar?mes=2026-11')
     assert response.status_code == 200 and 'Employee;Date;Clock-in;Clock-out;Hours;Note' in response.text
     # The language switch on a validation error must return to a GET page.
@@ -131,7 +133,7 @@ def test_records_are_not_translated_or_written_by_language_change(localized_app)
         employee_id = employee.id
         db.session.add_all([
             TaskEntry(user_id=employee.id, date=date(2026,11,2), title='Férias',
-                      project='Projeto português', description='<script>Notas privadas</script>', hours=2),
+                      project=add_project('Projeto português', employee), description='<script>Notas privadas</script>', hours=2),
             Event(created_by_id=employee.id, title='Férias', start=datetime(2026,11,2,10),
                   description='Reunião em português'),
             LeaveRequest(user_id=admin.id, kind='baixa', start_date=date(2026,12,21),

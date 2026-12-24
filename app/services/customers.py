@@ -13,6 +13,7 @@ from ..i18n import CATALOG, gettext as _
 from ..models import (Activity, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
                       Pilot, Subscription)
 from ..models.finance import Invoice
+from ..models.projects import Project
 from ..models.customers import search_key
 from ..utils import now, today
 
@@ -110,7 +111,7 @@ def merge(keep, other):
     if keep.kind == Organisation.LEAD and other.kind == Organisation.CUSTOMER:
         changes |= history.change(keep, kind=other.kind)
     changes |= set_tags(keep, sorted({*keep.tags, *other.tags}))
-    for model in (Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Event, Subscription, Invoice):
+    for model in (Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Event, Subscription, Invoice, Project):
         db.session.execute(db.update(model).where(model.organisation_id == other.id).values(organisation_id=keep.id)
                            .execution_options(synchronize_session=False))
     # Addresses of the merged record, and of anything merged into it before, lead to the one that stays.

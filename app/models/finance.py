@@ -4,7 +4,7 @@ from sqlalchemy.orm import validates
 from .. import db
 from ..attendance_time import utc_now
 from ..db_types import UTCDateTime
-from .shared import one_of
+from .shared import one_of, typed_project
 from .subscriptions import INTERVALS
 
 # Mainland rates. Any other rate, or a receipt with several, is entered with its own VAT amount.
@@ -36,7 +36,8 @@ class RecurringCost(db.Model):
     description = db.Column(db.String(200), nullable=False)
     supplier = db.Column(db.String(200), nullable=False, default="")
     category = db.Column(db.String(20), nullable=False)
-    project = db.Column(db.String(120), nullable=False, default="")
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_recurring_cost_project"))
+    typed_project = typed_project(nullable=False)
     total_cents = db.Column(db.BigInteger, nullable=False)
     vat_rate = db.Column(db.String(10), nullable=False)
     vat_cents = db.Column(db.BigInteger, nullable=False)
@@ -55,6 +56,7 @@ class RecurringCost(db.Model):
                                          name="ck_recurring_cost_values"),
                       db.CheckConstraint("ends_on IS NULL OR ends_on >= starts_on", name="ck_recurring_cost_dates"))
     title = db.synonym("description")
+    project = db.relationship("Project")
 
 
 class Expense(db.Model):
@@ -71,7 +73,8 @@ class Expense(db.Model):
     description = db.Column(db.String(200), nullable=False)
     supplier = db.Column(db.String(200), nullable=False, default="")
     category = db.Column(db.String(20), nullable=False)
-    project = db.Column(db.String(120), nullable=False, default="", index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_expense_project"), index=True)
+    typed_project = typed_project(nullable=False, index=True)
     spent_on = db.Column(db.Date, nullable=False, index=True)
     total_cents = db.Column(db.BigInteger, nullable=False)
     vat_rate = db.Column(db.String(10), nullable=False)
@@ -101,6 +104,7 @@ class Expense(db.Model):
         db.CheckConstraint("eligible_cents IS NULL OR (grant_line_id IS NOT NULL AND eligible_cents BETWEEN 0 AND total_cents)", name="ck_expense_eligible"),
         db.UniqueConstraint("recurring_id", "spent_on", name="uq_expense_recurring_day"),
     )
+    project = db.relationship("Project")
     person = db.relationship("User", foreign_keys=[person_id])
     decided_by = db.relationship("User", foreign_keys=[decided_by_id])
     travel_rate = db.relationship("TravelRate")
@@ -197,19 +201,21 @@ class Budget(db.Model):
     """A limit for one category or one project between two dates. Amounts include VAT."""
     id = db.Column(db.Integer, primary_key=True)
     category = db.Column(db.String(20))
-    project = db.Column(db.String(120))
+    project_id = db.Column(db.Integer, db.ForeignKey("project.id", name="fk_budget_project"), index=True)
+    typed_project = typed_project(default=None)
     first_on = db.Column(db.Date, nullable=False)
     last_on = db.Column(db.Date, nullable=False)
     amount_cents = db.Column(db.BigInteger, nullable=False)
     version = db.Column(db.Integer, nullable=False, default=1, server_default="1")
     __mapper_args__ = {"version_id_col": version}
     __table_args__ = (one_of("category", CATEGORIES, "ck_budget_category"),
-                      db.CheckConstraint("(category IS NULL) <> (project IS NULL)", name="ck_budget_target"),
+                      db.CheckConstraint("(category IS NULL) <> (project_id IS NULL)", name="ck_budget_target"),
                       db.CheckConstraint("amount_cents > 0 AND last_on >= first_on", name="ck_budget_values"))
+    project = db.relationship("Project")
 
     @property
     def title(self):
-        return CATEGORIES[self.category] if self.category else self.project
+        return CATEGORIES[self.category] if self.category else self.project.name
 
 
 class Grant(db.Model):

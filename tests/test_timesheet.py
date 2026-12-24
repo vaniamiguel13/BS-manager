@@ -1,0 +1,159 @@
+"""The weekly timesheet: hours per task and day, saved together."""
+from datetime import date
+
+from app import db
+from app.models import Task, TaskEntry
+
+from conftest import add_project
+from test_projects import DAY, words, work  # noqa: F401
+from test_resilience import login, staff  # noqa: F401
+from test_todo import add_task, concurrent, together  # noqa: F401
+
+WEEK = "/tarefas/semana?semana=2026-03-09"
+
+
+def cells(index, task="", project="", title="", before=None, **typed):
+    """One line of the form. typed maps d0 (Monday) to d6 to what was written; before holds what the page showed."""
+    line = {f"task-{index}": task, f"project-{index}": project, f"title-{index}": title}
+    for day in range(7):
+        shown = (before or {}).get(day, "")
+        line |= {f"o-{index}-{day}": shown, f"h-{index}-{day}": typed.get(f"d{day}", shown)}
+    return line
+
+
+def send(client, *lines, address=WEEK, **options):
+    return client.post(address, data={"linhas": len(lines), **{name: value for line in lines for name, value in line.items()}}, **options)
+
+
+def recorded(app):
+    with app.app_context():
+        return [(item.user_id, item.date.day, item.title, item.project_id, item.task_id, round(item.hours, 2)) for item in TaskEntry.query.order_by(TaskEntry.date, TaskEntry.id)]
+
+
+def test_week_is_written_changed_and_emptied(work):  # noqa: F811
+    app, ids = work
+    task_id = add_task(app, ids["worker"], title="Rever", project_id=ids["portal"], assignee_id=ids["worker"], status="emcurso")
+    client = login(app)
+    page = client.get(WEEK).text
+    assert "Rever" in page and ">Portal</option>" in page, "Tasks under way are ready to fill in."
+    response = send(client, cells(0, task=task_id, d0="1:30", d1="2,25"), cells(1, project=ids["portal"], title="Reunião", d1="45 min"), cells(2, title="Email", d6="0,5"), follow_redirects=True)
+    assert "Semana guardada." in response.text
+    worker, portal = ids["worker"], ids["portal"]
+    assert recorded(app) == [(worker, 9, "Rever", portal, task_id, 1.5), (worker, 10, "Rever", portal, task_id, 2.25), (worker, 10, "Reunião", portal, None, 0.75), (worker, 15, "Email", None, None, 0.5)]
+    assert "Total 1h30 3h00 0h00 0h00 0h00 0h00 0h30 5h00" in words(response.text)
+    # Opening and saving without typing changes nothing.
+    assert "Nada mudou nesta semana." in send(client, cells(0, task=task_id, before={0: "1:30", 1: "2:15"}), follow_redirects=True).text
+    assert send(client, cells(0, task=task_id, before={0: "1:30", 1: "2:15"}, d0="", d1="3")).status_code == 302
+    assert (worker, 10, "Rever", portal, task_id, 3) in recorded(app) and len(recorded(app)) == 3
+    # The lines of the previous week come back empty when asked for.
+    assert "Reunião" not in client.get("/tarefas/semana?semana=2026-03-16").text
+    page = client.get("/tarefas/semana?semana=2026-03-18&linhas=anteriores").text
+    assert "Reunião" in page and "Email" in page and "0h45" not in page
+
+
+def test_emptying_a_cell_keeps_a_described_record(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        db.session.add(TaskEntry(user_id=ids["worker"], date=DAY, title="Reunião", description="Notas que não quero perder", hours=1))
+        db.session.commit()
+    assert send(login(app), cells(0, title="Reunião", before={1: "1"}, d1="")).status_code == 302
+    assert recorded(app) == [(ids["worker"], 10, "Reunião", None, None, 0)]
+
+
+def test_one_wrong_cell_saves_nothing_and_keeps_what_was_typed(work):  # noqa: F811
+    app, ids = work
+    client = login(app)
+    for wrong in ("abc", "25", "1:75", "-1", "nan", "1e3"):
+        response = send(client, cells(0, title="Email", d0="1:15", d1=wrong))
+        assert response.status_code == 400 and "Use 1:30 ou 1,5, até 24." in response.text and 'value="1:15"' in response.text and f'value="{wrong}"' in response.text
+    response = send(client, cells(0, title="Email", d1="abc"), cells(1))
+    assert "Linha nova" not in response.text and 'name="title-1"' in response.text, "The line left empty comes back once."
+    assert "Indique o título da tarefa." in send(client, cells(0, d0="1")).text
+    assert send(client, cells(0, title="x" * 201, d0="1")).status_code == 400
+    assert recorded(app) == []
+    assert client.get("/tarefas/semana?semana=ontem").status_code == 200 and client.get("/tarefas/semana?semana=9999-12-31").status_code == 400
+    assert client.post(WEEK, data={"linhas": "muitas"}).status_code == 302
+
+
+def test_hours_changed_elsewhere_are_not_overwritten(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        db.session.add(TaskEntry(user_id=ids["worker"], date=DAY, title="Email", hours=2))
+        db.session.commit()
+    response = send(login(app), cells(0, title="Email", before={1: "1"}, d1="3"))
+    assert response.status_code == 400 and "Estas horas mudaram entretanto." in response.text
+    assert recorded(app)[0][-1] == 2
+    # A cell that was not touched never conflicts.
+    assert send(login(app), cells(0, title="Email", before={1: "1"}, d2="3")).status_code == 302
+    assert [row[-1] for row in recorded(app)] == [2, 3]
+
+
+def test_a_day_with_several_records_is_changed_in_the_work_log(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        db.session.add_all([TaskEntry(user_id=ids["worker"], date=DAY, title="Email", hours=hours) for hours in (1, 2)])
+        db.session.commit()
+    client = login(app)
+    assert 'data-hours="3"' in client.get(WEEK).text
+    send(client, cells(0, title="Email", before={1: "3"}, d1="9"))
+    assert [row[-1] for row in recorded(app)] == [1, 2]
+
+
+def test_hidden_tasks_and_projects_cannot_be_used_or_revealed(work):  # noqa: F811
+    app, ids = work
+    secret = add_task(app, ids["worker"], title="Despedir alguém", project_id=ids["portal"])
+    client = login(app, "other")
+    for line in (cells(0, task=secret, d0="1"), cells(0, project=ids["portal"], title="X", d0="1"), cells(0, task=secret)):
+        response = send(client, line)
+        assert response.status_code == 400 and "Escolha um projeto da lista" in response.text
+        assert "Despedir alguém" not in response.text and "Portal" not in response.text
+    assert recorded(app) == []
+
+
+def test_old_lines_stay_editable_after_leaving_a_project(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        closed = add_project("Encerrado", status="concluido")
+        db.session.add(TaskEntry(user_id=ids["other"], date=DAY, title="Rever", project_id=closed.id, hours=1))
+        db.session.commit()
+        ids["closed"] = closed.id
+    assert send(login(app, "other"), cells(0, project=ids["closed"], title="Rever", before={1: "1"}, d1="1:30")).status_code == 302
+    assert recorded(app)[0][-1] == 1.5
+
+
+def test_only_administrators_fill_in_for_someone_else(work):  # noqa: F811
+    app, ids = work
+    address = f"{WEEK}&user={ids['other']}"
+    assert send(login(app), cells(0, title="Email", d0="1"), address=address).status_code == 302
+    assert send(login(app, "admin"), cells(0, title="Email", d0="2"), address=address).location.endswith(f"user={ids['other']}")
+    assert [(row[0], row[-1]) for row in recorded(app)] == [(ids["worker"], 1), (ids["other"], 2)]
+    assert 'name="user"' not in login(app).get(address).text and 'name="user"' in login(app, "admin").get(address).text
+
+
+def test_a_deleted_task_leaves_its_line_editable(work):  # noqa: F811
+    app, ids = work
+    task_id = add_task(app, ids["worker"], title="Rever")
+    client = login(app)
+    send(client, cells(0, task=task_id, d1="1"))
+    client.post(f"/a-fazer/{task_id}/apagar", data={"version": 1})
+    # The page was opened before the task went away.
+    assert send(client, cells(0, task=task_id, title="Rever", before={1: "1"}, d1="2")).status_code == 302
+    assert recorded(app) == [(ids["worker"], 10, "Rever", None, None, 2)]
+    with app.app_context():
+        assert Task.query.count() == 0
+
+
+def test_two_windows_saving_the_same_week_do_not_duplicate(concurrent):  # noqa: F811
+    app, _ids = concurrent
+    clients = [login(app), login(app)]
+    assert together([lambda client=client: send(client, cells(0, title="Email", d0="1")) for client in clients]) == [302, 400]
+    assert [row[-1] for row in recorded(app)] == [1]
+
+
+def test_week_of_the_clock_change_and_new_year(work):  # noqa: F811
+    app, ids = work
+    client = login(app)
+    assert send(client, cells(0, title="Email", d6="1"), address="/tarefas/semana?semana=2026-03-29").status_code == 302
+    assert send(client, cells(0, title="Email", d4="1"), address="/tarefas/semana?semana=2025-12-31").status_code == 302
+    with app.app_context():
+        assert [item.date for item in TaskEntry.query.order_by(TaskEntry.date)] == [date(2026, 1, 2), date(2026, 3, 29)]

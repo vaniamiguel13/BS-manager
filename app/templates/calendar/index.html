@@ -26,6 +26,7 @@
   <ul class="calendar-key" aria-label="{{ _('Legenda') }}">
     <li><span class="dot holiday-dot" aria-hidden="true"></span>{{ _('Feriado') }}</li>
     <li><span class="dot event-dot" aria-hidden="true"></span>{{ _('Evento da equipa') }}</li>
+    <li><span class="dot milestone-dot" aria-hidden="true"></span>{{ _('Marco') }}</li>
     <li><span class="dot leave-dot" aria-hidden="true"></span>{{ _('Ausência') }}</li>
     <li><span class="dot striped pending-dot" aria-hidden="true"></span>{{ _('Pendente') }}</li>
   </ul>
@@ -47,7 +48,7 @@
   <h2 id="detail-title"></h2>
   <p id="detail-when"></p>
   <p id="detail-author" class="muted" hidden></p>
-  <p id="detail-organisation" hidden><a></a></p>
+  <p id="detail-link" hidden><a></a></p>
   <p id="detail-desc"></p>
   <div class="actions">
     <a id="detail-edit" class="btn btn-primary" hidden>{{ _('Editar') }}</a>

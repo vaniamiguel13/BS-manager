@@ -4,8 +4,8 @@ from flask import Blueprint, render_template
 from flask_login import current_user, login_required
 
 from .. import db
-from ..models import AttendanceRequest, Event, LeaveRequest, TaskEntry
-from ..services import customers, finance, subscriptions
+from ..models import AttendanceRequest, Event, LeaveRequest, Task, TaskEntry
+from ..services import customers, finance, projects, subscriptions, todo
 from ..utils import WEEKDAYS, today
 from .attendance import slices_between
 
@@ -35,7 +35,7 @@ def index():
     if current_user.is_admin:
         pending_leave = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count()
         pending_corrections = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count()
-    today_tasks = TaskEntry.query.filter_by(user_id=current_user.id, date=d).all()
+    today_tasks = TaskEntry.query.filter_by(user_id=current_user.id, date=d).options(db.joinedload(TaskEntry.project)).all()
     week_rows = slices_between(current_user.id, week_start.date(), week_start.date() + timedelta(days=7))
     per_day = {}
     for row in week_rows:
@@ -53,7 +53,6 @@ def index():
         # All-day events store their inclusive last day; a timed event ending at midnight is over.
         db.or_(Event.start >= day_start, Event.end > day_start, db.and_(Event.all_day, Event.end == day_start)),
     ).order_by(Event.start, Event.id).all()
-    projects = sorted(p for (p,) in db.session.query(TaskEntry.project).filter_by(user_id=current_user.id).distinct() if p)
     sells = current_user.can("comercial")
     sees_money = current_user.can("financas")
 
@@ -73,7 +72,11 @@ def index():
         pending_corrections=pending_corrections,
         today_tasks=today_tasks,
         events=events,
-        projects=projects,
+        projects=projects.choices(),
+        assigned=todo.due(current_user, d),
+        mentions=todo.unseen(current_user),
+        states=Task.STATES,
+        priorities=Task.PRIORITIES,
         steps=customers.due_follow_ups(current_user) if sells else [],
         expiring=customers.expiring_files(current_user) if sells else [],
         renewals=subscriptions.renewals_of(current_user, d) if sells else [],

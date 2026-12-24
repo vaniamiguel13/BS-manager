@@ -16,7 +16,7 @@ from ..money import edit_money
 from ..services import bank, expenses, finance, invoices, subscriptions
 from ..utils import area_required, parse_month, today
 from .customers import submitted
-from .expenses import can_manage, read_amounts, shown_amounts
+from .expenses import can_manage, project_choices, read_amounts, shown_amounts
 from .subscriptions import same_version
 
 bp = Blueprint("finance", __name__, url_prefix="/financas")
@@ -86,12 +86,13 @@ def budgets():
 @area_required("financas", edit=True)
 def edit_budget(budget_id=None):
     day, budget = today(), locked(Budget, budget_id) if budget_id else None
-    initial = {"scope": "projeto" if budget.project else "categoria", "category": budget.category, "project": budget.project, "first_on": budget.first_on, "last_on": budget.last_on,
+    offered = project_choices(budget and budget.project)
+    initial = {"scope": "projeto" if budget.project_id else "categoria", "category": budget.category, "project_id": budget.project_id, "first_on": budget.first_on, "last_on": budget.last_on,
                "amount": edit_money(budget.amount_cents)} if budget else {"scope": "categoria", "first_on": day.replace(month=1, day=1), "last_on": day.replace(month=12, day=31)}
     form = Form(initial, submitted(), budget and budget.version)
     if form.submitted is not None:
         by_project = form.choice("scope", {"categoria": "", "projeto": ""}) == "projeto"
-        values = {"category": None if by_project else form.choice("category", CATEGORIES), "project": form.text("project", 120, required=True) if by_project else None,
+        values = {"category": None if by_project else form.choice("category", CATEGORIES), "project": form.record("project_id", offered, required=True) if by_project else None,
                   "first_on": form.date("first_on", required=True), "last_on": form.date("last_on", required=True), "amount_cents": form.money("amount", required=True)}
         if values["first_on"] and values["last_on"] and values["last_on"] < values["first_on"]:
             form.fail("last_on", "O fim não pode ser anterior ao início.")
@@ -100,7 +101,7 @@ def edit_budget(budget_id=None):
         if form.accepted(budget and budget.version):
             history.save(budget or Budget(), **values)
             return done("Orçamento guardado.", "finance.budgets")
-    return form_page(form, "_budget", _("Editar orçamento") if budget else _("Novo orçamento"), url_for("finance.budgets"), categories=CATEGORIES, projects=expenses.projects())
+    return form_page(form, "_budget", _("Editar orçamento") if budget else _("Novo orçamento"), url_for("finance.budgets"), categories=CATEGORIES, projects=offered)
 
 
 @bp.route("/orcamentos/<int:budget_id>/apagar", methods=["POST"])
@@ -131,14 +132,15 @@ def recurring():
 @area_required("financas", edit=True)
 def edit_recurring(cost_id=None):
     day, cost = today(), locked(RecurringCost, cost_id) if cost_id else None
-    names = ("description", "supplier", "category", "project", "interval", "starts_on", "ends_on", "payment_days")
+    offered = project_choices(cost and cost.project)
+    names = ("description", "supplier", "category", "project_id", "interval", "starts_on", "ends_on", "payment_days")
     initial = {name: getattr(cost, name) for name in names} | shown_amounts(cost) if cost else {"interval": "mensal", "starts_on": day, "payment_days": 0, "vat_rate": "23"}
     form = Form(initial, submitted(), cost and cost.version)
     if form.submitted is not None:
         # Starting far in the past would create many costs that were paid long ago.
         earliest = min(cost.starts_on, day - timedelta(days=31)) if cost else day - timedelta(days=31)
         values = {"description": form.text("description", 200, required=True), "supplier": form.text("supplier", 200), "category": form.choice("category", CATEGORIES),
-                  "project": form.text("project", 120), "interval": form.choice("interval", INTERVALS), "starts_on": form.day("starts_on", earliest, day + timedelta(days=366 * 3)),
+                  "project": form.record("project_id", offered), "interval": form.choice("interval", INTERVALS), "starts_on": form.day("starts_on", earliest, day + timedelta(days=366 * 3)),
                   "ends_on": form.date("ends_on"), "payment_days": form.integer("payment_days", 0, 365), **read_amounts(form)}
         if values["starts_on"] and values["ends_on"] and values["ends_on"] < values["starts_on"]:
             form.fail("ends_on", "O fim não pode ser anterior ao início.")
@@ -148,7 +150,7 @@ def edit_recurring(cost_id=None):
             expenses.refill(cost, day)
             return done("Despesa recorrente guardada.", "finance.recurring")
     return form_page(form, "_recurring", _("Editar despesa recorrente") if cost else _("Nova despesa recorrente"), url_for("finance.recurring"), categories=CATEGORIES,
-                     vat_rates=VAT_RATES, intervals=INTERVALS, projects=expenses.projects(), suppliers=expenses.suppliers(), cost=cost)
+                     vat_rates=VAT_RATES, intervals=INTERVALS, projects=offered, suppliers=expenses.suppliers(), cost=cost)
 
 
 # ── Travel rates ──

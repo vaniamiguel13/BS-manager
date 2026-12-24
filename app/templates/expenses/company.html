@@ -13,7 +13,7 @@
 <section class="card" aria-labelledby="pending-title"><div class="card-header"><h2 id="pending-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div>
   <div class="review-list">{% for item in pending %}
     <article class="review-item">
-      <div class="request-heading"><div><strong><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a></strong><p>{{ item.person.name }} · {{ item.spent_on|d }} · {{ _(categories[item.category]) }}{% if item.project %} · {{ item.project }}{% endif %}</p></div><span class="request-days">{{ item.total_cents|money }}</span></div>
+      <div class="request-heading"><div><strong><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a></strong><p>{{ item.person.name }} · {{ item.spent_on|d }} · {{ _(categories[item.category]) }}{% if item.project %} · {{ item.project.name }}{% endif %}</p></div><span class="request-days">{{ item.total_cents|money }}</span></div>
       <p class="request-note">{% if item.file %}<a href="{{ url_for('expenses.receipt', expense_id=item.id) }}">{{ item.file.name }}</a>{% else %}{{ _('Sem documento') }}{% endif %}</p>
       {{ decision_form(item, here) }}
     </article>{% endfor %}</div>
@@ -23,7 +23,7 @@
 <form method="get" class="filters list-filters">
   <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if filters.state == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
   <label>{{ _('Categoria') }} <select name="categoria"><option value="">{{ _('Todas') }}</option>{% for value, label in categories.items() %}<option value="{{ value }}" {{ 'selected' if filters.category == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
-  {% if projects %}<label>{{ _('Projeto') }} <select name="projeto"><option value="">{{ _('Todos') }}</option>{% for name in projects %}<option {{ 'selected' if filters.project == name }}>{{ name }}</option>{% endfor %}</select></label>{% endif %}
+  {% if projects %}<label>{{ _('Projeto') }} <select name="projeto"><option value="">{{ _('Todos') }}</option>{% for item in projects %}<option value="{{ item.id }}" {{ 'selected' if filters.project_id == item.id }}>{{ item.name }}</option>{% endfor %}</select></label>{% endif %}
   <label>{{ _('De') }} <input type="date" name="de" value="{{ filters.first.isoformat() if filters.first }}"></label>
   <label>{{ _('Até') }} <input type="date" name="ate" value="{{ filters.last.isoformat() if filters.last }}"></label>
   <button class="btn btn-light">{{ _('Filtrar') }}</button>
@@ -36,7 +36,7 @@
     <thead><tr><th>{{ _('Despesa') }}</th><th>{{ _('Data') }}</th><th>{{ _('Total') }}</th><th>{{ _('Estado') }}</th></tr></thead>
     <tbody>{% for item in page.items %}{% set state = item.state(day) %}
       <tr>
-        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ [item.person.name if item.is_claim else item.supplier, _(categories[item.category]), item.project, _('recorrente') if item.recurring_id else '']|select|join(' · ') }}</span></td>
+        <td class="data-main"><a href="{{ url_for('expenses.show', expense_id=item.id) }}">{{ item.description }}</a><span class="entry-note">{{ [item.person.name if item.is_claim else item.supplier, _(categories[item.category]), item.project.name if item.project else '', _('recorrente') if item.recurring_id else '']|select|join(' · ') }}</span></td>
         <td data-label="{{ _('Data') }}">{{ item.spent_on|d }}</td>
         <td data-label="{{ _('Total') }}" class="data-number">{{ item.total_cents|money }}</td>
         <td data-label="{{ _('Estado') }}"><span class="badge badge-cost-{{ state }}">{{ _(expense_states[state]) }}</span>{% if item.paid_on %}<span class="entry-note">{{ item.paid_on|d }}</span>{% elif item.due_on and state in ('porpagar', 'atraso') %}<span class="entry-note">{{ _('até {date}', date=item.due_on|d) }}</span>{% endif %}</td>

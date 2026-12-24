@@ -5,7 +5,7 @@ import re
 from .attendance_time import local_to_utc
 from .i18n import flash, gettext as _
 from .money import MAXIMUM, edit_money, parse_money
-from .utils import now, parse_date, parse_datetime
+from .utils import now, parse_date, parse_datetime, parse_hours
 
 EMAIL = re.compile(r"[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+")
 
@@ -18,6 +18,8 @@ def shown(value):
         return "1"
     if isinstance(value, date):
         return value.isoformat()
+    if isinstance(value, (list, tuple, set)):
+        return ",".join(sorted(map(str, value)))
     return str(value)
 
 
@@ -30,12 +32,16 @@ class Form:
 
     def __init__(self, initial=None, submitted=None, version=None):
         self.initial = {name: shown(value) for name, value in (initial or {}).items()}
+        # Fields with several values, such as the people of a project.
+        self.lists = {name for name, value in (initial or {}).items() if isinstance(value, (list, tuple, set))}
         self.submitted, self.version = submitted, version
         self.errors, self.current, self.stale = {}, {}, False
 
     # ── Shown by the templates ──
 
     def value(self, name):
+        if self.submitted is not None and name in self.lists:
+            return self.raw(name)
         source = self.initial if self.submitted is None else self.submitted
         return source.get(name, "")
 
@@ -44,10 +50,12 @@ class Form:
 
     # ── Read by the routes. Each returns the clean value, or None after recording an error. ──
 
-    def fail(self, name, message, **values):
+    def fail(self, name, message, /, **values):
         self.errors.setdefault(name, _(message, **values))
 
     def raw(self, name):
+        if name in self.lists:
+            return shown(self.submitted.getlist(name))
         return self.submitted.get(name, "").replace("\r\n", "\n").strip()
 
     def text(self, name, limit, required=False):
@@ -82,6 +90,26 @@ class Form:
         if found is None and (value or required):
             self.fail(name, "Escolha uma opção da lista.")
         return found
+
+    def many(self, name, records):
+        """The chosen records out of those offered, for a field that starts as a list."""
+        chosen = {value for value in self.submitted.getlist(name) if value}
+        found = [item for item in records if str(item.id) in chosen]
+        if len(found) != len(chosen):
+            self.fail(name, "Escolha uma opção da lista.")
+        return found
+
+    def hours(self, name, limit):
+        """Hours and minutes, or None when empty."""
+        raw = self.raw(name)
+        try:
+            value = parse_hours(raw) if raw else None
+        except ValueError:
+            value = 0
+        if value is not None and not 0 < value <= limit:
+            self.fail(name, "Indique as horas como 1:30 ou 1,5, até {limit}.", limit=limit)
+            return None
+        return value
 
     def date(self, name, required=False):
         raw = self.raw(name)

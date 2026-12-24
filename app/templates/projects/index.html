@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}{{ _('Projetos') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Projetos') }}</h1><div class="actions"><a class="btn btn-primary" href="{{ url_for('projects.edit') }}">{{ _('+ Novo projeto') }}</a></div></div>
+{% if any_items %}
+<form method="get" class="filters list-filters">
+  <label>{{ _('Estado') }} <select name="estado">{% for value, label in states.items() %}<option value="{{ value }}" {{ 'selected' if state == value }}>{{ _(label) }}</option>{% endfor %}</select></label>
+  <label>{{ _('Ver como') }} <select name="vista"><option value="">{{ _('Lista') }}</option><option value="cronograma" {{ 'selected' if as_timeline }}>{{ _('Cronograma') }}</option></select></label>
+  <button class="btn btn-light">{{ _('Filtrar') }}</button>
+</form>
+{% endif %}
+{% if not projects %}
+<section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('briefcase') }}</span><h3>{{ _('Nenhum projeto com este estado') if any_items else _('Ainda não faz parte de nenhum projeto') }}</h3><p>{{ _('Um projeto junta pessoas, tarefas, marcos e horas. Só as pessoas do projeto o abrem.') }}</p></div></section>
+{% elif as_timeline %}
+<section class="card">
+  {% if timeline %}
+  <div class="project-timeline">
+    <div class="timeline-months" aria-hidden="true">{% for month, left in timeline.months %}<span style="left: {{ left }}%">{{ month_name(month.month)[:3] }}{{ ' ' ~ month.year if loop.first or month.month == 1 }}</span>{% endfor %}</div>
+    <ul class="plain">
+      {% for row in timeline.rows %}
+      <li>
+        <a class="timeline-name" href="{{ url_for('projects.show', project_id=row.project.id) }}">{{ row.project.name }}</a>
+        <span class="visually-hidden">{{ _('de {first} a {last}', first=row.begins|d, last=row.ends|d) }}</span>
+        <div class="timeline-track">
+          <span class="timeline-today" style="left: {{ timeline.today }}%" aria-hidden="true"></span>
+          <span class="timeline-bar" style="left: {{ row.left }}%; width: {{ row.width }}%" title="{{ row.begins|d }} – {{ row.ends|d }}" aria-hidden="true"></span>
+          {% for item, left in row.marks %}<span class="timeline-mark{{ ' is-done' if item.done_on }}{{ ' is-missed' if not item.done_on and item.due_on < day }}" style="left: {{ left }}%" title="{{ item.title }} · {{ item.due_on|d }}" aria-hidden="true"></span>{% endfor %}
+        </div>
+        {% if row.project.milestones %}<ul class="plain timeline-notes">{% for item in row.project.milestones %}<li{% if not item.done_on and item.due_on < day %} class="is-late"{% endif %}>{{ item.due_on|d }} · {{ item.title }}{% if item.done_on %} · {{ _('concluído') }}{% endif %}</li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% else %}<p class="muted empty-state">{{ _('Nenhum destes projetos tem datas ou marcos.') }}</p>{% endif %}
+</section>
+{% else %}
+<section class="card">
+  <table class="data-table">
+    <thead><tr><th>{{ _('Projeto') }}</th><th>{{ _('Tarefas') }}</th><th>{{ _('Horas') }}</th><th>{{ _('Próximo marco') }}</th><th>{{ _('Responsável') }}</th></tr></thead>
+    <tbody>
+    {% for project in projects %}
+    {% set done, total = progress.get(project.id, (0, 0)) %}
+    {% set worked = hours.get(project.id, 0) %}
+    {% set next = project.milestones|rejectattr('done_on')|first %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('projects.show', project_id=project.id) }}">{{ project.name }}</a><span class="entry-note">{% if project.status != 'ativo' %}{{ _(all_states[project.status]) }}{% endif %}{% if sees_customers and project.organisation %}{{ ' · ' if project.status != 'ativo' }}{{ project.organisation.name }}{% endif %}</span></td>
+        <td data-label="{{ _('Tarefas') }}">{% if total %}{{ _('{done} de {total}', done=done, total=total) }}<span class="project-bar bar-inline" aria-hidden="true"><span style="width: {{ (100 * done / total)|round|int }}%"></span></span>{% else %}{{ _('Nenhuma') }}{% endif %}</td>
+        <td data-label="{{ _('Horas') }}"{% if project.budget_hours and worked > project.budget_hours %} class="is-late"{% endif %}>{{ _('{worked} de {planned}', worked=worked|hours, planned=project.budget_hours|hours) if project.budget_hours else worked|hours }}</td>
+        <td data-label="{{ _('Próximo marco') }}">{% if next and not project.is_template %}{{ next.title }}<span class="entry-note"><span class="{{ 'is-late' if next.due_on < day }}">{{ next.due_on|d }}</span></span>{% else %}{{ _('Nenhum') }}{% endif %}</td>
+        <td data-label="{{ _('Responsável') }}">{{ project.lead.name if project.lead else _('Sem responsável') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

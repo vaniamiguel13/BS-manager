@@ -21,9 +21,9 @@
 {% if not items %}
 <section class="card"><div class="empty-state"><span class="balance-symbol">{{ icon('target') }}</span><h3>{{ _('Nenhuma oportunidade com estes filtros') if any_items else _('Ainda não há oportunidades') }}</h3><p>{{ _('Uma oportunidade é uma possível venda, desde o primeiro contacto até ganhar ou perder.') }}</p></div></section>
 {% elif board %}
-<div class="board" data-board>
+<div class="board" data-board="stage">
   {% for stage, label, cards in columns %}
-  <section class="board-column" data-stage="{{ stage }}" aria-labelledby="stage-{{ stage }}">
+  <section class="board-column" data-value="{{ stage }}" aria-labelledby="stage-{{ stage }}">
     <header><h2 id="stage-{{ stage }}">{{ _(label) }} <span class="count-pill">{{ cards|length }}</span></h2><p>{{ cards|map(attribute='value_cents')|select|sum|money(0) }}</p></header>
     <ul class="plain">
       {% for item in cards %}

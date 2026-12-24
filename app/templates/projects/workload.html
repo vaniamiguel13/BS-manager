@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ _('Carga de trabalho') }} · Management{% endblock %}
+{% block content %}
+<div class="page-header"><h1>{{ _('Carga de trabalho') }}</h1></div>
+<section class="card">
+  <table class="data-table compact-table load-table">
+    <thead><tr><th>{{ _('Pessoa') }}</th>{% for week in weeks %}<th>{{ _('Esta semana') if loop.first else week.strftime('%d/%m') }}</th>{% endfor %}<th>{{ _('Sem data') }}</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td class="data-main"><a href="{{ url_for('todo.index', pessoa=row.person.id) }}">{{ row.person.name }}</a><span class="entry-note">{{ _('{n} tarefas', n=row.tasks) if row.tasks != 1 else _('1 tarefa') }}{% if row.without %} · {{ _('{n} sem horas previstas', n=row.without) }}{% endif %}</span></td>
+        {% for cell in row.cells %}
+        <td data-label="{{ _('Esta semana') if loop.first else cell.week.strftime('%d/%m') }}"><span class="{{ 'is-late' if cell.level else 'muted' if not cell.hours }}">{{ cell.hours|hours }}</span><span class="project-bar{{ ' is-over' if cell.level }}" aria-hidden="true"><span style="width: {{ cell.percent }}%"></span></span><span class="entry-note">{{ _('de {hours}', hours=cell.capacity|hours) if cell.capacity else _('Ausente') }}</span></td>
+        {% endfor %}
+        <td data-label="{{ _('Sem data') }}">{{ row.undated|hours if row.undated else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="form-help">{{ _('As horas previstas que faltam em cada tarefa são repartidas pelos dias de trabalho até à data. Contam {n} horas por dia, sem feriados nem ausências aprovadas.', n=hours_per_day) }}</p>
+</section>
+{% endblock %}

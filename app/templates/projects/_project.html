@@ -1,0 +1,14 @@
+{% if templates %}<p class="notice">{{ _('Começar por um modelo:') }} {% for item in templates %}<a href="{{ url_for('projects.edit', de=item.id) }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if source %}<p class="notice">{{ _('As tarefas, as listas de pontos e os marcos são copiados. As datas mudam com o início do novo projeto.') }}</p>{% endif %}
+{{ f.text(form, 'name', _('Nome'), required=true, limit=120) }}
+<div class="grid grid-2">
+  {{ f.select(form, 'status', _('Estado'), states, help=_('Um modelo não conta como trabalho: serve de base a novos projetos.')) }}
+  {{ f.select(form, 'lead_id', _('Responsável'), people, required=false, empty=_('Sem responsável'), help=_('Muda o plano, as pessoas e os marcos.')) }}
+  {{ f.date(form, 'starts_on', _('Início')) }}
+  {{ f.date(form, 'ends_on', _('Fim')) }}
+  {% if sells %}{{ f.select(form, 'organisation_id', _('Cliente'), organisations, required=false, empty=_('Sem cliente')) }}{% endif %}
+  {{ f.text(form, 'budget_hours', _('Horas previstas'), limit=6, mode='numeric') }}
+  {% if sees_value %}{{ f.money(form, 'value', _('Valor acordado sem IVA'), help=_('Só para quem tem acesso a Comercial ou Finanças.')) }}{% endif %}
+</div>
+{{ f.many(form, 'members', _('Pessoas'), people, help=_('Só estas pessoas e os administradores abrem o projeto.')) }}
+{{ f.area(form, 'description', _('Descrição'), 4000, rows=4) }}

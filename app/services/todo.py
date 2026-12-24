@@ -1,0 +1,209 @@
+"""Assigned tasks: who sees them, what repeats, who is called into a comment and the time spent on them."""
+from datetime import datetime, time, timedelta
+import re
+
+from .. import db, history
+from ..attendance_time import local_to_utc, to_local, utc_now
+from ..holidays import is_working_day
+from ..models import ChecklistItem, Project, Task, TaskComment, TaskEntry, TaskMention, Timer, User
+from ..models.customers import search_key
+from . import projects
+from .attendance import lock_users
+from .subscriptions import add_months
+
+DAYS = {"semanal": 7, "quinzenal": 14}
+MONTHS = {"mensal": 1, "trimestral": 3, "anual": 12}
+# Priorities from the most to the least urgent, for sorting.
+URGENCY = db.case({code: position for position, code in enumerate(Task.PRIORITIES)}, value=Task.priority)
+# After this long, the timer was probably forgotten.
+FORGOTTEN = 12
+
+
+GROUPS = ("Em atraso", "Hoje", "Até ao fim da semana", "Mais tarde", "Sem data")
+
+
+class TimerError(ValueError):
+    """The text is shown to the person."""
+
+
+# ── Access ──
+
+def visible(user):
+    """Tasks this person may open: those of their projects, and those outside a project that they wrote or have to do."""
+    if user.is_admin:
+        return Task.query
+    mine = db.and_(Task.project_id.is_(None), db.or_(Task.created_by_id == user.id, Task.assignee_id == user.id))
+    return Task.query.filter(db.or_(mine, Task.project.has(Project.members.any(User.id == user.id))))
+
+
+def sees(user, task):
+    if user.is_admin:
+        return True
+    return projects.sees(user, task.project) if task.project else user.id in (task.created_by_id, task.assignee_id)
+
+
+def may_delete(user, task):
+    return task.created_by_id == user.id or (projects.may_manage(user, task.project) if task.project else user.is_admin)
+
+
+def readers(task):
+    """Active people who can open the task, and so can be called into its comments."""
+    people = {person.id: person for person in (task.project.members if task.project else (task.created_by, task.assignee)) if person and person.active}
+    people |= {person.id: person for person in User.query.filter(User.active, User.is_admin)}
+    return sorted(people.values(), key=lambda person: search_key(person.name))
+
+
+# ── Lists ──
+
+def query(user, person_id=None, project_id=None, priority="", states=None):
+    """Tasks that match every filter given: the closest date first, then the most urgent."""
+    found = visible(user).options(db.joinedload(Task.project), db.joinedload(Task.assignee), db.selectinload(Task.checklist), db.selectinload(Task.comments)) \
+        .filter(~Task.project.has(Project.status == Project.TEMPLATE))
+    if person_id:
+        found = found.filter(Task.assignee_id == person_id)
+    if project_id:
+        found = found.filter(Task.project_id == project_id)
+    if priority:
+        found = found.filter(Task.priority == priority)
+    return found.filter(Task.status.in_(states or Task.OPEN_STATES)).order_by(*ORDER)
+
+
+ORDER = (Task.due_on.is_(None), Task.due_on, URGENCY, Task.id)
+
+
+def due(user, day, days=7):
+    """This person's tasks that are late, under way or due in the coming days, for the home page."""
+    return query(user, person_id=user.id).filter(db.or_(Task.due_on <= day + timedelta(days=days), Task.status == Task.DOING)).all()
+
+
+def columns(user, project, person_id, day, recent):
+    """The board of a project: (status, label, tasks). Finished tasks leave it after some days."""
+    since = local_to_utc(datetime.combine(day - timedelta(days=recent), time.min), fold=0)
+    found = Task.query.filter(Task.project_id == project.id, db.or_(Task.done_at.is_(None), Task.done_at >= since)) \
+        .options(db.joinedload(Task.assignee), db.selectinload(Task.checklist), db.selectinload(Task.comments))
+    if person_id:
+        found = found.filter(Task.assignee_id == person_id)
+    tasks = found.order_by(*ORDER).all()
+    done = sorted((task for task in tasks if not task.is_open), key=lambda task: task.done_at, reverse=True)
+    return [(status, label, done if status == Task.DONE else [task for task in tasks if task.status == status]) for status, label in Task.STATES.items()]
+
+
+def groups(tasks, day):
+    """Tasks by how soon they are due, in the order they should be looked at."""
+    week = day + timedelta(days=6 - day.weekday())
+    late, now, soon, later, never = GROUPS
+    found = {name: [] for name in GROUPS}
+    for task in tasks:
+        found[never if task.due_on is None else late if task.due_on < day else now if task.due_on == day else soon if task.due_on <= week else later].append(task)
+    return [(name, items) for name, items in found.items() if items]
+
+
+# ── Status and repetition ──
+
+def next_date(task, day):
+    """The first date of the repetition after both the current date and today."""
+    after, due_on = max(task.due_on, day), task.due_on
+    if task.repeats == "diaria":
+        due_on = after + timedelta(1)
+        while not is_working_day(due_on):
+            due_on += timedelta(1)
+        return due_on
+    if task.repeats in DAYS:
+        step = DAYS[task.repeats]
+        return due_on + timedelta(days=step * ((after - due_on).days // step + 1))
+    turns = 1
+    while add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day) <= after:
+        turns += 1
+    return add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day)
+
+
+def move(task, status, day):
+    """Change the status. Finishing a repeating task creates the next one, which carries the repetition on, so
+    opening the finished one again never creates it twice. Returns the new task, if any."""
+    follows = None
+    if status == Task.DONE and task.is_open and task.repeats:
+        follows = Task(project_id=task.project_id, title=task.title, description=task.description, priority=task.priority, due_on=next_date(task, day),
+                       assignee_id=task.assignee_id if task.assignee and task.assignee.active else None, estimate_hours=task.estimate_hours, repeats=task.repeats,
+                       repeat_day=task.repeat_day, created_by_id=task.created_by_id, checklist=[ChecklistItem(title=item.title) for item in task.checklist])
+        db.session.add(follows)
+        db.session.flush()
+        history.record("criou", follows)
+        task.repeats = None
+    if (status == Task.DONE) != (task.status == Task.DONE):
+        task.done_at = utc_now() if status == Task.DONE else None
+    history.save(task, status=status)
+    return follows
+
+
+# ── Comments ──
+
+def mentioned(body, people):
+    """People called with @ and their full name, or their first name when only one person has it."""
+    text, found = search_key(body), []
+    first = [search_key(person.name).split(" ")[0] for person in people]
+    for person, short in zip(people, first):
+        names = [search_key(person.name), *([short] if first.count(short) == 1 else [])]
+        if any(re.search(r"(?<!\w)@" + re.escape(name) + r"(?!\w)", text) for name in names):
+            found.append(person)
+    return found
+
+
+def comment(task, body, author):
+    """Add a comment and call the people it mentions."""
+    called = [person for person in mentioned(body, readers(task)) if person.id != author.id]
+    item = TaskComment(task=task, author_id=author.id, body=body, mentions=[TaskMention(user_id=person.id) for person in called])
+    db.session.add(item)
+    return item
+
+
+def unseen(user):
+    """Comments that call this person and that they have not opened yet."""
+    found = TaskMention.query.filter_by(user_id=user.id, seen_at=None).join(TaskComment).options(db.contains_eager(TaskMention.comment)).order_by(TaskComment.id.desc())
+    return [item.comment for item in found if sees(user, item.comment.task)]
+
+
+def mark_seen(user, task):
+    comments = db.select(TaskComment.id).where(TaskComment.task_id == task.id)
+    changed = db.session.execute(db.update(TaskMention).where(TaskMention.user_id == user.id, TaskMention.seen_at.is_(None), TaskMention.comment_id.in_(comments))
+                                 .values(seen_at=utc_now()).execution_options(synchronize_session=False))
+    if changed.rowcount:
+        db.session.commit()
+
+
+# ── Time ──
+
+def add_time(user_id, task, day, hours):
+    """Add hours to the work log: one record per task and day, so stopping and starting does not fill it with lines."""
+    entry = TaskEntry.query.filter_by(user_id=user_id, task_id=task.id, date=day).order_by(TaskEntry.id.desc()).first()
+    if entry is None:
+        entry = TaskEntry(user_id=user_id, task=task, project_id=task.project_id, date=day, title=task.title, hours=0)
+        db.session.add(entry)
+    entry.hours = min(entry.hours + hours, 24)
+    return entry
+
+
+def running(user):
+    return db.session.get(Timer, user.id, options=(db.joinedload(Timer.task),))
+
+
+def stop(user):
+    """Stop the timer. Returns the work log record, or None when less than a minute passed, and the hours counted."""
+    lock_users(user.id)
+    timer = db.session.get(Timer, user.id, populate_existing=True)
+    if timer is None:
+        raise TimerError("O temporizador já estava parado.")
+    minutes = round((utc_now() - timer.started_at).total_seconds() / 60)
+    entry = add_time(user.id, timer.task, to_local(timer.started_at).date(), min(minutes / 60, 24)) if minutes > 0 else None
+    db.session.delete(timer)
+    db.session.flush()
+    return entry, minutes / 60
+
+
+def start(user, task, day):
+    """Start counting time on a task, after stopping any other."""
+    lock_users(user.id)
+    stopped = stop(user) if db.session.get(Timer, user.id, populate_existing=True) else None
+    db.session.add(Timer(user_id=user.id, task_id=task.id))
+    if task.status == Task.TODO:
+        move(task, Task.DOING, day)
+    return stopped

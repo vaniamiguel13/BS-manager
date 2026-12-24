@@ -6,7 +6,8 @@ from flask_login import current_user, login_required
 
 from .. import db
 from ..holidays import holidays
-from ..models import Event, LeaveRequest, Organisation
+from ..models import Event, LeaveRequest, Milestone, Organisation, Project
+from ..services import projects
 from ..utils import parse_date, parse_datetime, today
 
 bp = Blueprint("calendar", __name__, url_prefix="/calendario")
@@ -110,8 +111,8 @@ def events():
             "canEdit": current_user.is_admin or ev.created_by_id == current_user.id,
         }
         if ev.organisation and sells:
-            item["organisation"] = ev.organisation.name
-            item["organisationUrl"] = url_for("customers.show", organisation_id=ev.organisation_id)
+            item["link"] = ev.organisation.name
+            item["linkUrl"] = url_for("customers.show", organisation_id=ev.organisation_id)
         if ev.all_day:
             item["start"] = ev.start.date().isoformat()
             item["end"] = ((ev.end or ev.start).date() + timedelta(days=1)).isoformat()
@@ -120,6 +121,14 @@ def events():
             if ev.end:
                 item["end"] = ev.end.isoformat()
         result.append(item)
+
+    # Milestones only appear to people who can open the project.
+    shown = projects.visible(current_user).filter(Project.status.in_((*Project.OPEN_STATES, Project.CLOSED))).with_entities(Project.id)
+    for item in Milestone.query.join(Project).filter(Milestone.project_id.in_(shown), Milestone.due_on >= start, Milestone.due_on < end).options(db.contains_eager(Milestone.project)):
+        result.append({
+            "title": f"{item.title} – {item.project.name}", "start": item.due_on.isoformat(), "allDay": True, "color": "#6d4bb8", "textColor": "#ffffff", "kind": "marco",
+            "description": _("Marco concluído.") if item.done_on else "", "link": _("Abrir o projeto"), "linkUrl": url_for("projects.show", project_id=item.project_id),
+        })
 
     return jsonify(result)
 

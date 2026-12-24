@@ -1,0 +1,4 @@
+{# Comments that call this person. Expects unseen. #}
+<ul class="plain entry-list">{% for item in unseen %}
+  <li><a href="{{ url_for('todo.show', task_id=item.task_id, _anchor='comentarios') }}"><strong>{{ item.task.title }}</strong></a><span class="entry-note">{{ item.author.name }} · {{ item.created_at|attendance_local|dt }}</span><p class="entry-text">{{ item.body|truncate(160) }}</p></li>
+{% endfor %}</ul>

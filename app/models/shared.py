@@ -9,6 +9,12 @@ def one_of(column, values, name):
     return db.CheckConstraint(f"{column} IN ({','.join(repr(value) for value in values)})", name=name)
 
 
+def typed_project(**options):
+    """The project name typed before projects had their own record. Nothing reads it any more. It stays
+    so that a database update can prove that no existing record changed."""
+    return db.Column("project", db.String(120), **{"default": "", **options})
+
+
 class StoredFile(db.Model):
     """An uploaded document, kept in the database so the encrypted backup includes it."""
     id = db.Column(db.Integer, primary_key=True)
