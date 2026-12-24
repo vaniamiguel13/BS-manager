@@ -29,8 +29,9 @@ migrations, or seed accounts.
 ## Workspace layout and theme
 
 The product is labelled **Management**, alongside the original project logo.
-Desktop navigation uses a full-width top bar; phones use a bottom navigation dock,
-with Users and the account links in the account menu. The light/dark button beside PT/EN remembers a browser-local preference and
+Desktop navigation uses a full-width top bar; phones use a bottom navigation dock.
+The daily pages are always visible and the module pages are grouped under "Mais" ("More"), so
+new modules do not make the bar wider. The light/dark button beside PT/EN remembers a browser-local preference and
 uses the system theme before a choice is saved. It is also available before login.
 
 ## Interface language

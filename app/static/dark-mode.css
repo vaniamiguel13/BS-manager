@@ -125,7 +125,7 @@ html[data-theme="dark"] .badge-aprovado, html[data-theme="dark"] .badge-feedback
 html[data-theme="dark"] .badge-rejeitado { background: #482b35; color: #f2afbf; }
 html[data-theme="dark"] .badge-cancelado, html[data-theme="dark"] .badge-feedback-recusado { background: #2b3739; color: #c1d0d1; }
 html[data-theme="dark"] .badge-feedback-planeado { background: #25354a; color: #c5d9fa; }
-html[data-theme="dark"] .nav-menu > .nav-item:not(.active) { color: var(--primary); }
+html[data-theme="dark"] .nav-more > .nav-item:not(.active) { color: var(--primary); }
 html[data-theme="dark"] .dot.striped { background: repeating-linear-gradient(45deg, #9dbdaf 0 3px, #293c32 3px 6px); }
 
 html[data-theme="dark"] .flash-success { background: #20392c; border-color: #365b45; color: #b0e4c2; }

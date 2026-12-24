@@ -85,8 +85,8 @@ def test_menu_shows_administration_only_to_administrators(staff):  # noqa: F811
     app, _ = staff
     page = login(app, "admin").get("/admin/utilizadores").text
     nav = re.search(r'<nav id="workspace-nav".*?</nav>', page, re.S)[0]
-    assert nav.count('href="/admin/utilizadores"') == 2  # Once for computers, once inside "Mais" on phones.
-    assert nav.count('<summary class="nav-item active">') == 2
+    assert nav.count('href="/admin/utilizadores"') == 1
+    assert nav.count('<summary class="nav-item active">') == 1
     nav = re.search(r'<nav id="workspace-nav".*?</nav>', login(app).get("/calendario/").text, re.S)[0]
     assert "/admin/" not in nav and "Gestão" not in nav and "Mais" in nav
-    assert nav.count('<summary class="nav-item active">') == 1
+    assert "is-calendar-only" in nav and nav.count('<summary class="nav-item active for-calendar">') == 1

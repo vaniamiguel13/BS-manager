@@ -39,8 +39,8 @@ const told=(page,text)=>page.locator('.flash').getByText(text,{exact:false}).wai
 
 async function customers(page,name,phone) {
   const label=name+(phone?'-phone':'-desktop'),hospital='Hospital '+label;
-  // The menu opens the module: under Comercial on a computer and under Mais on a phone.
-  await page.locator(phone?'.nav-more > summary':'.nav-menu:not(.nav-more) > summary').first().click();
+  // The menu opens the module.
+  await page.locator('.nav-more > summary').click();
   await page.locator('details[open]').getByRole('link',{name:'Organizações',exact:true}).click();
   await page.locator('main').getByRole('link',{name:'+ Nova organização'}).first().click();
   await page.locator('#name').fill(hospital);
@@ -75,7 +75,7 @@ async function customers(page,name,phone) {
 
   await page.goto(record);
   await page.locator('#oportunidades').getByRole('link',{name:'+ Nova'}).click();
-  assert.equal(await page.locator('#lost_reason').isVisible(),false,'The reason belongs only to lost opportunities');
+  await page.locator('#lost_reason').waitFor({state:'hidden'}); // The reason belongs only to lost opportunities.
   await page.locator('#title').fill('Venda '+label);
   await page.locator('#value').fill('1.250,50');
   await save(page);
@@ -175,7 +175,7 @@ async function subscriptions(browser,page,name,phone) {
     await finance.page.goto(base+'/subscricoes/pagamentos?estado=paga');
     await finance.page.locator('.data-table tr').filter({hasText:clinic}).getByRole('link',{name:'Editar'}).click();
     await finance.page.locator('#state').selectOption('anulada');
-    assert.equal(await finance.page.locator('#paid_on').isVisible(),false,'The date belongs only to a payment received');
+    await finance.page.locator('#paid_on').waitFor({state:'hidden'}); // The date belongs only to a payment received.
     await finance.page.locator('#note').fill('Oferecido');
     await save(finance.page);
     await told(finance.page,'Pagamento guardado.');

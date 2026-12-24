@@ -27,7 +27,7 @@ RELEASES = (
     )},
     {"number": 1, "date": date(2026, 12, 24), "items": (
         ("Enviar comentários", "Em qualquer página, diga o que falhou ou o que faria de outra forma. As respostas ficam nos seus comentários.", "feedback.new", ""),
-        ("Menu reorganizado", "No computador, as páginas de administração estão juntas em Gestão. No telemóvel, o calendário e as restantes páginas estão em Mais.", None, ""),
+        ("Menu reorganizado", "As páginas de administração estão juntas em Gestão, dentro de Mais. No telemóvel, o calendário também está em Mais.", None, ""),
         ("Pedir a correção de uma picagem", "Se se esqueceu de registar uma entrada ou saída, envie as horas certas. Um administrador aprova.", "attendance.index", ""),
         ("Teletrabalho visível", "Os colegas veem quem está em teletrabalho, em vez de «Indisponível».", "calendar.index", ""),
         ("Responder a comentários", "Leia o que a equipa enviou, responda e marque o que fica planeado ou feito.", "feedback.index", "admin"),

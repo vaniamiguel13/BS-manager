@@ -21,6 +21,17 @@ async function login(page,role) {
 async function capture(page,name) {
   await page.screenshot({path:path.join(artifacts,name+'.png'),fullPage:true});
 }
+async function menuFits(page,label) {
+  // The header uses the system font, which is much wider on some computers than on others.
+  const [last,tools]=await page.evaluate(()=>{
+    const header=document.querySelector('.workspace-header');header.style.setProperty('--body','Verdana, "DejaVu Sans", sans-serif');
+    const last=[...document.querySelectorAll('#workspace-nav .nav-item')].filter(element=>element.getClientRects().length).at(-1).getBoundingClientRect();
+    const tools=document.querySelector('.header-tools').getBoundingClientRect();
+    header.style.removeProperty('--body');
+    return [last,tools].map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom}));
+  });
+  assert(last.right+4<=tools.left||last.top>=tools.bottom,label+' navigation overlaps toolbar with a wide font');
+}
 async function geometry(page,width,role,label) {
   await page.waitForLoadState('load');
   await page.evaluate(()=>document.fonts.ready);
@@ -136,6 +147,7 @@ async function run(engine,name) {
           assert.equal(await page.locator('html').getAttribute('lang'),language==='pt'?'pt-PT':'en');
           const label=`${name}-${role}-${width}-${language}`;
           await geometry(page,width,role,label+'-light');
+          if(width>760)await menuFits(page,label);
           await page.locator('.theme-switch').click();
           assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
           assert.equal(await page.locator('.theme-switch').getAttribute('aria-pressed'),'true');
@@ -152,16 +164,6 @@ async function run(engine,name) {
             await page.getByRole('link',{name:language==='pt'?'O meu perfil':'My profile',exact:true}).waitFor();
             await page.keyboard.press('Escape');
             assert.equal(await page.locator('.account-menu').getAttribute('open'),null);
-            if(width===1440) {
-              const groups=page.locator('.nav-menu:not(.nav-more)'),group=groups.last();
-              assert.equal(await groups.count()>0,role==='admin');
-              if(role==='admin') {
-                await group.locator('summary').click();
-                await group.getByRole('link',{name:language==='pt'?'Utilizadores':'Users',exact:true}).waitFor();
-                await page.keyboard.press('Escape');
-                assert.equal(await group.getAttribute('open'),null);
-              }
-            }
             if(width===390) {
               assert(await page.locator('#workspace-nav').isVisible());
               assert.equal(await page.locator('#workspace-nav .nav-item:visible').count(),5);
@@ -177,12 +179,18 @@ async function run(engine,name) {
               await page.waitForURL(base+'/picagens/');
             }
           }
-          if(width===761 || width===1024) {
-            // Tablets show the same "More" menu from the top bar.
-            await page.locator('.nav-more > summary').click();
-            const box=await page.locator('.nav-more > .account-dropdown').boundingBox();
-            assert(box.x>=0 && box.x+box.width<=width,label+' More menu leaves the viewport');
-            await page.keyboard.press('Escape');
+          if([761,1024,1361,1440,1920].includes(width)) {
+            // Tablets and computers open the groups from the top bar, in columns. Without groups, only the calendar needs it.
+            const more=page.locator('.nav-more'),menu=more.locator('.account-dropdown');
+            if(role==='admin' || width<1101) {
+              await more.locator('summary').click();
+              const box=await menu.boundingBox();
+              assert(box.x>=0 && box.x+box.width<=width && box.y+box.height<=1000,label+' More menu leaves the viewport');
+              assert.equal(await menu.locator('a[href="/calendario/"]').isVisible(),width<1101);
+              if(role==='admin')assert(await menu.locator('a[href="/admin/utilizadores"]').isVisible());
+              await page.keyboard.press('Escape');
+              assert.equal(await more.getAttribute('open'),null);
+            } else assert.equal(await more.isVisible(),false,label+' an empty More menu is shown');
           }
           await page.goto(base+'/picagens/?mes=2026-11');
           await page.locator('.theme-switch').click();
