@@ -220,7 +220,15 @@ async function run(engine, name, width, height) {
     await employeeRow.getByText('Inativo',{exact:true}).waitFor();
 
     await page.goto(base+'/novidades');
-    await page.getByRole('link',{name:/Responder a comentários$/}).click();
+    const firstVersion=page.locator('details.release').filter({has:page.getByRole('heading',{name:'Versão 1',exact:true})});
+    await firstVersion.locator('summary').click();
+    const answers=firstVersion.locator('li').filter({hasText:'Responder a comentários'});
+    await answers.getByRole('button',{name:/^Já experimentei/}).click();
+    await answers.getByText('Experimentada',{exact:true}).waitFor();
+    assert(await firstVersion.evaluate(details=>details.open),'the version stays open after marking an item');
+    await answers.getByRole('button',{name:/^Ainda não experimentei/}).click();
+    await answers.getByRole('button',{name:/^Já experimentei/}).waitFor();
+    await answers.getByRole('link',{name:/^Experimentar/}).click();
     const idea=page.locator('.feedback-list .request-item').filter({hasText:'Synthetic idea '+number});
     await idea.getByRole('link',{name:'Página /tarefas/nova',exact:true}).waitFor();
     await idea.locator('summary').click();

@@ -1,14 +1,17 @@
 """Feedback from any page, replies by administrators and the release notes."""
+import html
 import re
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import pytest
 
-from app.models import Feedback
+from app import db
+from app.models import Feedback, Preference
 from app.routes.releases import RELEASES
 
 from test_resilience import login, protected, staff, token  # noqa: F401
+from test_todo import together
 
 
 def send(client, body="The chart is cut off", headers=None, **values):
@@ -155,5 +158,70 @@ def test_new_pages_are_translated(staff):  # noqa: F811
                         ("/novidades", ("Version 1", "Visible remote work", "Try it"))):
         page = client.get(path).text
         assert all(text in page for text in texts), path
-        main = re.search(r"<main.*?</main>", page, re.S)[0]
+        main = re.sub(r'(name="item" value|href)="[^"]*"', "", re.search(r"<main.*?</main>", page, re.S)[0])  # Not shown.
         assert not re.search(r"[ãõç]", main), path
+
+
+# ── What each person already tried ──
+
+def tried(app, user_id):
+    with app.app_context():
+        found = db.session.get(Preference, (user_id, Preference.TRIED))
+        return found.value if found else []
+
+
+def test_each_person_marks_what_they_tried(staff):  # noqa: F811
+    app, ids = staff
+    client, other = login(app), login(app, "other")
+    newest, older = RELEASES[0], RELEASES[1]
+    everyone = [[item[0] for item in release["items"] if not item[3]] for release in (newest, older)]
+    opened = lambda page: re.findall(r'<details class="card change-history release" open>\s*<summary><h2>Versão (\d+)', page)  # noqa: E731
+    assert opened(client.get("/novidades").text) == [str(newest["number"])]
+
+    for title in everyone[0]:
+        response = client.post("/novidades/experimentadas", data={"item": f"{newest['number']}:{title}", "tried": "1"})
+        assert response.status_code == 302 and response.location.startswith(f"/novidades?versao={newest['number']}#novidade-{newest['number']}-")
+    assert tried(app, ids["worker"]) == sorted(f"{newest['number']}:{title}" for title in everyone[0]) and tried(app, ids["other"]) == []
+    page = client.get("/novidades").text
+    # With nothing left in the newest version, the one before opens. Going back to a version keeps that one open.
+    assert opened(page) == [str(older["number"])] and page.count(">Experimentada<") == len(everyone[0])
+    assert opened(client.get(f"/novidades?versao={newest['number']}").text) == [str(newest["number"])]
+    assert ">Experimentada<" not in other.get("/novidades").text
+
+    # Once more changes nothing, and it can be taken back.
+    key = f"{newest['number']}:{everyone[0][0]}"
+    client.post("/novidades/experimentadas", data={"item": key, "tried": "1"})
+    assert tried(app, ids["worker"]).count(key) == 1
+    client.post("/novidades/experimentadas", data={"item": key})
+    assert key not in tried(app, ids["worker"])
+
+
+def test_only_what_the_reader_sees_can_be_marked(staff):  # noqa: F811
+    app, ids = staff
+    hidden = next(f"{release['number']}:{item[0]}" for release in RELEASES for item in release["items"] if item[3] == "admin")
+    for item in (hidden, "9:Não existe", "", None):
+        assert login(app).post("/novidades/experimentadas", data={"tried": "1"} | ({} if item is None else {"item": item})).status_code == 400, item
+    assert tried(app, ids["worker"]) == []
+    assert login(app, "admin").post("/novidades/experimentadas", data={"item": hidden, "tried": "1"}).status_code == 302
+
+
+def test_marks_made_at_the_same_time_are_all_kept(staff):  # noqa: F811
+    app, ids = staff
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+    keys = [f"{release['number']}:{item[0]}" for release in RELEASES for item in release["items"] if not item[3]][:4]
+    clients = [login(app) for _ in keys]
+    assert together([lambda client=client, key=key: client.post("/novidades/experimentadas", data={"item": key, "tried": "1"}) for client, key in zip(clients, keys)]) == [302] * 4
+    assert tried(app, ids["worker"]) == sorted(keys)
+
+
+def test_a_comment_can_start_from_an_item(staff):  # noqa: F811
+    app, _ = staff
+    client = login(app)
+    release = RELEASES[1]
+    title = next(item[0] for item in release["items"] if not item[3])
+    link = html.unescape(re.search(rf'href="([^"]+)">Comentar<span class="visually-hidden">: {title}<', client.get(f"/novidades?versao={release['number']}").text)[1])
+    page = client.get(link).text
+    assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", page)[1] == f"{title}: " and f'name="pagina" value="/novidades?versao={release["number"]}"' in page
+    assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", client.get("/comentarios/novo?sobre=9:<b>").text)[1] == ""

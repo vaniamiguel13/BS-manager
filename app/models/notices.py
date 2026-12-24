@@ -28,8 +28,8 @@ class Notification(db.Model):
 class Preference(db.Model):
     """One choice of one person about how the app looks to them. Without it, the default applies."""
     __tablename__ = "user_preference"
-    # Kinds of notification they do not want, and cards of the home page they hid.
-    QUIET, HIDDEN = "notificacoes", "cartoes"
+    # Kinds of notification they do not want, cards of the home page they hid, and what they tried in What's new.
+    QUIET, HIDDEN, TRIED = "notificacoes", "cartoes", "experimentadas"
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), primary_key=True)
     name = db.Column(db.String(40), primary_key=True)
     value = db.Column(db.JSON, nullable=False)

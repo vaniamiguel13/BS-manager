@@ -8,6 +8,7 @@ from ..i18n import flash, gettext as _, language_return_url, local_target
 from ..models import Feedback, Notification, User
 from ..services import notices
 from ..utils import admin_required
+from . import releases
 
 bp = Blueprint("feedback", __name__, url_prefix="/comentarios")
 
@@ -44,7 +45,8 @@ def index():
 @login_required
 def new():
     if request.method == "GET":
-        return render_template("feedback/new.html", page=local_target(request.args.get("pagina"), "/"))
+        title = releases.title_of(request.args.get("sobre"))
+        return render_template("feedback/new.html", page=local_target(request.args.get("pagina"), "/"), about=f"{_(title)}: " if title else "")
     page = local_target(request.form.get("pagina"), "/")[:500]
     kind, body = request.form.get("kind"), request.form.get("body", "").strip()
     from_dialog = request.accept_mimetypes.best == "application/json"

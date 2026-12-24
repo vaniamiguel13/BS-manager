@@ -402,6 +402,15 @@ improvements. Every improvement is written here with its reason before it is bui
 The tests prepare their database once for each run instead of once for each test, so CI finishes
 sooner.
 
+### Round 2: Easier to try (2026-12-24)
+
+| Improvement | Why |
+| --- | --- |
+| What's new works as a list to try: versions fold, each person marks what they tried, and a comment can start from any item | Vânia reviews by trying the app. There are about 70 items over nine versions, with no way to know what is left, and a comment did not say which one it was about |
+| Hours of the week keep their height on the home page | The chart stretched to match the card beside it |
+| The profile shows the five most recent sessions, and the rest on request | The list pushed everything else down |
+| Team links to a new account, for administrators | It is where one looks for it first |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

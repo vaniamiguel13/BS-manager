@@ -1,16 +1,22 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_macros.html" import csrf %}
 {% block title %}{{ _('Novidades') }} · Management{% endblock %}
 {% block content %}
-<h1>{{ _('Novidades') }}</h1>
+<div class="page-header"><h1>{{ _('Novidades') }}</h1><p class="muted">{{ _('{n} de {total} experimentadas', n=releases|sum(attribute='tried'), total=releases|map(attribute='items')|map('length')|sum) }}</p></div>
+<p class="form-help release-help">{{ _('Marque o que já experimentou. Em Comentar, diga o que falhou ou o que mudaria.') }}</p>
 {% for release in releases %}
-<section class="card release">
-  <div class="card-header"><h2>{{ _('Versão {number}', number=release.number) }}</h2><span class="muted">{{ release.date|d }}</span></div>
+{% set items = release['items'] %}
+<details class="card change-history release"{% if release.number == opened %} open{% endif %}>
+  <summary><h2>{{ _('Versão {number}', number=release.number) }}</h2><span class="muted">{{ release.date|d }} · {{ _('{n} de {total}', n=release.tried, total=items|length) }}<span class="visually-hidden"> {{ _('experimentadas') }}</span></span></summary>
   <ul class="plain">
-    {% for title, text, endpoint, _audience in release['items'] %}
-    <li><div><strong>{{ _(title) }}</strong><p>{{ _(text) }}</p></div>{% if endpoint %}<a class="btn btn-light" href="{{ url_for(endpoint) }}">{{ _('Experimentar') }}<span class="visually-hidden">: {{ _(title) }}</span></a>{% endif %}</li>
+    {% for item in items %}
+    <li id="novidade-{{ release.number }}-{{ loop.index }}"><div><strong>{{ _(item.title) }}</strong>{% if item.tried %} <span class="badge badge-aprovado">{{ _('Experimentada') }}</span>{% endif %}<p>{{ _(item.text) }}</p></div>
+      <div class="release-actions">{% if item.endpoint %}<a class="btn btn-light" href="{{ url_for(item.endpoint) }}">{{ _('Experimentar') }}<span class="visually-hidden">: {{ _(item.title) }}</span></a>{% endif %}
+        <span class="entry-actions"><a href="{{ url_for('feedback.new', sobre=item.key, pagina=url_for('releases.index', versao=release.number)) }}">{{ _('Comentar') }}<span class="visually-hidden">: {{ _(item.title) }}</span></a>
+        <form method="post" action="{{ url_for('releases.mark') }}" class="inline">{{ csrf() }}<input type="hidden" name="item" value="{{ item.key }}">{% if not item.tried %}<input type="hidden" name="tried" value="1">{% endif %}<button class="link">{{ _('Ainda não experimentei') if item.tried else _('Já experimentei') }}<span class="visually-hidden">: {{ _(item.title) }}</span></button></form></span></div></li>
     {% endfor %}
   </ul>
-</section>
+</details>
 {% endfor %}
 {% endblock %}

@@ -46,7 +46,7 @@ RULES = {
             /inicio/cartoes  /login/codigo  /notificacoes/escolher  /perfil  /perfil/dois-passos  /picagens/pedir  /projetos/novo  /tarefas/nova  /tarefas/semana
         POST
             /a-fazer/temporizador/parar  /calendario/evento  /calendario/subscrever/terminar  /documentos/<int:document_id>/confirmar  /escritorio/dia
-            /escritorio/habituais  /ferias/pedir  /ferias/prever  /filtros/  /notificacoes/lidas  /perfil/sessoes  /picagens/entrada  /picagens/folha/confirmar
+            /escritorio/habituais  /ferias/pedir  /ferias/prever  /filtros/  /notificacoes/lidas  /novidades/experimentadas  /perfil/sessoes  /picagens/entrada  /picagens/folha/confirmar
             /picagens/saida
         GET
             /documentos/<int:document_id>/ficheiro/<int:number>""",

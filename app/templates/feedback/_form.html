@@ -7,7 +7,7 @@
   <div class="chip-row" role="radiogroup" aria-label="{{ _('Tipo') }}">
     {% for value, label in feedback_kinds.items() %}<label class="check"><input type="radio" name="kind" value="{{ value }}" required {{ 'checked' if kind == value }}>{{ _(label) }}</label>{% endfor %}
   </div>
-  <label>{{ _('Comentário') }} <textarea name="body" rows="5" maxlength="2000" required placeholder="{{ _('O que aconteceu, ou o que faria de outra forma?') }}">{{ request.form.get('body', '') if not dialog }}</textarea></label>
+  <label>{{ _('Comentário') }} <textarea name="body" rows="5" maxlength="2000" required placeholder="{{ _('O que aconteceu, ou o que faria de outra forma?') }}">{{ request.form.get('body', about or '') if not dialog }}</textarea></label>
   <p class="form-help">{{ _('A página e o navegador que está a usar seguem com o comentário. Não inclua dados de doentes.') }}</p>
   <div class="actions">
     <button class="btn btn-primary">{{ _('Enviar') }}</button>

@@ -1,14 +1,22 @@
 """What changed in each release, with a link to the page where it can be tried."""
 from datetime import date
 
-from flask import Blueprint, render_template
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+
+from .. import db
+from ..models import Preference
+from ..services import notices
+from ..services.attendance import lock_users
 
 bp = Blueprint("releases", __name__)
 
 # Newest first. Each item: title, explanation, page to open, and who sees it: everyone (empty), "admin", or a business
 # area with ":editar" when it needs edit access.
 RELEASES = (
+    {"number": 10, "date": date(2026, 12, 24), "items": (
+        ("Novidades por experimentar", "Marque aqui o que já experimentou e veja o que falta. Em cada uma pode deixar um comentário.", None, ""),
+    )},
     {"number": 9, "date": date(2026, 12, 24), "items": (
         ("Entrada em dois passos", "Além da palavra-passe, um código do seu telemóvel. Ative-a no seu perfil e guarde os códigos de recuperação.", "auth.two_step_page", ""),
         ("Sessões abertas", "Os dispositivos onde tem a sessão iniciada, no seu perfil. Termine a de um computador que já não usa.", "auth.profile", ""),
@@ -98,11 +106,46 @@ RELEASES = (
 )
 
 
+def _key(release, title):
+    """How the list of what a person tried names an item."""
+    return f"{release['number']}:{title}"
+
+
+def title_of(key):
+    return next((item[0] for release in RELEASES for item in release["items"] if _key(release, item[0]) == key), None)
+
+
+def _releases():
+    """The versions with something for this person, and what they already tried."""
+    tried, shown = notices.chosen(current_user.id, Preference.TRIED), []
+    for release in RELEASES:
+        items = [{"key": _key(release, title), "title": title, "text": text, "endpoint": endpoint, "tried": _key(release, title) in tried}
+                 for title, text, endpoint, audience in release["items"] if _concerns(current_user, audience)]
+        if items:
+            shown.append({**release, "items": items, "tried": sum(item["tried"] for item in items)})
+    return shown
+
+
 @bp.route("/novidades")
 @login_required
 def index():
-    shown = [{**release, "items": [item for item in release["items"] if _concerns(current_user, item[3])]} for release in RELEASES]
-    return render_template("releases.html", releases=[release for release in shown if release["items"]])
+    releases = _releases()
+    # Open the version asked for, or the newest one with something left to try.
+    opened = request.args.get("versao", type=int) or next((release["number"] for release in releases if release["tried"] < len(release["items"])), None)
+    return render_template("releases.html", releases=releases, opened=opened)
+
+
+@bp.route("/novidades/experimentadas", methods=["POST"])
+@login_required
+def mark():
+    lock_users(current_user.id)
+    key = request.form.get("item")
+    number, position = next(((release["number"], position) for release in _releases() for position, item in enumerate(release["items"], 1) if item["key"] == key), None) or abort(400)
+    tried = set(notices.chosen(current_user.id, Preference.TRIED))
+    (tried.add if request.form.get("tried") else tried.discard)(key)
+    notices.choose(current_user, Preference.TRIED, sorted(tried))
+    db.session.commit()
+    return redirect(url_for("releases.index", versao=number, _anchor=f"novidade-{number}-{position}"))
 
 
 def _concerns(user, audience):

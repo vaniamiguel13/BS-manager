@@ -2,7 +2,7 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Equipa') }} · Management{% endblock %}
 {% block content %}
-<div class="page-header"><h1>{{ _('Equipa') }}</h1><div class="actions"><a class="btn btn-light" href="{{ url_for('people.show', user_id=current_user.id) }}">{{ _('A minha ficha') }}</a></div></div>
+<div class="page-header"><h1>{{ _('Equipa') }}</h1><div class="actions">{% if current_user.is_admin %}<a class="btn btn-primary" href="{{ url_for('admin.edit_user') }}">{{ _('+ Novo utilizador') }}</a>{% endif %}<a class="btn btn-light" href="{{ url_for('people.show', user_id=current_user.id) }}">{{ _('A minha ficha') }}</a></div></div>
 <form method="get" class="filters list-filters">
   <label>{{ _('Procurar') }} <input type="search" name="q" value="{{ text }}" maxlength="200" placeholder="{{ _('Nome, função ou email') }}"></label>
   {% if departments %}<label>{{ _('Departamento') }} <select name="departamento"><option value="">{{ _('Todos') }}</option>{% for name in departments %}<option value="{{ name }}" {{ 'selected' if name == department }}>{{ name }}</option>{% endfor %}</select></label>{% endif %}

@@ -25,9 +25,11 @@
   </form>
   <section class="card" id="sessoes">
     <h2>{{ _('Sessões abertas') }}</h2>
-    <ul class="plain entry-list">{% for item in devices %}<li class="entry-row"><div><strong>{{ item.device or _('Dispositivo desconhecido') }}</strong>{% if item.id == this %} <span class="badge badge-quiet">{{ _('Esta sessão') }}</span>{% endif %}
+    {% macro sessions(items) %}<ul class="plain entry-list">{% for item in items %}<li class="entry-row"><div><strong>{{ item.device or _('Dispositivo desconhecido') }}</strong>{% if item.id == this %} <span class="badge badge-quiet">{{ _('Esta sessão') }}</span>{% endif %}
       <span class="entry-note">{{ _('Entrada em {date}', date=item.created_at|attendance_local|dt) }} · {{ _('última utilização em {date}', date=item.last_seen_at|attendance_local|dt) }}</span></div>
-      {% if item.id != this %}<form method="post" action="{{ url_for('auth.end_session') }}" class="inline">{{ csrf() }}<input type="hidden" name="sign_in" value="{{ item.id }}"><button class="link">{{ _('Terminar') }}<span class="visually-hidden"> {{ item.device }}</span></button></form>{% endif %}</li>{% endfor %}</ul>
+      {% if item.id != this %}<form method="post" action="{{ url_for('auth.end_session') }}" class="inline">{{ csrf() }}<input type="hidden" name="sign_in" value="{{ item.id }}"><button class="link">{{ _('Terminar') }}<span class="visually-hidden"> {{ item.device }}</span></button></form>{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+    {{ sessions(devices[:5]) }}
+    {% if devices|length > 5 %}<details class="form-details"><summary>{{ _('Menos recentes') }} ({{ devices|length - 5 }})</summary>{{ sessions(devices[5:]) }}</details>{% endif %}
     {% if devices|length > 1 %}{{ f.post(url_for('auth.end_session'), _('Terminar as outras'), class='btn btn-light') }}{% endif %}
   </section>
   <div>

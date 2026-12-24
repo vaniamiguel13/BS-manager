@@ -147,7 +147,7 @@ def logout():
 # ── Profile ──
 
 def _profile(status=200):
-    return render_template("auth/profile.html", devices=authentication.devices(current_user), this=g.sign_in.id), status
+    return render_template("auth/profile.html", devices=sorted(authentication.devices(current_user), key=lambda item: item.id != g.sign_in.id), this=g.sign_in.id), status
 
 
 @bp.route("/perfil", methods=["GET", "POST"])
