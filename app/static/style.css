@@ -201,7 +201,7 @@ th { color: #5e747b; font-size: 12px; font-weight: 800; text-transform: uppercas
 tbody tr:last-child td { border-bottom: 0; }
 @media (hover: hover) and (pointer: fine) { tbody tr:hover { background: #fafcfc; } }
 tr.subtotal td { font-weight: 700; background: #f3f7f5; }
-tr.inactive { color: #82928d; background: #f8faf9; }
+tr.inactive { color: #566862; background: #f8faf9; }
 .row-actions { white-space: nowrap; }
 .row-actions > * + * { margin-left: 10px; }
 .row-actions a { font-weight: 600; font-size: 12px; }
@@ -889,6 +889,7 @@ fieldset .allowance-list .check { margin: 0; min-height: 44px; }
 .audit-list { display: grid; gap: 14px; max-width: 860px; margin: 0; padding: 0; list-style: none; }
 .audit-intro { max-width: 860px; }
 .notice { padding: 11px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); font-weight: 600; }
+.notice a { text-decoration: underline; text-underline-offset: 3px; }
 .audit-event { margin: 0; }
 .audit-event h2 { margin: 0 0 4px; }
 .audit-meta { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
