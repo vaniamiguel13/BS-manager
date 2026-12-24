@@ -446,6 +446,13 @@ sooner.
 | Access revocation on CRM event links and follow-up notifications | Prevented users without Comercial access from unlinking an event's organisation, and cleared `step-given` notifications when Comercial access is removed |
 | Row-lock ordering and concurrent deletes on PostgreSQL | Locked opposite-direction project merges in ascending ID order, aligned grant parent-first locking on line/deadline edits, and re-fetched child records after parent/user locks in checklist, comment, medical-document and holiday routes |
 
+### Round 7: Second-step auth, session tracking and timesheet guardrails (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Second-step sign-in during unconfirmed phone relink or concurrent account change | Required confirmed `two_step_since` in `two_step.accepts`, re-checked active status and session stamp after lock wait in `second_step`, and updated `SignIn.last_seen_at` via a direct SQL update so concurrent session revocation never fails |
+| Project template tasks and duplicate rows in work logs and weekly timesheets | Blocked logging worked hours on template project tasks in `/tarefas/nova` and `/tarefas/semana`, rejected duplicate lines in a single weekly grid submission, and separated rejected correction notification keys from work-session keys |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
