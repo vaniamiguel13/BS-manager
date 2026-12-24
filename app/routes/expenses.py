@@ -30,7 +30,7 @@ def can_manage():
 
 def expense_or_404(expense_id):
     """An expense this person may see, locked while the request changes it."""
-    found = db.session.get(Expense, expense_id, with_for_update=True if request.method == "POST" else None) or abort(404)
+    found = db.session.get(Expense, expense_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
     if not expenses.sees(current_user, found):
         abort(403)
     return found
@@ -328,7 +328,7 @@ def edit_company(expense_id=None):
     else:
         initial = {"spent_on": day, "vat_rate": settings.get(settings.VAT_RATE)}
         # A movement of the bank statement can start a new expense, already paid.
-        line = db.session.get(BankLine, request.values.get("linha", 0, type=int), with_for_update=True if request.method == "POST" else None)
+        line = db.session.get(BankLine, request.values.get("linha", 0, type=int), with_for_update=True if request.method == "POST" else None, populate_existing=True)
         if line and (line.amount_cents > 0 or line.state != "porconferir"):
             line = None
         if line:

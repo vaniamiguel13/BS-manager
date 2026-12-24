@@ -194,7 +194,7 @@ def _links(users):
 
 
 def _other_account(user_id):
-    user = db.session.get(User, user_id, with_for_update=True) or abort(404)
+    user = db.session.get(User, user_id, with_for_update=True, populate_existing=True) or abort(404)
     if not user.active or user.id == current_user.id:
         abort(409)
     return user

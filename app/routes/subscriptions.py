@@ -389,7 +389,7 @@ def plans():
 
 
 def _locked_plan(plan_id):
-    return db.session.get(Plan, plan_id, with_for_update=True if request.method == "POST" else None) or abort(404)
+    return db.session.get(Plan, plan_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
 
 
 @bp.route("/planos/novo", methods=["GET", "POST"])

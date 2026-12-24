@@ -92,3 +92,15 @@ def test_translations_keep_the_same_placeholders():
     fields = re.compile(r"\{(\w+)\}")
     different = [text for text, english in CATALOG.items() if set(fields.findall(text)) != set(fields.findall(english))]
     assert not different
+
+
+def test_client_side_messages_are_unique_and_cover_js_translations():
+    from app.i18n import CLIENT_MESSAGES
+    assert len(CLIENT_MESSAGES) == len(set(CLIENT_MESSAGES))
+    assert not [text for text in CLIENT_MESSAGES if text not in CATALOG]
+    source = (APP / "static" / "leave-preview.js").read_text(encoding="utf-8")
+    js_texts = set(re.findall(r"translate\('([^']+)'", source))
+    js_texts.update(re.findall(r"'(\{[^']+\})'", source))
+    js_texts.update(re.findall(r"'(\{year\}:[^']+)'", source))
+    missing = js_texts - set(CLIENT_MESSAGES)
+    assert not missing, missing

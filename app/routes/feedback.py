@@ -71,7 +71,7 @@ def new():
 @login_required
 @admin_required
 def review(feedback_id):
-    item = db.get_or_404(Feedback, feedback_id, with_for_update=True)
+    item = db.session.get(Feedback, feedback_id, with_for_update=True, populate_existing=True) or abort(404)
     status, reply = request.form.get("status"), request.form.get("reply", "").strip()
     if status not in Feedback.STATUSES or len(reply) > 1000:
         abort(400)
