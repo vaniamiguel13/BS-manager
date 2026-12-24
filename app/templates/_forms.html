@@ -73,11 +73,10 @@ id="{{ name }}" name="{{ name }}"{% if required %} required{% endif %}{% if form
 
 {% macro pager(page) %}
 {% if page.pages > 1 %}
-{% set args = request.args.to_dict() %}
 <nav class="pager" aria-label="{{ _('Páginas') }}">
-  {% if page.has_prev %}<a class="btn btn-light" href="{{ url_for(request.endpoint, **dict(args, page=page.prev_num)) }}">{{ _('Anterior') }}</a>{% endif %}
+  {% if page.has_prev %}<a class="btn btn-light" href="{{ query_url(request.endpoint, page=page.prev_num) }}">{{ _('Anterior') }}</a>{% endif %}
   <span>{{ _('Página {page} de {total}', page=page.page, total=page.pages) }}</span>
-  {% if page.has_next %}<a class="btn btn-light" href="{{ url_for(request.endpoint, **dict(args, page=page.next_num)) }}">{{ _('Seguinte') }}</a>{% endif %}
+  {% if page.has_next %}<a class="btn btn-light" href="{{ query_url(request.endpoint, page=page.next_num) }}">{{ _('Seguinte') }}</a>{% endif %}
 </nav>
 {% endif %}
 {% endmacro %}

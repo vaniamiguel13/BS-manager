@@ -4,14 +4,13 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Organizações') }} · Management{% endblock %}
 {% block content %}
-{% set used = request.args.to_dict() %}
 {% set filtered = filters.text or filters.kind or filters.tag or filters.owner_id or filters.state %}
 <div class="page-header">
   <h1>{{ _('Organizações') }}</h1>
   <div class="actions">
     {% if can_edit %}<a class="btn btn-primary" href="{{ url_for('customers.edit') }}">{{ _('+ Nova organização') }}</a>
     <a class="btn btn-light" href="{{ url_for('customers.import_file') }}">{{ _('Importar CSV') }}</a>{% endif %}
-    {% if page.total %}<a class="btn btn-light" href="{{ url_for('customers.export', **used) }}">{{ _('Exportar CSV') }}</a>{% endif %}
+    {% if page.total %}<a class="btn btn-light" href="{{ query_url('customers.export', page=none) }}">{{ _('Exportar CSV') }}</a>{% endif %}
   </div>
 </div>
 

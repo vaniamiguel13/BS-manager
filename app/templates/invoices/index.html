@@ -4,7 +4,7 @@
 {% from "_icons.html" import icon %}
 {% block title %}{{ _('Faturas emitidas') }} · Management{% endblock %}
 {% block content %}
-<div class="page-header"><h1>{{ _('Faturas emitidas') }}</h1><div class="actions">{% if can_manage %}<a class="btn btn-primary" href="{{ url_for('invoices.edit') }}">{{ _('+ Registar fatura') }}</a>{% endif %}{% if any_items %}<a class="btn btn-light" href="{{ url_for('invoices.export', **request.args) }}">{{ _('Exportar CSV') }}</a>{% endif %}</div></div>
+<div class="page-header"><h1>{{ _('Faturas emitidas') }}</h1><div class="actions">{% if can_manage %}<a class="btn btn-primary" href="{{ url_for('invoices.edit') }}">{{ _('+ Registar fatura') }}</a>{% endif %}{% if any_items %}<a class="btn btn-light" href="{{ query_url('invoices.export', page=none) }}">{{ _('Exportar CSV') }}</a>{% endif %}</div></div>
 {% if any_items %}
 <form method="get" class="filters list-filters">
   <label class="filter-search">{{ _('Procurar') }} <input type="search" name="q" value="{{ filters.text }}" placeholder="{{ _('Número ou organização') }}"></label>

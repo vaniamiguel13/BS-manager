@@ -139,9 +139,26 @@ def test_history_filters_by_local_day_and_pages(team):  # noqa: F811
         db.session.commit()
     first, second = admin.get("/gestao/historico?area=comercial").text, admin.get("/gestao/historico?area=comercial&page=2").text
     assert first.count("Linha ") == 50 and second.count("Linha ") == 10 and "area=comercial" in first.split('class="pager"')[1]
-    for query in ("area=nada", "pessoa=abc", "de=nada", "page=999"):
-        assert admin.get(f"/gestao/historico?{query}").status_code == 200, query
+    for query in ("area=nada", "pessoa=abc", "de=nada", "page=999", "endpoint=x", "_method=POST", "_scheme=x", "_external=1&_scheme=javascript"):
+        response = admin.get(f"/gestao/historico?{query}")
+        assert response.status_code == 200 and "javascript:" not in response.text, query
     assert admin.get("/gestao/historico?de=0001-01-01").status_code == 400
+
+
+def test_query_parameters_reserved_by_url_for_never_fail_export_or_pager_links(team):  # noqa: F811
+    app, _ids = team
+    admin = login(app, "admin")
+    with app.app_context():
+        org = Organisation(name="Hospital A", name_key="hospital a")
+        db.session.add(org)
+        db.session.flush()
+        db.session.add(Invoice(number="FT 2026/1", organisation_id=org.id, issued_on=date(2026, 3, 1), due_on=date(2026, 3, 31),
+                               net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300, paid_cents=0))
+        db.session.commit()
+    for path in ("/organizacoes/", "/faturas/", "/despesas/empresa"):
+        for query in ("endpoint=x", "_method=POST", "_scheme=x", "_external=1&_scheme=javascript"):
+            response = admin.get(f"{path}?{query}")
+            assert response.status_code == 200 and "javascript:" not in response.text, f"{path}?{query}"
 
 
 def test_the_history_still_opens_after_the_record_is_gone(team):  # noqa: F811

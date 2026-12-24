@@ -1,9 +1,10 @@
 from datetime import date, datetime, timedelta
 from functools import wraps
 import re
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from flask import abort, current_app, has_app_context, url_for
+from flask import abort, current_app, has_app_context, request, url_for
 from flask_login import current_user
 from .i18n import gettext as _
 from .money import format_money, format_percent, format_units, monthly_cents
@@ -30,6 +31,19 @@ def today():
 def full_url(endpoint, **values):
     """An address to use outside the app. Behind the HTTPS tunnel the app itself only sees HTTP."""
     return url_for(endpoint, **values, _external=True, _scheme="https" if current_app.config["SESSION_COOKIE_SECURE"] else None)
+
+
+def query_url(endpoint, **extra):
+    """Build an address for endpoint carrying current query values without passing untrusted keys to url_for."""
+    params = request.args.to_dict(flat=False)
+    for key, value in extra.items():
+        if value is None:
+            params.pop(key, None)
+        else:
+            params[key] = [str(value)]
+    query = urlencode(params, doseq=True)
+    base = url_for(endpoint, **(request.view_args or {})) if endpoint == request.endpoint else url_for(endpoint)
+    return f"{base}?{query}" if query else base
 
 
 def admin_required(view):
@@ -158,6 +172,7 @@ def register_template_helpers(app):
     from .services import settings
 
     app.jinja_env.globals["option_pairs"] = option_pairs
+    app.jinja_env.globals["query_url"] = query_url
     app.jinja_env.filters["time_step"] = time_step
     app.jinja_env.filters["recorded"] = format_recorded
     app.jinja_env.filters["hours"] = format_hours
