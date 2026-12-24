@@ -112,10 +112,14 @@ def check_schedule(image, network, uid, base, source, application, recipients, p
         PHASE = "running the daily backup"
         docker(*command("--detach", "--init", "--name", name), "--schedule")
         for _ in range(60):
-            if known() and len(list(second.glob("bs-manager-*.age"))) < len(old):
+            names = {path.name for path in first.iterdir()}
+            new = names - set(old) - set(others)
+            if (known() == (True, True, True, False) and len(new) == 1
+                    and next(iter(new)).startswith("bs-manager-")
+                    and names == kept(set(old) | new) | set(others)
+                    and {path.name for path in second.iterdir()} == names - {"notes.txt"} | {mark.name}):
                 break
             time.sleep(1)
-        time.sleep(1)
         names = {path.name for path in first.iterdir()}
         new = names - set(old) - set(others)
         if known() != (True, True, True, False) or len(new) != 1:
