@@ -252,15 +252,24 @@ def test_dates_of_an_area_are_only_for_people_who_have_it(team):  # noqa: F811
 
 
 def test_what_was_told_goes_with_the_access(team):  # noqa: F811
+    from app.models import AreaAccess, Organisation
     app, ids = team
+    with app.app_context():
+        db.session.add(AreaAccess(user_id=ids["reader"], area="comercial", level=AreaAccess.VIEW))
+        org = Organisation(name="Clínica Secreta")
+        db.session.add(org)
+        db.session.commit()
+        org_id = org.id
+    assert login(app, "admin").post(f"/organizacoes/{org_id}/passos/novo", data={"title": "Ligar ao diretor", "due_on": "2026-03-20", "assignee_id": ids["reader"]}).status_code == 302
     login(app, "reader").get("/")
     task_id = new_task(login(app), title="Fica", assignee_id=ids["reader"])
-    assert ("prazo", "Fim do contrato") in told(app, ids["reader"])
+    seen = told(app, ids["reader"])
+    assert ("prazo", "Fim do contrato") in seen and any("Clínica Secreta" in text for _kind, text in seen)
     form = {"name": "Reader", "email": "reader@example.invalid", "active": "1", "vacation_days": "22", "color": "#3b82f6", "areas_present": "1"}
     assert login(app, "admin").post(f"/admin/utilizadores/{ids['reader']}", data=form).status_code == 302
     reader = login(app, "reader")
     page = reader.get("/notificacoes/").text
-    assert "Fim do contrato" not in page and "Fica" in page and task_id
+    assert "Fim do contrato" not in page and "Clínica Secreta" not in page and "Fica" in page and task_id
 
 
 def test_old_notifications_are_removed(team, monkeypatch):  # noqa: F811

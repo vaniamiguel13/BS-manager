@@ -113,7 +113,10 @@ def recent(user):
 
 def start_over(user):
     """This person may now open other pages. What they were told as part of the old access goes, and dates are looked for again."""
-    Notification.query.filter(Notification.user_id == user.id, Notification.kind.in_((Notification.DATE, Notification.DECIDE))).delete(synchronize_session=False)
+    gone = [Notification.kind.in_((Notification.DATE, Notification.DECIDE))]
+    if not user.can("comercial"):
+        gone.append(Notification.key.startswith("step-given:", autoescape=True))
+    Notification.query.filter(Notification.user_id == user.id, db.or_(*gone)).delete(synchronize_session=False)
     user.notified_on = None
 
 

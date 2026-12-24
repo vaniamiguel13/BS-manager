@@ -218,7 +218,7 @@ def create_event(event_id=None):
             if not repeats:
                 event.skips = []
             asked = team_events.invite(event, guests, moved)
-            if "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
+            if current_user.can("comercial") and "organisation_id" in request.form:  # Someone without access to customers keeps the existing link.
                 event.organisation_id = organisation_id
         db.session.flush()
         team_events.ask(event, asked, current_user, moved)

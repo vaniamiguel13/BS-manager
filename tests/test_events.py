@@ -264,3 +264,20 @@ def test_the_calendar_opens_in_the_month_of_the_event(team):  # noqa: F811
     assert 'href="/calendario/?data=2027-05-03"' in client.get("/calendario/evento/1").text
     assert '"date": null' in client.get("/calendario/").text and '"date": null' in client.get("/calendario/?data=ontem").text
     assert client.post("/calendario/evento/1/apagar").location == "/calendario/?data=2027-05-03"
+
+
+def test_editing_event_without_commercial_access_cannot_unlink_organisation(team):  # noqa: F811
+    from app.models import Organisation
+    app, ids = team
+    with app.app_context():
+        org = Organisation(name="Hospital Ligado")
+        db.session.add(org)
+        db.session.flush()
+        event = Event(title="Reunião clínica", start=datetime(2026, 3, 20, 10, 0), end=datetime(2026, 3, 20, 11, 0), created_by_id=ids["worker"], organisation_id=org.id)
+        db.session.add(event)
+        db.session.commit()
+        org_id, event_id = org.id, event.id
+    worker = login(app)
+    assert worker.post(f"/calendario/evento/{event_id}/editar", data=event_form(title="Reunião atualizada", version=1, organisation_id="")).status_code == 302
+    with app.app_context():
+        assert db.session.get(Event, event_id).organisation_id == org_id
