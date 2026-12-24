@@ -1112,6 +1112,8 @@ th.data-number, .revenue-table .data-number { text-align: right; }
 @media (max-width: 900px) {
   .record-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .record-main, .record-side { grid-column: 1; grid-row: auto; }
+  .charge-table .data-actions { width: auto; }
+  .charge-table .data-actions .entry-actions { flex-wrap: wrap; row-gap: 4px; white-space: normal; }
 }
 @media (max-width: 760px) {
   .list-filters label, .list-filters .filter-search { flex: 1 1 calc(50% - 6px); }
