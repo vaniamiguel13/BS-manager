@@ -134,7 +134,7 @@ def copy_for(person, own):
         for name, model, items in _records(person, own):
             if items:
                 pack.writestr(f"{_(name)}.csv", _table(model, items, names))
-        for folder, file_id in list(_files(person)):
+        for folder, file_id in dict.fromkeys(_files(person)):
             stored = db.session.get(StoredFile, file_id)
             name = re.sub(r"[^\w. ()-]+", "-", stored.name)
             pack.writestr(f"{_('ficheiros')}/{_(folder)}/{stored.id}-{name}", stored.data)
@@ -182,6 +182,19 @@ def _rename_in_history(before, after):
         entry.changes = {name: [renamed(value) for value in values] if isinstance(values, list) else values for name, values in entry.changes.items()}
 
 
+def _erase_record_history(record_id, document_ids, training_ids):
+    """Scrub identifying values from the history of records that belonged only to an anonymised person."""
+    if record_id is not None:
+        for entry in RecordChange.query.filter_by(kind="staff_record", record_id=record_id):
+            if "phone" in entry.changes and entry.changes["phone"] is not None:
+                entry.changes = {**entry.changes, "phone": None}
+    for kind, ids in (("document", document_ids), ("training", training_ids)):
+        if ids:
+            for entry in RecordChange.query.filter(RecordChange.kind == kind, RecordChange.record_id.in_(ids)):
+                entry.title = ""
+                entry.changes = dict.fromkeys(entry.changes)
+
+
 def _erase_audits(person):
     """The two histories that never change let only their texts go, and only for someone anonymised."""
     def without(snapshot, *texts):
@@ -202,12 +215,16 @@ def anonymise(person):
     trainings, papers = Training.query.filter_by(user_id=person.id).all(), LeaveDocument.query.join(LeaveDocument.leave).filter(LeaveRequest.user_id == person.id).all()
     files = [item.file_id for item in (*editions, *trainings, *papers)]
     documents = Document.query.filter_by(user_id=person.id).all()
-    DocumentReading.query.filter(db.or_(DocumentReading.user_id == person.id, DocumentReading.document_id.in_([item.id for item in documents]))).delete(synchronize_session=False)
+    record_id = person.record.id if person.record else None
+    doc_ids = [item.id for item in documents]
+    training_ids = [item.id for item in trainings]
+    DocumentReading.query.filter(db.or_(DocumentReading.user_id == person.id, DocumentReading.document_id.in_(doc_ids))).delete(synchronize_session=False)
     for items in ((*editions, *trainings, *papers), documents, StaffChecklist.query.filter_by(user_id=person.id).all(), [person.record] if person.record else []):
         for item in items:
             db.session.delete(item)
         db.session.flush()
     _remove_files(files)
+    _erase_record_history(record_id, doc_ids, training_ids)
     for model in (AreaAccess, CalendarFeed, Notification, OfficeDay, Preference, RecoveryCode, SavedFilter, SignIn, Timer):
         model.query.filter_by(user_id=person.id).delete(synchronize_session=False)
     db.session.expire(person, ["areas", "record"])

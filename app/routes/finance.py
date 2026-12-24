@@ -311,8 +311,8 @@ def _open_grant(grant_id):
 @login_required
 @area_required("financas", edit=True)
 def edit_grant_line(grant_id=None, line_id=None):
+    found = _open_grant(db.get_or_404(GrantLine, line_id).grant_id if line_id else grant_id)
     line = locked(GrantLine, line_id) if line_id else None
-    found = _open_grant(line.grant_id if line else grant_id)
     form = Form({"name": line.name, "amount": edit_money(line.amount_cents)} if line else {}, submitted(), line and line.version)
     if form.submitted is not None:
         values = {"name": form.text("name", 200, required=True), "amount_cents": form.money("amount", required=True)}
@@ -329,8 +329,8 @@ def edit_grant_line(grant_id=None, line_id=None):
 @login_required
 @area_required("financas", edit=True)
 def edit_deadline(grant_id=None, deadline_id=None):
+    found = _open_grant(db.get_or_404(GrantDeadline, deadline_id).grant_id if deadline_id else grant_id)
     deadline = locked(GrantDeadline, deadline_id) if deadline_id else None
-    found = _open_grant(deadline.grant_id if deadline else grant_id)
     form = Form({"title": deadline.title, "due_on": deadline.due_on} if deadline else {}, submitted(), deadline and deadline.version)
     if form.submitted is not None:
         values = {"title": form.text("title", 200, required=True), "due_on": form.date("due_on", required=True)}

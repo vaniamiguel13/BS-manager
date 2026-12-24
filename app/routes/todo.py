@@ -184,6 +184,7 @@ def add_comment(task_id):
 def delete_comment(comment_id):
     item = db.get_or_404(TaskComment, comment_id)
     task = task_or_404(item.task_id)
+    item = db.session.get(TaskComment, comment_id, populate_existing=True) or abort(404)
     if item.author_id != current_user.id and not current_user.is_admin:
         abort(403)
     notices.forget(f"mention:{task.id}:{item.id}")
@@ -209,7 +210,8 @@ def add_item(task_id):
 
 def _item(item_id):
     item = db.get_or_404(ChecklistItem, item_id)
-    return db.session.get(ChecklistItem, item.id), task_or_404(item.task_id)
+    task = task_or_404(item.task_id)
+    return db.session.get(ChecklistItem, item_id, populate_existing=True) or abort(404), task
 
 
 @bp.route("/pontos/<int:item_id>", methods=["POST"])

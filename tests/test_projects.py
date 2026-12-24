@@ -220,6 +220,25 @@ def test_merging_duplicates_moves_everything(work):
     assert "Admin juntou outro projeto" in page and "Pessoas: Worker, mate → passou a Other, Worker, mate" in page
 
 
+def test_opposite_project_merges_at_once_do_not_deadlock(work):
+    from test_todo import together
+    app, ids = work
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        other = add_project("Duplicado", ids["other"])
+        db.session.commit()
+        other_id = other.id
+    first, second = login(app, "admin"), login(app, "admin")
+    statuses = together([
+        lambda: first.post(f"/projetos/{ids['portal']}/juntar", data={"other_id": other_id, "confirmed": "1", "version": 1}),
+        lambda: second.post(f"/projetos/{other_id}/juntar", data={"other_id": ids["portal"], "confirmed": "1", "version": 1}),
+    ])
+    assert statuses[0] == 302 and statuses[1] in (400, 404, 409)
+    with app.app_context():
+        assert Project.query.count() == 1
+
+
 # ── Milestones and templates ──
 
 def test_milestones_are_planned_finished_and_removed(work):

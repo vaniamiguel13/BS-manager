@@ -187,6 +187,8 @@ def document(document_id):
 def delete_document(document_id):
     item = db.get_or_404(LeaveDocument, document_id)
     record = _own_record(item.leave_id)
+    lock_users(record.user_id)
+    item = db.session.get(LeaveDocument, document_id, populate_existing=True) or abort(404)
     stored = item.file
     db.session.delete(item)
     db.session.flush()
@@ -248,7 +250,7 @@ def _holidays(limit_form=None):
 @login_required
 @admin_required
 def edit_holiday(holiday_id=None):
-    item = db.get_or_404(CompanyHoliday, holiday_id) if holiday_id else None
+    item = (db.session.get(CompanyHoliday, holiday_id, with_for_update=True if request.method == 'POST' else None, populate_existing=True) or abort(404)) if holiday_id else None
     form = Form({'name': item.name, 'day': item.day, 'yearly': item.yearly} if item else {'yearly': True}, submitted(), item and item.version)
     if form.submitted is not None:
         values = {'name': form.text('name', 120, required=True), 'day': form.date('day', required=True), 'yearly': form.checked('yearly')}
@@ -268,7 +270,7 @@ def edit_holiday(holiday_id=None):
 @login_required
 @admin_required
 def delete_holiday(holiday_id):
-    item = db.get_or_404(CompanyHoliday, holiday_id)
+    item = db.session.get(CompanyHoliday, holiday_id, with_for_update=True, populate_existing=True) or abort(404)
     same_version(item)
     changes.record('apagou', item)
     db.session.delete(item)
@@ -282,6 +284,7 @@ def delete_holiday(holiday_id):
 @login_required
 @admin_required
 def set_limit():
+    settings.lock()
     form = Form(submitted=submitted())
     limit = form.integer('limit', 1, 500) if form.raw('limit') else None
     if not form.accepted():

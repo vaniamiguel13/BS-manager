@@ -90,6 +90,8 @@ def _emergency(form):
 @area_required("pessoas", edit=True)
 def edit(user_id):
     person = db.get_or_404(User, user_id)
+    if person.anonymised_at:
+        abort(404)
     if request.method == "POST":
         people.lock_team()
     record = record_of(person)
@@ -172,6 +174,8 @@ def _training(training_id):
 def edit_training(user_id=None, training_id=None):
     item = _training(training_id) if training_id else None
     person = item.user if item else _may_write(db.get_or_404(User, user_id))
+    if person.anonymised_at:
+        abort(404)
     form = Form({name: getattr(item, name) for name in ("title", "provider", "done_on", "expires_on")} if item else {"done_on": today()}, submitted(), item and item.version)
     if form.submitted is not None:
         values = {"title": form.text("title", 200, required=True), "provider": form.text("provider", 120), "done_on": form.day("done_on", date(1950, 1, 1), today()), "expires_on": form.date("expires_on")}
@@ -227,6 +231,8 @@ def _steps(form):
 @area_required("pessoas", edit=True)
 def new_checklist(user_id, kind):
     person = db.get_or_404(User, user_id)
+    if person.anonymised_at:
+        abort(404)
     if request.method == "POST":
         lock_users(person.id)
     unfinished = StaffChecklist.query.filter(StaffChecklist.user_id == person.id, StaffChecklist.kind == kind, StaffChecklist.steps.any(StaffStep.done_at.is_(None))).first()
@@ -267,6 +273,7 @@ def tick(step_id):
 def delete_checklist(checklist_id):
     item = db.get_or_404(StaffChecklist, checklist_id)
     lock_users(item.user_id)
+    item = db.session.get(StaffChecklist, checklist_id, populate_existing=True) or abort(404)
     person = item.user
     db.session.delete(item)
     return done("Lista apagada.", person, "listas")

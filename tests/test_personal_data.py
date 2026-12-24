@@ -318,3 +318,39 @@ def test_two_administrators_erasing_someone_at_once_do_it_once(team, monkeypatch
     assert statuses == [302, 404, 404]
     with app.app_context():
         assert RecordChange.query.filter_by(action="anonimizou").count() == 1
+
+
+def test_copy_deduplicates_shared_document_files_and_anonymisation_scrubs_history_and_blocks_writes(team):  # noqa: F811
+    import warnings
+    app, ids = team
+    hr, mate, admin = login(app, "hr"), login(app, "mate"), login(app, "admin")
+    pdf = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"
+    # Upload a personal document, then edit its body without replacing the file (edition 2 reuses edition 1's file).
+    assert hr.post("/documentos/novo", data={"title": "Contrato Mate Secreto", "user_id": ids["mate"], "body": "Primeira versão", "file": (io.BytesIO(pdf), "contrato-mate-secreto.pdf")}).status_code == 302
+    with app.app_context():
+        from app.models import Document
+        doc_id = Document.query.filter_by(user_id=ids["mate"]).one().id
+    assert hr.post(f"/documentos/{doc_id}/editar", data={"title": "Contrato Mate Secreto", "body": "Segunda versão", "version": 1}).status_code == 302
+    # Record phone and training through the web forms so RecordChange entries are written.
+    assert mate.post("/equipa/os-meus-dados", data={"phone": "966 777 888", "version": 1}).status_code == 302
+    assert mate.post(f"/equipa/{ids['mate']}/formacao/nova", data={"title": "Certificado Secreto Mate", "provider": "Entidade Privada", "done_on": "2026-03-01",
+                                                                    "file": (io.BytesIO(pdf), "certificado-mate.pdf")}).status_code == 302
+    # Exporting the personal copy must not emit duplicate ZIP member warnings or duplicate entries.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        response = mate.get("/perfil/copia")
+    assert not [w for w in caught if issubclass(w.category, UserWarning) and "Duplicate name" in str(w.message)]
+    pack = zipfile.ZipFile(io.BytesIO(response.data))
+    assert len(pack.namelist()) == len(set(pack.namelist()))
+    # Anonymise Mate and confirm phone, document title/filename, and training title/filename are gone from every table.
+    leave_company(app, ids["mate"])
+    assert admin.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 302
+    with app.app_context():
+        private = ("966 777 888", "Contrato Mate Secreto", "contrato-mate-secreto.pdf", "Certificado Secreto Mate", "Entidade Privada", "certificado-mate.pdf")
+        left = [(table, column, number, value[:120]) for table, column, number, value in everything() if any(word in value for word in private)]
+        assert not left, left
+    # People editors cannot write new personal records onto an anonymised user.
+    assert hr.get(f"/equipa/{ids['mate']}/ficha").status_code == 404
+    assert hr.post(f"/equipa/{ids['mate']}/ficha", data={"phone": "911 000 000"}).status_code == 404
+    assert hr.get(f"/equipa/{ids['mate']}/formacao/nova").status_code == 404
+    assert hr.get(f"/equipa/{ids['mate']}/listas/entrada").status_code == 404

@@ -8,7 +8,7 @@ from .shared import one_of
 class StaffRecord(db.Model):
     """Details about one person's work. Colleagues only see the work contacts, the role and who they answer to."""
     CONTRACTS = {"semtermo": "Sem termo", "certo": "A termo certo", "incerto": "A termo incerto", "servicos": "Prestação de serviços", "bolsa": "Bolsa", "estagio": "Estágio"}
-    PRIVATE = ("emergency_name", "emergency_relation", "emergency_phone", "birthday")
+    PRIVATE = ("phone", "emergency_name", "emergency_relation", "emergency_phone", "birthday")
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, unique=True)

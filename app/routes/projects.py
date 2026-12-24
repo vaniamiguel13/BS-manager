@@ -154,7 +154,15 @@ def delete(project_id):
 @admin_required
 def merge(project_id):
     """Join a duplicate, such as the same project typed with two names in the work log."""
-    project = project_or_404(project_id)
+    rows = {}
+    if request.method == "POST":
+        # Lock both projects in ascending id order so opposite-direction merges cannot deadlock.
+        other_id = request.form.get("other_id", type=int)
+        ids = sorted({project_id, *([other_id] if other_id else [])})
+        rows = {item.id: item for item in Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update().populate_existing()}
+        project = rows.get(project_id) or abort(404)
+    else:
+        project = project_or_404(project_id)
     others = Project.query.filter(Project.id != project.id).order_by(Project.name_key, Project.id).all()
     form = Form({"other_id": None}, submitted(), project.version)
     if form.submitted is not None:
@@ -162,7 +170,7 @@ def merge(project_id):
         if not form.checked("confirmed"):
             form.fail("confirmed", "Confirme que quer juntar os dois projetos.")
         if form.accepted(project.version):
-            other = db.session.get(Project, chosen.id, with_for_update=True, populate_existing=True) or abort(409)
+            other = rows.get(chosen.id) or abort(409)
             projects.merge(project, other)
             return done("Projetos juntos.", project)
     return form_page(form, "_merge", _("Juntar um projeto a {name}", name=project.name), url_for("projects.show", project_id=project.id), others=others, button=_("Juntar"))
