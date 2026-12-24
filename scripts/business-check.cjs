@@ -48,7 +48,7 @@ async function customers(page,name,phone) {
   await save(page);
   await page.getByText('Este NIF não é válido',{exact:false}).waitFor();
   assert.equal(await page.locator('#name').inputValue(),hospital);
-  assert.equal(await page.evaluate(()=>document.activeElement.id),'tax_number','The first refused field must have the focus');
+  await page.waitForFunction(()=>document.activeElement.id==='tax_number'); // The first refused field gets the focus.
   await page.locator('#tax_number').fill('');
   await page.locator('#tags').fill('norte, '+label);
   await save(page);
@@ -398,43 +398,26 @@ async function withoutScript(browser,name) {
   } finally {await context.close();}
 }
 
+// Who signs in, what they do, and the themes on a computer and on a phone.
+const flows=[['seller',(browser,...step)=>customers(...step),'light','dark'],['seller',subscriptions,'dark','light'],['finance',finance,'light','dark'],['worker',projects,'dark','light']];
 async function run(engine,name) {
   const browser=await engine.launch({headless:true});
-  try {
-    await Promise.all([
-      ...[[{width:1440,height:1000},'light'],[{width:390,height:844},'dark']].map(async([viewport,colorScheme])=>{
-        const {context,page,failures}=await open(browser,{viewport,colorScheme},'seller');
-        await customers(page,name,viewport.width<700);
-        assert.deepEqual(failures,[],name+' script errors');
-        await context.close();
-      }),
-      ...[[{width:1440,height:1000},'dark'],[{width:390,height:844},'light']].map(async([viewport,colorScheme])=>{
-        const {context,page,failures}=await open(browser,{viewport,colorScheme},'seller');
-        await subscriptions(browser,page,name,viewport.width<700);
-        assert.deepEqual(failures,[],name+' script errors');
-        await context.close();
-      }),
-      ...[[{width:1440,height:1000},'light'],[{width:390,height:844},'dark']].map(async([viewport,colorScheme])=>{
-        const {context,page,failures}=await open(browser,{viewport,colorScheme},'finance');
-        await finance(browser,page,name,viewport.width<700);
-        assert.deepEqual(failures,[],name+' script errors');
-        await context.close();
-      }),
-      ...[[{width:1440,height:1000},'dark'],[{width:390,height:844},'light']].map(async([viewport,colorScheme])=>{
-        const {context,page,failures}=await open(browser,{viewport,colorScheme},'worker');
-        await projects(browser,page,name,viewport.width<700);
-        assert.deepEqual(failures,[],name+' script errors');
-        await context.close();
-      }),
-      withoutScript(browser,name),
-      (async()=>{
-        const {context,page}=await open(browser,{viewport:{width:1440,height:1000}},'worker');
-        assert.equal(await page.getByRole('link',{name:'Organizações'}).count(),0,'Customers are only for people given that area');
-        assert.equal((await page.goto(base+'/organizacoes/')).status(),403);
-        await context.close();
-      })(),
-    ]);
-  } finally {await browser.close();}
+  const jobs=flows.flatMap(([person,flow,...themes])=>[{width:1440,height:1000},{width:390,height:844}].map((viewport,index)=>async()=>{
+    const {context,page,failures}=await open(browser,{viewport,colorScheme:themes[index]},person);
+    await flow(browser,page,name,viewport.width<700);
+    assert.deepEqual(failures,[],name+' script errors');
+    await context.close();
+  }));
+  jobs.push(()=>withoutScript(browser,name),async()=>{
+    const {context,page}=await open(browser,{viewport:{width:1440,height:1000}},'worker');
+    assert.equal(await page.getByRole('link',{name:'Organizações'}).count(),0,'Customers are only for people given that area');
+    assert.equal((await page.goto(base+'/organizacoes/')).status(),403);
+    await context.close();
+  });
+  // Two at a time. SQLite checks one password after another, so a slow computer would refuse some of many sign-ins at once.
+  const work=async()=>{while(jobs.length) await jobs.shift()();};
+  try {await Promise.all([work(),work()]);}
+  finally {await browser.close();}
 }
 (async()=>{
   await Promise.all([run(chromium,'chromium'),run(webkit,'webkit')]);
