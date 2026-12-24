@@ -84,7 +84,7 @@ def between_many(people, first, following):
 
 def break_time(intervals):
     """How long the breaks between the intervals of one day lasted."""
-    return sum((after.start - before.end for before, after in zip(intervals, intervals[1:]) if before.session.break_after), NONE)
+    return sum((max(after.start - before.end, NONE) for before, after in zip(intervals, intervals[1:]) if before.session.break_after), NONE)
 
 
 def total(days):
@@ -243,6 +243,7 @@ def to_confirm(user):
     """Last month, when this person worked in it and did not confirm it yet."""
     first = (today().replace(day=1) - timedelta(days=1)).replace(day=1)
     start, end = period_bounds(first, next_month(first))
-    worked = WorkSession.query.filter(WorkSession.user_id == user.id, WorkSession.voided_at.is_(None), WorkSession.start >= start, WorkSession.start < end).first()
+    worked = WorkSession.query.filter(WorkSession.user_id == user.id, WorkSession.voided_at.is_(None), WorkSession.start < end,
+                                      db.or_(WorkSession.end.is_(None), WorkSession.end > start)).first()
     item = closure(user, first)
     return first if worked and (item is None or item.is_open) else None

@@ -131,9 +131,12 @@ def _sheet(user, first, status=200):
 def _month():
     """The month a form is about. Unlike a page, it never falls back to the current one."""
     try:
-        return datetime.strptime(request.form.get('mes', ''), '%Y-%m').date()
+        first = datetime.strptime(request.form.get('mes', ''), '%Y-%m').date()
     except ValueError:
         abort(400)
+    if not 1900 <= first.year <= 9998:
+        abort(400)
+    return first
 
 
 def _settle(user, operation, message):

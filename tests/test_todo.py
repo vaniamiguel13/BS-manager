@@ -347,3 +347,29 @@ def test_two_timers_started_at_once_leave_one(concurrent):
     assert together([lambda client=client: client.post("/a-fazer/temporizador/parar") for client in clients]) == [302, 302]
     with app.app_context():
         assert TaskEntry.query.count() == 1 and round(TaskEntry.query.one().hours, 1) == 1
+
+
+def test_template_tasks_do_not_notify_or_spawn_repeats(work):  # noqa: F811
+    from app.models import Notification
+
+    app, ids = work
+    with app.app_context():
+        worker = db.session.get(User, ids["worker"])
+        mate = db.session.get(User, ids["mate"])
+        template = Project(name="Modelo Base", status=Project.TEMPLATE, lead=worker, members=[worker, mate])
+        db.session.add(template)
+        db.session.commit()
+        template_id = template.id
+    client = login(app)
+    res = client.post(f"/a-fazer/nova?projeto={template_id}", data={
+        "title": "Passo de modelo", "project_id": str(template_id), "assignee_id": str(ids["mate"]),
+        "status": Task.TODO, "priority": "normal", "due_on": DAY.isoformat(), "repeats": "semanal",
+    })
+    assert res.status_code == 302
+    with app.app_context():
+        task = Task.query.filter_by(project_id=template_id).one()
+        task_id = task.id
+        assert Notification.query.filter_by(user_id=ids["mate"], key=f"task:{task_id}").count() == 0
+    assert client.post(f"/a-fazer/{task_id}/estado", data={"status": Task.DONE, "version": 1}).status_code == 302
+    with app.app_context():
+        assert Task.query.filter_by(project_id=template_id).count() == 1

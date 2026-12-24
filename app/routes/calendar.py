@@ -203,7 +203,7 @@ def create_event(event_id=None):
         flash("Indique o título e o início do evento.", "error")
     elif end and (end < start or (not all_day and end == start)):
         flash("O fim tem de ser posterior ao início." if not all_day else "O fim não pode ser anterior ao início.", "error")
-    elif not 1900 <= start.year <= 9998 or (end and ((end-start).days > 730 or not 1900 <= end.year <= 9998)):
+    elif not 1900 <= start.year <= 9998 or (end and ((end-start).days > 730 or not 1900 <= end.year <= 9998)) or (repeats and repeats_until and not 1900 <= repeats_until.year <= 9998):
         flash("Escolha um período até dois anos, entre 1900 e 9998.", "error")
     else:
         if event is None:
@@ -291,7 +291,7 @@ def skip_day(event_id):
     if found:
         event.skips.remove(found)
         return _done("Este dia voltou ao calendário.", event)
-    if day is None or not event.repeats or not any(item.day == day for item in team_events.occurrences(event, day, day + timedelta(days=1))):
+    if day is None or not 1900 <= day.year <= 9998 or not event.repeats or not any(item.day == day for item in team_events.occurrences(event, day, day + timedelta(days=1))):
         abort(400)
     event.skips.append(EventSkip(day=day))
     return _done("Este dia foi cancelado. Os outros mantêm-se.", event)

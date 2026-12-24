@@ -341,3 +341,26 @@ def test_team_hours_and_balances_match_single_person_calculations_in_constant_qu
             assert (batched_leave[person.id].entitlement, batched_leave[person.id].used, batched_leave[person.id].balance) == (person.entitlement(2026), person.vacation_used(2026), person.vacation_balance(2026))
     after = {path: measure(path) for path in before}
     assert after == before
+
+
+def test_out_of_range_months_overnight_to_confirm_and_nonnegative_breaks(team):  # noqa: F811
+    from types import SimpleNamespace
+
+    app, ids = team
+    client, admin = login(app), login(app, "admin")
+    assert client.post("/picagens/folha/confirmar", data={"mes": "9999-12"}).status_code == 400
+    assert client.post("/picagens/folha/confirmar", data={"mes": "0001-01"}).status_code == 400
+    assert admin.post("/picagens/folha/fechar", data={"mes": "9999-12", "user": str(ids["worker"])}).status_code == 400
+    assert admin.post("/picagens/equipa/fechar", data={"mes": "9999-12"}).status_code == 400
+    with app.app_context():
+        # Overnight shift starting Jan 31 23:00 UTC and ending Feb 1 06:00 UTC counts in February.
+        db.session.add(WorkSession(user_id=ids["worker"], start=datetime(2026, 1, 31, 23, tzinfo=timezone.utc), end=datetime(2026, 2, 1, 6, tzinfo=timezone.utc)))
+        db.session.commit()
+        assert hours.to_confirm(db.session.get(User, ids["worker"])) == FEBRUARY
+        # Overlapping intervals with break_after never produce negative break time.
+        t0 = datetime(2026, 2, 2, 9, tzinfo=timezone.utc)
+        overlapping = [
+            SimpleNamespace(start=t0, end=t0 + timedelta(hours=3), session=SimpleNamespace(break_after=True)),
+            SimpleNamespace(start=t0 + timedelta(hours=2), end=t0 + timedelta(hours=4), session=SimpleNamespace(break_after=False)),
+        ]
+        assert hours.break_time(overlapping) == timedelta()

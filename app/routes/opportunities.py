@@ -111,8 +111,10 @@ def move(opportunity_id):
 def report():
     day = today()
     last = parse_date(request.args.get("ate"), day)
-    first = parse_date(request.args.get("de"), (last - timedelta(days=364)).replace(day=1))
-    if first > last or not 1900 <= first.year <= last.year <= 9998:
+    first = parse_date(request.args.get("de"))
+    if first is None and 1900 <= last.year <= 9998:
+        first = (last - timedelta(days=364)).replace(day=1)
+    if first is None or first > last or not 1900 <= first.year <= last.year <= 9998:
         flash("O fim do período não pode ser anterior ao início.", "error")
         first, last = (day - timedelta(days=364)).replace(day=1), day
     return render_template("opportunities/report.html", first=first, last=last, report=customers.report(first, last),

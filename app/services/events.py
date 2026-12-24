@@ -25,8 +25,8 @@ def occurrences(event, first, following):
     length = (event.end or event.start) - event.start
     begins, at = event.start.date(), event.start.time()
     # An event that started before the period may still be going on.
-    earliest, last = first - timedelta(days=length.days + 1), min(following, event.repeats_until + timedelta(days=1)) if event.repeats_until and event.repeats else following
-    last = min(last, date(9999, 1, 1))
+    until = (event.repeats_until + timedelta(days=1) if event.repeats_until < date(9999, 1, 1) else date(9999, 1, 1)) if event.repeats_until and event.repeats else following
+    earliest, last = first - timedelta(days=length.days + 1), min(following, until, date(9999, 1, 1))
     skipped = {item.day for item in event.skips} if event.repeats else ()
     if not event.repeats:
         days = [begins]

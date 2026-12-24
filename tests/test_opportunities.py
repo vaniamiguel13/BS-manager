@@ -162,3 +162,5 @@ def test_report_adds_up(sales):  # noqa: F811
         assert customers.report(day - timedelta(days=9), day - timedelta(days=8))["win_rate"] is None
     assert client.get("/oportunidades/relatorio?de=2027-02-01&ate=2027-01-01").status_code == 200
     assert "33%" in client.get("/oportunidades/relatorio").text
+    extreme = client.get("/oportunidades/relatorio?ate=0001-01-01")
+    assert extreme.status_code == 200 and "O fim do período não pode ser anterior ao início." in extreme.text

@@ -281,3 +281,19 @@ def test_editing_event_without_commercial_access_cannot_unlink_organisation(team
     assert worker.post(f"/calendario/evento/{event_id}/editar", data=event_form(title="Reunião atualizada", version=1, organisation_id="")).status_code == 302
     with app.app_context():
         assert db.session.get(Event, event_id).organisation_id == org_id
+
+
+def test_repeating_event_rejects_out_of_range_dates_without_breaking_calendar(team):  # noqa: F811
+    from app.services import events as event_service
+
+    app, ids = team
+    worker = login(app)
+    bad = worker.post("/calendario/evento", data=event_form(title="Limite", repeats="diaria", repeats_until="9999-12-31"))
+    assert bad.status_code == 400
+    assert worker.get("/calendario/eventos?start=2026-03-01&end=2026-04-01").status_code == 200
+    event_id = create(app, worker, title="Repetição", repeats="diaria", repeats_until="2026-03-31")
+    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "9999-12-31"}).status_code == 400
+    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "0001-01-01"}).status_code == 400
+    with app.app_context():
+        ev = Event(title="Legacy max", start=datetime(2026, 3, 10, 10, 0), end=datetime(2026, 3, 10, 11, 0), repeats="diaria", repeats_until=date(9999, 12, 31), created_by_id=ids["worker"])
+        assert len(event_service.occurrences(ev, date(2026, 3, 10), date(2026, 3, 12))) == 2

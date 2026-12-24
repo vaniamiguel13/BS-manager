@@ -121,7 +121,7 @@ def move(task, status, day):
     """Change the status. Finishing a repeating task creates the next one, which carries the repetition on, so
     opening the finished one again never creates it twice. Returns the new task, if any."""
     follows = None
-    if status == Task.DONE and task.is_open and task.repeats:
+    if status == Task.DONE and task.is_open and task.repeats and not (task.project and task.project.is_template):
         follows = Task(project_id=task.project_id, title=task.title, description=task.description, priority=task.priority, due_on=next_date(task, day),
                        assignee_id=task.assignee_id if task.assignee and task.assignee.active else None, estimate_hours=task.estimate_hours, repeats=task.repeats,
                        repeat_day=task.repeat_day, created_by_id=task.created_by_id, checklist=[ChecklistItem(title=item.title) for item in task.checklist])
@@ -140,7 +140,7 @@ def move(task, status, day):
 def handed(task, author):
     """Tell the person who now has to do it, unless they took it themselves. It no longer waits for anyone else."""
     notices.settle(f"task:{task.id}", f"task-due:{task.id}")
-    if task.is_open and task.assignee and task.assignee_id != author.id:
+    if task.is_open and task.assignee and task.assignee_id != author.id and not (task.project and task.project.is_template):
         notices.tell([task.assignee], Notification.TASK, f"task:{task.id}", "{name} deu-lhe uma tarefa: {title}", "todo.show", {"task_id": task.id}, name=author.name, title=task.title)
 
 
