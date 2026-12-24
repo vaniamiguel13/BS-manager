@@ -5,7 +5,7 @@
 {% block title %}{{ _('Relatório semanal') }} · Management{% endblock %}
 {% block content %}
 {% set range = monday|d ~ ' – ' ~ sunday|d %}
-{% macro written(value, unit) %}{{ value|money(0) if unit == 'money' else value|hours if unit == 'hours' else value }}{% endmacro %}
+{% macro written(value, unit) %}{{ value|money if unit == 'money' else value|hours if unit == 'hours' else value }}{% endmacro %}
 {% macro beside(title, rows) %}
 <section class="card">
   <h2>{{ title }}</h2>
@@ -58,7 +58,7 @@
 </section>
 <section class="card">
   <h3>{{ _('Vendas em curso') }}</h3>
-  <div class="summary-strip summary-money"><p>{{ _('Oportunidades em aberto') }} <strong>{{ now.open[1]|money(0) }}</strong> {{ _('1 oportunidade') if now.open[0] == 1 else _('{n} oportunidades', n=now.open[0]) }}</p><p>{{ _('Receita mensal') }} <strong>{{ (now.yearly / 12)|money(0) }}</strong></p></div>
+  <div class="summary-strip summary-money"><p>{{ _('Oportunidades em aberto') }} <strong>{{ now.open[1]|money }}</strong> {{ _('1 oportunidade') if now.open[0] == 1 else _('{n} oportunidades', n=now.open[0]) }}</p><p>{{ _('Receita mensal') }} <strong>{{ now.yearly|monthly_cents|money }}</strong></p></div>
   {% if now.renewals %}<h4 class="list-label">{{ _('Renovações e testes a decidir') }}</h4><ul class="plain step-list">{% for item in now.renewals %}{{ attention_item(item) }}{% endfor %}</ul>{% endif %}
 </section>
 {% if now.milestones or now.deadlines %}<section class="card">

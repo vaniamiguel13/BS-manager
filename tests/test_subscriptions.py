@@ -6,6 +6,7 @@ import pytest
 
 from app import db
 from app.models import AreaAccess, Charge, Organisation, Plan, RecordChange, Subscription, SubscriptionChange, User
+from app.money import monthly_cents
 from app.services import subscriptions
 from app.services.subscriptions import add_months, period_amount
 
@@ -432,6 +433,11 @@ def test_simultaneous_visits_add_each_payment_once(shop, monkeypatch):
 
 # ── Revenue ──
 
+@pytest.mark.parametrize("annual,monthly", [(5, 0), (6, 1), (-6, -1), (100000, 8333), (-100001, -8333)])
+def test_monthly_revenue_rounds_once_to_cents(annual, monthly):
+    assert monthly_cents(annual) == monthly
+
+
 def test_revenue_by_month_and_forecast(shop):
     app, _, plan_id, organisation_id = shop
     client = login(app)
@@ -453,7 +459,11 @@ def test_revenue_by_month_and_forecast(shop):
         assert {row.charged for row in future} == {30000}  # The yearly one ends before its next payment.
         assert [row.yearly for row in future[:3]] == [460000, 460000, 360000]
     page = client.get("/subscricoes/receita").text
-    assert "383\N{NO-BREAK SPACE}€" in page and "3\N{NO-BREAK SPACE}600\N{NO-BREAK SPACE}€" in page
+    monthly = "383,33\N{NO-BREAK SPACE}€"
+    assert monthly in page and monthly in client.get("/subscricoes/").text
+    assert monthly in login(app, "admin").get("/gestao/semana").text
+    assert "3\N{NO-BREAK SPACE}600,00\N{NO-BREAK SPACE}€" in page
+    assert "-100,00\N{NO-BREAK SPACE}€" in page
 
 
 # ── With customers ──

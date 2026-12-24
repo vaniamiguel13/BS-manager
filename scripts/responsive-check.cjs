@@ -141,9 +141,10 @@ async function run(engine,name) {
         for(const language of ['pt','en']) {
           await page.goto(base+'/picagens/?mes=2026-11');
           // The switch is a form post that reloads the page, even for the current language; wait for that reload.
-          const reloaded=page.waitForEvent('load');
-          await page.getByRole('button',{name:language==='pt'?'Português':'English',exact:true}).click();
-          await reloaded;
+          await Promise.all([
+            page.waitForEvent('load'),
+            page.getByRole('button',{name:language==='pt'?'Português':'English',exact:true}).click()
+          ]);
           assert.equal(await page.locator('html').getAttribute('lang'),language==='pt'?'pt-PT':'en');
           const label=`${name}-${role}-${width}-${language}`;
           await geometry(page,width,role,label+'-light');
@@ -153,6 +154,22 @@ async function run(engine,name) {
           assert.equal(await page.locator('.theme-switch').getAttribute('aria-pressed'),'true');
           await geometry(page,width,role,label+'-dark');
           if(role==='admin' && [320,390,768,1440,1920].includes(width)) await capture(page,label+'-attendance-dark');
+          if(role==='admin' && [320,390,768,1024,1440].includes(width)) {
+            await page.goto(base+'/financas/');
+            if(width===390) {
+              const rows=await page.evaluate(()=>[...document.querySelectorAll('.revenue-table tbody tr:first-child td.data-number')].map(cell=>cell.offsetTop));
+              assert.equal(new Set(rows.slice(0,3)).size,1,label+' small totals should share a row');
+            }
+            // Large figures can overlap adjacent values without making the whole page scroll.
+            const overflow=await page.evaluate(async language=>{
+              const cells=[...document.querySelectorAll('.summary-money strong,.revenue-table tbody td.data-number')];
+              if(!cells.length) throw Error('Missing financial figures');
+              for(const cell of cells) cell.textContent=language==='pt'?'-999\u00a0999\u00a0999,99\u00a0€':'-€999,999,999.99';
+              await document.fonts.ready;
+              return [...cells,...document.querySelectorAll('.record-main .card')].filter(cell=>cell.scrollWidth>cell.clientWidth+1).map(cell=>cell.tagName+' '+cell.scrollWidth+' / '+cell.clientWidth);
+            },language);
+            assert.deepEqual([...new Set(overflow)],[],label+' financial figures overflow');
+          }
           if(width===390 || width===1440) {
             for(const endpoint of ['/','/tarefas/','/ferias/','/calendario/','/perfil','/despesas/','/despesas/nova','/a-fazer/','/a-fazer/nova','/tarefas/semana','/projetos/','/projetos/novo','/projetos/carga','/equipa/','/equipa/os-meus-dados','/equipa/avisos','/documentos/','/picagens/folha','/picagens/saldo','/escritorio/','/ferias/mapa','/ferias/feriados','/calendario/subscrever','/calendario/evento/novo','/notificacoes/','/notificacoes/escolher','/pesquisar/?q=synthetic','/inicio/cartoes','/perfil/dois-passos',...(role==='admin'?['/gestao/semana','/gestao/historico','/gestao/definicoes','/gestao/dados-pessoais','/admin/utilizadores/ligacoes','/admin/utilizadores/importar','/financas/categorias','/financas/categorias/nova','/picagens/equipa','/ferias/transitar','/ferias/feriados/novo','/organizacoes/','/organizacoes/nova','/oportunidades/','/oportunidades/relatorio','/subscricoes/','/subscricoes/nova','/subscricoes/pagamentos','/subscricoes/receita','/financas/','/financas/banco','/financas/orcamentos','/financas/financiamentos','/faturas/','/faturas/nova','/despesas/empresa','/despesas/empresa/nova','/projetos/resultados','/equipa/prazos','/equipa/1/ficha','/equipa/1/listas/entrada','/equipa/avisos/novo','/equipamento/','/equipamento/novo','/documentos/novo']:[])]) {
               await page.goto(base+endpoint);

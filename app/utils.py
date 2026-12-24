@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from flask import abort, current_app, has_app_context, url_for
 from flask_login import current_user
 from .i18n import gettext as _
-from .money import format_money, format_percent, format_units
+from .money import format_money, format_percent, format_units, monthly_cents
 
 MONTHS = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -165,6 +165,7 @@ def register_template_helpers(app):
     app.jinja_env.filters["balance"] = format_balance
     app.jinja_env.filters["days"] = format_days
     app.jinja_env.filters["money"] = format_money
+    app.jinja_env.filters["monthly_cents"] = monthly_cents
     app.jinja_env.filters["percent"] = format_percent
     app.jinja_env.filters["units"] = format_units
     app.jinja_env.filters["d"] = lambda v: v.strftime("%d/%m/%Y") if v else ""

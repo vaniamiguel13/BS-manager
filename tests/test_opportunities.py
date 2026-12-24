@@ -118,6 +118,30 @@ def test_board_and_list_show_the_same(sales):  # noqa: F811
     assert "Mudar fase" in board and "Mudar fase" not in viewer and "draggable" not in viewer
 
 
+def test_opportunity_values_keep_cents_across_pages(sales):  # noqa: F811
+    app, _ = sales
+    client = login(app, "admin")
+    organisation_id = create(client)
+    day = today()
+    add(app, Opportunity(organisation_id=organisation_id, title="A", stage="novo", value_cents=1049, expected_on=day),
+        Opportunity(organisation_id=organisation_id, title="B", stage="novo", value_cents=549),
+        Opportunity(organisation_id=organisation_id, title="C", stage="ganho", value_cents=327, closed_on=day),
+        Opportunity(organisation_id=organisation_id, title="D", stage="perdido", value_cents=213, closed_on=day, lost_reason="preco"))
+
+    def page(path):
+        response = client.get(path)
+        assert response.status_code == 200
+        return response.text.replace("\N{NO-BREAK SPACE}", " ")
+
+    board = page("/oportunidades/")
+    for view in (page("/oportunidades/?vista=lista"), board, page(f"/organizacoes/{organisation_id}")):
+        assert "10,49 €" in view and "5,49 €" in view
+    assert "15,98 €" in board and "15,98 €" in page("/gestao/semana")
+    report = page("/oportunidades/relatorio")
+    assert report.count("15,98 €") == 2 and "10,49 €" in report  # Total, stage and forecast month.
+    assert "3,27 €" in report and report.count("2,13 €") == 2  # Won, lost and loss reason.
+
+
 def test_report_adds_up(sales):  # noqa: F811
     app, _ = sales
     client = login(app)

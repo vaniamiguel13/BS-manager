@@ -26,13 +26,13 @@
 <div class="board" data-board="stage">
   {% for stage, label, cards in columns %}
   <section class="board-column" data-value="{{ stage }}" aria-labelledby="stage-{{ stage }}">
-    <header><h2 id="stage-{{ stage }}">{{ _(label) }} <span class="count-pill">{{ cards|length }}</span></h2><p>{{ cards|map(attribute='value_cents')|select|sum|money(0) }}</p></header>
+    <header><h2 id="stage-{{ stage }}">{{ _(label) }} <span class="count-pill">{{ cards|length }}</span></h2><p>{{ cards|map(attribute='value_cents')|select|sum|money }}</p></header>
     <ul class="plain">
       {% for item in cards %}
       <li class="board-card"{% if can_edit %} draggable="true"{% endif %}>
         {% if can_edit %}<a class="board-title" href="{{ url_for('opportunities.edit', opportunity_id=item.id, next=here) }}">{{ item.title }}</a>{% else %}<strong class="board-title">{{ item.title }}</strong>{% endif %}
         <a class="entry-note" href="{{ url_for('customers.show', organisation_id=item.organisation_id) }}">{{ item.organisation.name }}</a>
-        <p class="board-value">{{ item.value_cents|money(0) if item.value_cents is not none else _('Sem valor') }}</p>
+        <p class="board-value">{{ item.value_cents|money if item.value_cents is not none else _('Sem valor') }}</p>
         <p class="entry-note">{{ when(item) }}{% if item.owner %} · {{ item.owner.name }}{% endif %}</p>
         {% if can_edit %}
         <details class="board-move"><summary>{{ _('Mudar fase') }}<span class="visually-hidden"> {{ _('de {title}', title=item.title) }}</span></summary>

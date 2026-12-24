@@ -30,6 +30,12 @@ def format_money(cents, decimals=2):
     return f"{sign}€{text}" if english else f"{sign}{text}\N{NO-BREAK SPACE}€"
 
 
+def monthly_cents(yearly):
+    """Round a twelfth of annual revenue to the nearest cent, ties away from zero."""
+    amount = (abs(yearly) + 6) // 12
+    return -amount if yearly < 0 else amount
+
+
 def vat_within(total, rate):
     """The VAT included in a total, to the cent."""
     return (2 * total * rate + 100 + rate) // (2 * (100 + rate))

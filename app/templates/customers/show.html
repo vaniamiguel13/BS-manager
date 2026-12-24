@@ -91,7 +91,7 @@
       <li class="entry-row">
         <div>{% if can_edit %}<a href="{{ url_for('opportunities.edit', opportunity_id=item.id, next=here) }}"><strong>{{ item.title }}</strong></a>{% else %}<strong>{{ item.title }}</strong>{% endif %}
         <span class="entry-note">{% if item.closed_on %}{{ _('Fechada em {date}', date=item.closed_on|d) }}{% if item.lost_reason %} · {{ _(item.LOST_REASONS[item.lost_reason]) }}{% endif %}{% elif item.expected_on %}{{ _('Prevista para {date}', date=item.expected_on|d) }}{% else %}{{ _('Sem data prevista') }}{% endif %}</span></div>
-        <div class="entry-side"><strong>{{ item.value_cents|money(0) if item.value_cents is not none else _('Sem valor') }}</strong><span class="badge badge-stage-{{ item.stage }}">{{ _(item.STAGES[item.stage]) }}</span></div>
+        <div class="entry-side"><strong>{{ item.value_cents|money if item.value_cents is not none else _('Sem valor') }}</strong><span class="badge badge-stage-{{ item.stage }}">{{ _(item.STAGES[item.stage]) }}</span></div>
       </li>
       {% endfor %}
     </ul>

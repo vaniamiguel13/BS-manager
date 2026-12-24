@@ -412,11 +412,12 @@ def test_grant_counts_only_the_eligible_part(money):
     cost(client, total="61,50", grant_line_id=line_id)  # The amount before VAT: 50.
     assert client.post("/despesas/empresa/nova", data=cost_form(grant_line_id=line_id, eligible="12,31")).status_code == 400
     expense_id = claim(login(app))
-    assert client.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "outros", "project_id": "", "grant_line_id": line_id, "eligible": "12"}).status_code == 302
+    assert client.post(f"/despesas/{expense_id}/classificar", data={"version": "1", "category": "outros", "project_id": "", "grant_line_id": line_id, "eligible": "12,17"}).status_code == 302
     page = client.get(grant).text
     assert "50,00\N{NO-BREAK SPACE}€ de 100,00\N{NO-BREAK SPACE}€" in page and "Comboio" in page
     decide(app, client, expense_id)
-    assert "62,00\N{NO-BREAK SPACE}€ de 100,00\N{NO-BREAK SPACE}€" in client.get(grant).text
+    for address in (grant, "/financas/financiamentos"):
+        assert "62,17\N{NO-BREAK SPACE}€ de 100,00\N{NO-BREAK SPACE}€" in client.get(address).text, address
     assert "Relatório" in client.get("/").text and "Relatório" not in login(app).get("/").text
     assert client.post(f"/financas/prazos/{deadline_id}/concluir", data={"version": "1"}).status_code == 302
     assert "Relatório" not in client.get("/").text

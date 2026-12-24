@@ -52,7 +52,7 @@ def test_the_week_adds_only_what_happened_in_it(team):  # noqa: F811
         project = Project(name="Portal")
         db.session.add_all([organisation, project])
         db.session.flush()
-        for on, cents in ((date(2026, 3, 1), 100000), (MONDAY, 20000), (date(2026, 3, 8), 3000), (date(2026, 3, 9), 400)):
+        for on, cents in ((date(2026, 3, 1), 100000), (MONDAY, 20002), (date(2026, 3, 8), 3000), (date(2026, 3, 9), 400)):
             invoice = Invoice(number=f"F/{on}", organisation_id=organisation.id, issued_on=on, due_on=date(2026, 4, 30), net_cents=cents, vat_rate="0", vat_cents=0, total_cents=cents, paid_cents=cents)
             db.session.add_all([invoice, Expense(kind="empresa", description="Conta", category="software", spent_on=on, paid_on=on, total_cents=cents // 2, vat_rate="0", vat_cents=0, status="aprovada",
                                                  person_id=ids["admin"]), TaskEntry(title="X", project_id=project.id, user_id=ids["mate"], date=on, hours=cents / 100000)])
@@ -66,8 +66,8 @@ def test_the_week_adds_only_what_happened_in_it(team):  # noqa: F811
     page = login(app, "admin").get("/gestao/semana").text.replace("\N{NO-BREAK SPACE}", " ")
     assert "02/03 – 08/03/2026" in page
     assert row(page, "Mate") == ["16h00", "40h00", "-24h00"] and "8h00 na semana anterior" in page
-    assert row(page, "Faturado") == ["230 €", "1 000 €"] and row(page, "Recebido") == ["230 €", "1 000 €"] and row(page, "Pago") == ["115 €", "500 €"] and row(page, "Diferença") == ["115 €", "500 €"]
-    assert row(page, "Oportunidades ganhas") == ["1", "0"] and row(page, "Valor ganho") == ["7 000 €", "0 €"] and row(page, "Oportunidades perdidas") == ["0", "0"]
+    assert row(page, "Faturado") == ["230,02 €", "1 000,00 €"] and row(page, "Recebido") == ["230,02 €", "1 000,00 €"] and row(page, "Pago") == ["115,01 €", "500,00 €"] and row(page, "Diferença") == ["115,01 €", "500,00 €"]
+    assert row(page, "Oportunidades ganhas") == ["1", "0"] and row(page, "Valor ganho") == ["7 000,00 €", "0,00 €"] and row(page, "Oportunidades perdidas") == ["0", "0"]
     assert row(page, "Novas organizações") == ["1", "0"] and row(page, "Tarefas concluídas") == ["1", "0"]
     # Away: names and dates, never the reason.
     assert "Other" in page and "03/03/2026 – 04/03/2026" in page and "Baixa" not in page and "11/03/2026" in page

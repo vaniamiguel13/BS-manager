@@ -1106,6 +1106,9 @@ th.data-number, .revenue-table .data-number { text-align: right; }
   .board { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
   .fact-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (min-width: 901px) and (max-width: 1200px) {
+  .finance-layout { display: block; }
+}
 @media (max-width: 900px) {
   .record-layout { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .record-main, .record-side { grid-column: 1; grid-row: auto; }
@@ -1127,7 +1130,11 @@ th.data-number, .revenue-table .data-number { text-align: right; }
   .data-actions .entry-actions { justify-content: flex-start; font-size: 13px; }
   .data-table .data-wide { grid-column: 1 / -1; }
   .compact-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 13px 0; }
-  .summary-money { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .summary-money { display: flex; }
+  .summary-money p { flex: 1 1 calc(50% - 8px); }
+  .revenue-table tr, .report-table tr { display: flex; flex-wrap: wrap; }
+  .revenue-table td, .report-table td { flex: 1 1 28%; min-width: max-content; }
+  .revenue-table .data-main, .report-table .data-main { flex-basis: 100%; min-width: 0; }
   .data-table td:empty, .revenue-table .bar-cell, .revenue-table .is-none { display: none; }
   .revenue-table .data-main { grid-column: auto; }
   .compact-table .data-main { grid-column: 1 / -1; }

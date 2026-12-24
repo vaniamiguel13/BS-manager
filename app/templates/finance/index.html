@@ -4,11 +4,11 @@
 {% block title %}{{ _('Visão mensal') }} · Management{% endblock %}
 {% block content %}
 {% macro bar(value, top) %}<td class="bar-cell" aria-hidden="true"><span class="project-bar"><span style="width: {{ (100 * value / top)|round|int if top else 0 }}%"></span></span></td>{% endmacro %}
-{% macro amount(label, cents, strong=false) %}<td data-label="{{ label }}" class="data-number{{ ' is-none' if not cents }}">{% if cents %}{% if strong %}<strong{% if cents < 0 %} class="is-late"{% endif %}>{{ cents|money(0) }}</strong>{% else %}{{ cents|money(0) }}{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>{% endmacro %}
+{% macro amount(label, cents, strong=false) %}<td data-label="{{ label }}" class="data-number{{ ' is-none' if not cents }}">{% if cents %}{% if strong %}<strong{% if cents < 0 %} class="is-late"{% endif %}>{{ cents|money }}</strong>{% else %}{{ cents|money }}{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>{% endmacro %}
 <div class="page-header"><h1>{{ _('Visão mensal') }}</h1><div class="actions">{{ print_button() }}<a class="btn btn-light" href="{{ url_for('finance.accountant', mes=first.strftime('%Y-%m')) }}">{{ _('Ficheiro para o contabilista') }}</a></div></div>
 {{ print_head(company_name(), today, first|month_label) }}
 {{ month_nav('finance.index', first, previous.strftime('%Y-%m'), following.strftime('%Y-%m'), current=day) }}
-<div class="record-layout">
+<div class="record-layout finance-layout">
 <div class="record-main">
 <section class="card">
   <div class="summary-strip summary-money">
@@ -42,7 +42,7 @@
 <div class="record-side">
 <section class="card">
   <h2>{{ _('Pago por categoria') }}</h2>
-  {% if categories %}<table class="bar-table"><tbody>{% for label, cents in categories %}<tr><th scope="row">{{ _(label) }}</th>{{ bar(cents, categories[0][1]) }}<td class="data-number">{{ cents|money(0) }}</td></tr>{% endfor %}</tbody></table>
+  {% if categories %}<table class="bar-table"><tbody>{% for label, cents in categories %}<tr><th scope="row">{{ _(label) }}</th>{{ bar(cents, categories[0][1]) }}<td class="data-number">{{ cents|money }}</td></tr>{% endfor %}</tbody></table>
   {% else %}<p class="muted">{{ _('Nada pago neste mês.') }}</p>{% endif %}
 </section>
 {% if tight %}

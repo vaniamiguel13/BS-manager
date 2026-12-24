@@ -10,7 +10,7 @@
     <tbody>{% for row in rows %}<tr{% if row.grant.archived_at %} class="inactive"{% endif %}>
       <td class="data-main"><a href="{{ url_for('finance.grant', grant_id=row.grant.id) }}">{{ row.grant.name }}</a><span class="entry-note">{{ row.grant.funder }}{% if row.grant.archived_at %}{% if row.grant.funder %} · {% endif %}{{ _('Arquivado') }}{% endif %}</span></td>
       <td data-label="{{ _('Fim') }}">{{ row.grant.ends_on|d }}</td>
-      <td data-label="{{ _('Usado') }}" class="data-number data-wide">{{ _('{spent} de {amount}', spent=row.used|money(0), amount=row.total|money(0)) }}</td>
+      <td data-label="{{ _('Usado') }}" class="data-number data-wide">{{ _('{spent} de {amount}', spent=row.used|money, amount=row.total|money) }}</td>
       <td data-label="{{ _('Próximo prazo') }}" class="data-wide">{% if row.next and not row.grant.archived_at %}<span class="{{ 'is-late' if row.next.due_on < day }}">{{ row.next.due_on|d }}</span><span class="entry-note">{{ row.next.title }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
   </table>
 {% else %}<div class="empty-state"><span class="balance-symbol">{{ icon('spark') }}</span><h3>{{ _('Ainda não há financiamentos') }}</h3><p>{{ _('Registe um apoio, as suas rubricas e os prazos dos relatórios. Depois associe-lhe despesas.') }}</p></div>{% endif %}

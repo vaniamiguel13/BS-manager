@@ -13,10 +13,10 @@
 {% else %}
 <section class="card">
   <div class="summary-strip summary-money">
-    <p>{{ _('Receita mensal') }} <strong>{{ (yearly / 12)|money(0) }}</strong></p>
-    <p>{{ _('Receita anual') }} <strong>{{ yearly|money(0) }}</strong></p>
+    <p>{{ _('Receita mensal') }} <strong>{{ yearly|monthly_cents|money }}</strong></p>
+    <p>{{ _('Receita anual') }} <strong>{{ yearly|money }}</strong></p>
     <p>{{ _('Ativas') }} <strong>{{ count }}</strong></p>
-    <p>{{ _('Em atraso') }} <strong>{{ late[1]|money(0) }}</strong>{% if late[0] %} <a href="{{ url_for('subscriptions.charges', estado='atraso') }}">{{ _('Ver pagamentos') }}</a>{% endif %}</p>
+    <p>{{ _('Em atraso') }} <strong>{{ late[1]|money }}</strong>{% if late[0] %} <a href="{{ url_for('subscriptions.charges', estado='atraso') }}">{{ _('Ver pagamentos') }}</a>{% endif %}</p>
   </div>
 </section>
 {% if attention %}
