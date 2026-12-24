@@ -111,10 +111,14 @@ def _claim_page(form, expense, heading, travel, **values):
 
 def _save_claim(form, expense, kind, values, stored):
     new = expense is None
+    replaced = expense.file if expense and stored else None
     expense = expense or Expense(kind=kind, person_id=current_user.id, status=Expense.PENDING)
     if stored:
         values["file"] = stored
     history.save(expense, **values)
+    if replaced:
+        db.session.flush()
+        db.session.delete(replaced)
     if new:
         db.session.flush()
         expenses.claimed(expense)
@@ -346,10 +350,14 @@ def edit_company(expense_id=None):
             form.fail("total", "O total e a data de pagamento têm de corresponder ao movimento do banco.")
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(expense and expense.version):
+            replaced = expense.file if expense and stored else None
             if stored:
                 values["file"] = stored
             expense = expense or Expense(kind=Expense.COMPANY, status=Expense.APPROVED, person_id=current_user.id)
             history.save(expense, **values)
+            if replaced:
+                db.session.flush()
+                db.session.delete(replaced)
             if line:
                 bank.match(line, "expense", expense, current_user, day)
             _warn(expense)

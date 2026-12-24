@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 import re
 
-from .attendance_time import local_to_utc
+from .attendance_time import NonexistentLocalTime, local_to_utc
 from .i18n import flash, gettext as _
 from .money import MAXIMUM, edit_money, parse_money
 from .utils import now, parse_date, parse_datetime, parse_hours
@@ -187,7 +187,11 @@ class Form:
         if value > now() + timedelta(minutes=5):
             self.fail(name, "A data não pode ser no futuro.")
             return None
-        return local_to_utc(value, fold=0)
+        try:
+            return local_to_utc(value, fold=0)
+        except NonexistentLocalTime:
+            self.fail(name, "Essa hora não existe por causa da mudança de hora. Escolha outra hora.")
+            return None
 
     def accepted(self, version=None):
         """Whether the values can be saved. Pass the record's version when changing one.

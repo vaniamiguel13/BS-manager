@@ -382,6 +382,16 @@ def test_payment_can_be_received_corrected_and_voided(shop):
             [[None, "2026-03-10"], ["2026-03-10", "2026-03-09"], ["2026-03-09", None], None]
     csv = client.get("/subscricoes/pagamentos/exportar").text
     assert "2026-01-10;2026-02-09;2026-02-09;100,00;Em atraso" in csv
+    # Spreadsheet formulas in customer, plan or payment notes are neutralised.
+    formula_org = create(client, name="=Hospital")
+    formula_plan = add(app, Plan(name="+Plano", monthly_cents=5000))[0]
+    formula_sub = subscribe(client, formula_plan, formula_org, starts_on="2026-03-10")
+    with app.app_context():
+        formula_charge = Charge.query.filter_by(subscription_id=formula_sub).order_by(Charge.period_start).first().id
+    assert client.post(f"/subscricoes/pagamentos/{formula_charge}/editar",
+                       data={"state": "prevista", "note": "@SUM(A1)", "version": "1"}).status_code == 302
+    exported = client.get("/subscricoes/pagamentos/exportar").text
+    assert "'=Hospital;'+Plano;" in exported and ";'@SUM(A1)" in exported
 
 
 def test_new_periods_appear_without_invalidating_an_open_form(shop, monkeypatch):

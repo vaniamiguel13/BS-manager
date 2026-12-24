@@ -309,9 +309,10 @@ def edit_step(organisation_id=None, step_id=None):
 @area_required("comercial")
 def finish_step(step_id):
     """Complete or reopen a step. Whoever it was given to may do so without edit access."""
-    step = db.get_or_404(FollowUp, step_id, with_for_update=True)
+    step = db.get_or_404(FollowUp, step_id)
     if step.assignee_id != current_user.id and not can_edit():
         abort(403)
+    step = child(FollowUp, step_id)
     if request.form.get("version", type=int) != step.version:
         abort(409)
     reopening = step.done_at is not None

@@ -66,6 +66,7 @@ def test_outlook_counts_late_expected_and_repeating_amounts(books):
     client.post("/financas/recorrentes/nova", data=recurring_form(starts_on="2026-03-20", total="100", payment_days="0"))
     plan_id, = add(app, Plan(name="Base", monthly_cents=10000))
     subscribe(login(app, "admin"), plan_id, first, starts_on="2026-03-15", payment_days="0")
+    subscribe(login(app, "admin"), plan_id, first, starts_on="2026-03-20", charges_from="2026-06-01", payment_days="0")
     with app.app_context():
         db.session.add(BankLine(booked_on=date(2026, 3, 9), description="Saldo", amount_cents=1, balance_cents=50000, fingerprint="x", imported_by_id=1))
         db.session.commit()
@@ -119,6 +120,17 @@ def test_pack_has_the_month_with_totals_and_documents(books):
     client.post("/language", data={"language": "en", "next": "/"})
     with zipfile.ZipFile(io.BytesIO(client.get("/financas/contabilista?mes=2026-03").data)) as archive:
         assert "vat.csv" in archive.namelist()
+
+
+def test_pack_rounds_partial_credit_note_vat_to_nearest_cent(books):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    invoice_id = register(client, first, net="100", vat_rate="23")
+    receive(app, client, invoice_id, "10", kind="credito")
+    response = client.get("/financas/contabilista?mes=2026-03")
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        vat_rows = list(csv.reader(io.StringIO(archive.read("iva.csv").decode("utf-8-sig")), delimiter=";"))
+    assert ["Notas de crédito", "23%", "-8,13", "-1,87", "-10,00"] in vat_rows
 
 
 # ── Reading a statement ──

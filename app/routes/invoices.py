@@ -117,11 +117,15 @@ def edit(invoice_id=None):
             form.fail("organisation_id", "O pagamento previsto é de outra organização.")
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(invoice and invoice.version):
+            replaced = invoice.file if invoice and stored else None
             if stored:
                 values["file"] = stored
             values["organisation"] = db.session.get(Organisation, organisation.id)
             invoice = invoice or Invoice(paid_cents=0, subscription=charge.subscription if charge else None)
             history.save(invoice, **values)
+            if replaced:
+                db.session.flush()
+                db.session.delete(replaced)
             if charge:
                 invoices.link_charge(invoice, charge)
             invoices.settle(invoice, day)
@@ -220,8 +224,12 @@ def delete(invoice_id):
         flash("Apague primeiro os pagamentos desta fatura.", "error")
         return show_page(invoice)
     invoices.release_charges(invoice, day)
+    stored = invoice.file
     history.record("apagou", invoice)
     db.session.delete(invoice)
+    if stored:
+        db.session.flush()
+        db.session.delete(stored)
     db.session.commit()
     flash("Fatura apagada do registo.", "success")
     return redirect(url_for("invoices.index"))

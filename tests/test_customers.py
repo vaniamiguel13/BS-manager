@@ -252,7 +252,8 @@ def test_activity_with_next_step(sales):
     data = {"kind": "chamada", "happened_at": now().strftime("%Y-%m-%dT%H:%M"), "body": "Falámos.\r\nBem.", "next_title": "Enviar proposta", "next_due": today().isoformat()}
     for change, message in (({"body": ""}, "Preencha este campo."), ({"next_due": ""}, "Indique a data do próximo passo."),
                             ({"next_title": ""}, "Indique o próximo passo."), ({"kind": "carta"}, "Escolha uma opção da lista."),
-                            ({"happened_at": (now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}, "A data não pode ser no futuro.")):
+                            ({"happened_at": (now() + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")}, "A data não pode ser no futuro."),
+                            ({"happened_at": "2026-03-29T01:30"}, "Essa hora não existe por causa da mudança de hora.")):
         response = client.post(path, data={**data, **change})
         assert response.status_code == 400 and message in response.text
     assert client.post(path, data=data).status_code == 302
@@ -386,6 +387,8 @@ def test_archive_and_restore(sales):
     assert client.post(f"/organizacoes/{organisation_id}/arquivar", data={"version": "1"}).status_code == 302
     assert client.get(f"/organizacoes/{organisation_id}/editar").status_code == 409
     assert client.post(f"/organizacoes/{organisation_id}/contactos/novo", data={"name": "Ana"}).status_code == 409
+    step_id, = add(app, FollowUp(organisation_id=organisation_id, title="Fechado", due_on=today(), assignee_id=sales[1]["worker"]))
+    assert client.post(f"/organizacoes/passos/{step_id}/concluir", data={"version": "1"}).status_code == 409
     page = client.get(f"/organizacoes/{organisation_id}").text
     assert "Organização arquivada" in page and "Reativar" in page and "Registar contacto" not in page
     assert client.post(f"/organizacoes/{organisation_id}/arquivar", data={"version": "2"}).status_code == 302

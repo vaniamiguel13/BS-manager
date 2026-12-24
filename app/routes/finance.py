@@ -344,6 +344,8 @@ def edit_deadline(grant_id=None, deadline_id=None):
 @login_required
 @area_required("financas", edit=True)
 def finish_deadline(deadline_id):
+    deadline = db.get_or_404(GrantDeadline, deadline_id)
+    _open_grant(deadline.grant_id)
     deadline = locked(GrantDeadline, deadline_id)
     same_version(deadline)
     reopening = deadline.done_on is not None

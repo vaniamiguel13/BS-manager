@@ -19,12 +19,12 @@ def suppliers():
     """Suppliers already used, to suggest them again. Without Finance access, only this person's own."""
     found = db.session.query(Expense.supplier).filter(Expense.supplier != "")
     if not current_user.can("financas"):
-        found = found.filter(Expense.person_id == current_user.id)
+        found = found.filter(Expense.person_id == current_user.id, Expense.kind != Expense.COMPANY)
     return [value for value, in found.distinct().order_by(Expense.supplier)]
 
 
 def sees(user, expense):
-    return expense.person_id == user.id or user.can("financas")
+    return user.can("financas") or (expense.is_claim and expense.person_id == user.id)
 
 
 def may_decide(user, expense):

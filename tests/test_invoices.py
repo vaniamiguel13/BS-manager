@@ -116,6 +116,33 @@ def test_voided_invoice_can_be_restored_and_a_mistake_deleted(books):
         assert Invoice.query.count() == 1 and RecordChange.query.filter_by(kind="invoice", action="apagou").count() == 1
 
 
+def test_replacing_or_deleting_an_invoice_cleans_up_its_file_and_voided_invoice_blocks_subscription_delete(books):
+    app, _ids, first, _second = books
+    client, admin = login(app, "finance"), login(app, "admin")
+    plan_id, = add(app, Plan(name="Base", monthly_cents=10000))
+    subscription_id = subscribe(admin, plan_id, first)
+    with app.app_context():
+        charge_id = Charge.query.filter_by(subscription_id=subscription_id).order_by(Charge.period_start).first().id
+    invoice_id = register(client, first, pagamento=charge_id, file=(io.BytesIO(PDF), "v1.pdf"))
+    assert client.post(f"/faturas/{invoice_id}/editar", data=invoice_form(first, version="1", file=(io.BytesIO(PDF), "v2.pdf"))).status_code == 302
+    with app.app_context():
+        from app.models import StoredFile
+        assert [item.name for item in StoredFile.query] == ["v2.pdf"]
+    assert post(app, client, invoice_id, "anular").status_code == 302
+    # Voiding releases the charge, but the voided invoice still references the subscription.
+    with app.app_context():
+        from app.models import Subscription
+        sub_version = db.session.get(Subscription, subscription_id).version
+    refused = admin.post(f"/subscricoes/{subscription_id}/apagar", data={"version": sub_version}, follow_redirects=True)
+    assert refused.status_code == 200 and "Já há faturas ou pagamentos ligados" in refused.text
+    assert post(app, client, invoice_id, "apagar").status_code == 302
+    with app.app_context():
+        from app.models import StoredFile, Subscription
+        assert StoredFile.query.count() == 0
+        sub_version = db.session.get(Subscription, subscription_id).version
+    assert admin.post(f"/subscricoes/{subscription_id}/apagar", data={"version": sub_version}).status_code == 302
+
+
 def test_list_finds_and_adds_up_invoices(books):
     app, _ids, first, second = books
     client = login(app, "finance")

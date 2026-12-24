@@ -7,10 +7,10 @@ from flask_login import current_user, login_required
 
 from .. import db, history
 from ..attendance_time import utc_now
-from ..csv_files import csv_response
+from ..csv_files import csv_response, csv_text
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
-from ..models import Charge, Organisation, Plan, RecordChange, Subscription, SubscriptionChange
+from ..models import Charge, Invoice, Organisation, Plan, RecordChange, Subscription, SubscriptionChange
 from ..models.subscriptions import INTERVALS
 from ..money import MAXIMUM, edit_money, format_money
 from ..services import customers, settings, subscriptions
@@ -276,8 +276,8 @@ def delete(subscription_id):
     """Only for a subscription created by mistake. One that was ever paid is cancelled instead."""
     item = agreement(subscription_id)
     same_version(item)
-    if subscriptions.last_paid_period(item):
-        flash("Já há pagamentos recebidos. Cancele a subscrição em vez de a apagar.", "error")
+    if subscriptions.last_paid_period(item) or Invoice.query.filter_by(subscription_id=item.id).first():
+        flash("Já há faturas ou pagamentos ligados a esta subscrição. Cancele-a em vez de a apagar.", "error")
         return redirect(url_for("subscriptions.show", subscription_id=item.id))
     history.record("apagou", item)
     db.session.delete(item)
@@ -308,8 +308,8 @@ def charges():
 def export_charges():
     day, state = today(), request.args.get("estado", "")
     subscriptions.bring_up_to_date(day)
-    rows = ([item.subscription.organisation.name, item.subscription.title, item.period_start.isoformat(), item.period_end.isoformat(), item.due_on.isoformat(),
-             edit_money(item.amount_cents), _(Charge.STATES[item.state(day)]), item.paid_on.isoformat() if item.paid_on else "", item.note]
+    rows = ([csv_text(item.subscription.organisation.name), csv_text(item.subscription.title), item.period_start.isoformat(), item.period_end.isoformat(), item.due_on.isoformat(),
+             edit_money(item.amount_cents), _(Charge.STATES[item.state(day)]), item.paid_on.isoformat() if item.paid_on else "", csv_text(item.note)]
             for item in subscriptions.expected_payments(day, state if state in CHARGES else ""))
     return csv_response(f"pagamentos-{day}", [_(name) for name in CHARGE_COLUMNS], rows)
 

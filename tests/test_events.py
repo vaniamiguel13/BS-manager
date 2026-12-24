@@ -200,6 +200,12 @@ def test_the_private_link_shows_only_what_belongs_there(team):  # noqa: F811
     assert text.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0") and text.endswith("END:VCALENDAR\r\n") and text.count("BEGIN:VEVENT") == text.count("END:VEVENT")
     reply(mate, event_id, "nao")
     assert "Convite" not in guest.get(link).text
+    # A repeating event landing inside the spring-forward clock gap shifts forward cleanly instead of failing.
+    create(app, author, title="Madrugada\rTeste", start="2026-03-22T01:30", end="2026-03-22T02:00", repeats="semanal", repeats_until="2026-04-05")
+    dst_feed = guest.get(link)
+    assert dst_feed.status_code == 200
+    dst_text = dst_feed.text.replace("\r\n ", "")
+    assert "SUMMARY:Madrugada\\nTeste" in dst_text and "DTSTART:20260329T013000Z\r\nDTEND:20260329T020000Z" in dst_text
 
 
 def test_changing_only_the_guests_is_noticed_by_whoever_saves_next(team):  # noqa: F811

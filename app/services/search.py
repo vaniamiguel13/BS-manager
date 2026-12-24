@@ -67,6 +67,6 @@ def _money(user, add):
                            for item in Invoice.query.join(Organisation).order_by(Invoice.issued_on.desc()).with_entities(Invoice.id, Invoice.number, Invoice.total_cents, Organisation.name.label("organisation"))])
         add(_("Financiamentos"), [((item.name, item.funder, item.reference), item.name, item.funder, lambda key=item.id: url_for("finance.grant", grant_id=key))
                                   for item in Grant.query.filter(Grant.archived_at.is_(None)).order_by(Grant.name).with_entities(Grant.id, Grant.name, Grant.funder, Grant.reference)])
-    costs = Expense.query if user.can("financas") else Expense.query.filter_by(person_id=user.id)
+    costs = Expense.query if user.can("financas") else Expense.query.filter(Expense.person_id == user.id, Expense.kind != Expense.COMPANY)
     add(_("Despesas"), [((item.description, item.supplier), item.description, f"{item.spent_on:%d/%m/%Y} · {format_money(item.total_cents)}", lambda key=item.id: url_for("expenses.show", expense_id=key))
                         for item in costs.order_by(Expense.spent_on.desc(), Expense.id.desc()).with_entities(Expense.id, Expense.description, Expense.supplier, Expense.spent_on, Expense.total_cents)])

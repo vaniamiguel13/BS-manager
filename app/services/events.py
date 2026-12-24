@@ -3,9 +3,12 @@ import hashlib
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+from flask import current_app
 
 from .. import db, history
-from ..attendance_time import local_to_utc, utc_now
+from ..attendance_time import NonexistentLocalTime, local_to_utc, utc_now
 from ..holidays import holidays, is_working_day
 from ..i18n import gettext as _
 from ..models import CalendarFeed, Event, EventGuest, LeaveRequest, Notification, User
@@ -140,7 +143,15 @@ def feed_owner(token):
 
 
 def _text(value):
-    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\n").replace("\n", "\\n")
+    return value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+
+
+def _feed_utc(value):
+    """Convert a local wall time to UTC for iCalendar, shifting spring-forward gap times per RFC 5545."""
+    try:
+        return local_to_utc(value, fold=0)
+    except NonexistentLocalTime:
+        return value.replace(tzinfo=ZoneInfo(current_app.config["APP_TIMEZONE"]), fold=0).astimezone(timezone.utc)
 
 
 def _fold(line):
@@ -167,9 +178,19 @@ def calendar_file(user):
     def add(uid, title, start, end, link=None):
         whole = not isinstance(start, datetime)
         lines.extend(["BEGIN:VEVENT", f"UID:{uid}@bs-manager", f"DTSTAMP:{stamp}", f"SUMMARY:{_text(title)}"])
-        for name, value in (("DTSTART", start), ("DTEND", end)):
-            if value is not None:
-                lines.append(f"{name};VALUE=DATE:{value:%Y%m%d}" if whole else f"{name}:{local_to_utc(value, fold=0):%Y%m%dT%H%M%SZ}")
+        if whole:
+            pairs = (("DTSTART", start), ("DTEND", end))
+            for name, value in pairs:
+                if value is not None:
+                    lines.append(f"{name};VALUE=DATE:{value:%Y%m%d}")
+        else:
+            start_utc = _feed_utc(start)
+            end_utc = _feed_utc(end) if end is not None else None
+            if end_utc is not None and end_utc <= start_utc:
+                end_utc = start_utc + (end - start)
+            lines.append(f"DTSTART:{start_utc:%Y%m%dT%H%M%SZ}")
+            if end_utc is not None:
+                lines.append(f"DTEND:{end_utc:%Y%m%dT%H%M%SZ}")
         if link:
             lines.append(f"URL:{link}")
         lines.extend(["TRANSP:TRANSPARENT"] if whole else [])

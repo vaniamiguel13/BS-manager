@@ -71,7 +71,7 @@ def expected(day, months=3):
             if not charge.settled:
                 count(charge.due_on, with_vat(charge.amount_cents, country), 0)
         for start, _end, change in subscriptions.periods(item.changes, end):
-            if start > day and start not in known:
+            if start > day and start not in known and (item.charges_from is None or start >= item.charges_from):
                 count(start + terms_days, with_vat(change.amount_cents, country), 0)
     for expense in Expense.query.filter(Expense.status == Expense.APPROVED, Expense.paid_on.is_(None)):
         count(expense.due_on or expense.spent_on, expense.total_cents, 1)
@@ -192,7 +192,7 @@ def accountant_pack(first, last, day):
                              item.net_cents, _(VAT_RATES[item.vat_rate]), item.vat_cents, item.total_cents, item.paid_cents - credit,
                              credit, _(Invoice.STATES[item.state(day)]), document("faturas", item.number, item.file)])
     for payment in credits:
-        vat = payment.amount_cents * payment.invoice.vat_cents // payment.invoice.total_cents
+        vat = (2 * payment.amount_cents * payment.invoice.vat_cents + payment.invoice.total_cents) // (2 * payment.invoice.total_cents)
         add("Notas de crédito", payment.invoice.vat_rate, vat - payment.amount_cents, -vat)
     for item in costs:
         add("Despesas", item.vat_rate, item.net_cents, item.vat_cents)

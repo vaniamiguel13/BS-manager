@@ -426,7 +426,36 @@ def test_grant_counts_only_the_eligible_part(money):
     assert client.post(f"/financas/financiamentos/{grant_id}/arquivar", data={"version": "1"}).status_code == 302
     assert client.get(f"{grant}/rubricas/nova").status_code == 409 and client.get(f"/financas/rubricas/{line_id}/editar").status_code == 409
     assert client.post("/despesas/empresa/nova", data=cost_form(grant_line_id=line_id)).status_code == 400
+    assert client.post(f"/financas/prazos/{deadline_id}/concluir", data={"version": "2"}).status_code == 409
     assert client.get(grant).status_code == 200 and "Reativar" in client.get(grant).text
+
+
+def test_losing_finance_access_hides_company_costs_created_before(money):
+    app, ids = money
+    client = login(app, "finance")
+    own_claim = claim(client, description="Meu almoço", supplier="Tasca Própria")
+    company_cost = cost(client, description="Fatura confidencial", supplier="Fornecedor Secreto", file=(io.BytesIO(PDF), "doc.pdf"))
+    with app.app_context():
+        AreaAccess.query.filter_by(user_id=ids["finance"]).delete()
+        db.session.commit()
+    assert client.get(f"/despesas/{company_cost}").status_code == 403
+    assert client.get(f"/despesas/{company_cost}/documento").status_code == 403
+    assert "Fatura confidencial" not in client.get("/pesquisar/?q=confidencial").text
+    assert "Fornecedor Secreto" not in client.get("/despesas/nova").text
+    assert client.get(f"/despesas/{own_claim}").status_code == 200
+    assert "Meu almoço" in client.get("/pesquisar/?q=almoço").text
+
+
+def test_replacing_an_expense_receipt_removes_the_previous_file(money):
+    app, _ids = money
+    client = login(app, "finance")
+    claim_id = claim(client, file=(io.BytesIO(PDF), "a.pdf"))
+    assert client.post(f"/despesas/{claim_id}/editar", data=claim_form(version="1", file=(io.BytesIO(PDF), "b.pdf"))).status_code == 302
+    cost_id = cost(client, file=(io.BytesIO(PDF), "c.pdf"))
+    assert client.post(f"/despesas/empresa/{cost_id}/editar", data=cost_form(version="1", file=(io.BytesIO(PDF), "d.pdf"))).status_code == 302
+    with app.app_context():
+        from app.models import StoredFile
+        assert sorted(item.name for item in StoredFile.query) == ["b.pdf", "d.pdf"]
 
 
 def test_the_database_refuses_impossible_expenses(money):
