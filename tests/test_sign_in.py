@@ -173,6 +173,27 @@ def test_another_phone_replaces_the_first(staff, phone):  # noqa: F811
     waiting = halfway(app)
     assert waiting.post("/login/codigo", data={"code": two_step._code(first, phone.step)}).status_code == 400
     assert waiting.post("/login/codigo", data={"code": phone.code()}).status_code == 302
+    # An unconfirmed phone replacement cannot be used to finish a pending second-step sign-in.
+    pending = halfway(app)
+    assert client.post(STEP, data={"action": "begin", "current_password": PASSWORD}).status_code == 302
+    phone.read(client.get(STEP).text)
+    assert pending.post("/login/codigo", data={"code": phone.code()}).status_code == 400
+
+
+def test_revoking_a_session_does_not_fail_when_seen_updates(staff, monkeypatch):  # noqa: F811
+    from flask import g
+    from app.services import authentication
+    app, ids = staff
+    client, start = login(app), utc_now()
+    monkeypatch.setattr("app.services.authentication.utc_now", lambda: start + timedelta(minutes=20))
+    with app.test_request_context("/"):
+        sign_in = SignIn.query.filter_by(user_id=ids["worker"]).one()
+        g.sign_in = sign_in
+        _ = sign_in.last_seen_at
+        # Simulate another device ending this session on a separate connection before seen() updates it.
+        with db.engine.begin() as connection:
+            connection.execute(SignIn.__table__.delete().where(SignIn.id == sign_in.id))
+        authentication.seen()
 
 
 def test_a_copy_of_the_database_gives_no_codes(staff, phone):  # noqa: F811

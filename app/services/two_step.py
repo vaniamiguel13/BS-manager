@@ -62,6 +62,8 @@ def _matches(user, typed):
 
 def accepts(user, typed):
     """Whether the person typed a valid code. A recovery code is used up."""
+    if user.two_step_since is None:
+        return False
     if _matches(user, typed):
         return True
     typed = ''.join(c for c in typed.lower() if c.isalnum())

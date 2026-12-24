@@ -108,6 +108,9 @@ def second_step(verified, typed):
         db.session.commit()
         return False, True
     db.session.refresh(user)
+    if not user.active or user.session_token != verified.stamp:
+        db.session.rollback()
+        return False, False
     valid = two_step.accepts(user, typed)
     _finish(attempt, valid, now)
     return valid, False
@@ -125,8 +128,9 @@ def start(user_id, stamp):
 
 def seen():
     """Note from time to time that this device is still in use."""
-    if utc_now() - g.sign_in.last_seen_at > SEEN_EVERY:
-        g.sign_in.last_seen_at = utc_now()
+    now = utc_now()
+    if now - g.sign_in.last_seen_at > SEEN_EVERY:
+        db.session.execute(db.update(SignIn).where(SignIn.id == g.sign_in.id).values(last_seen_at=now).execution_options(synchronize_session=False))
         db.session.commit()
 
 
