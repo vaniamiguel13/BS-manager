@@ -152,6 +152,17 @@ def test_two_people_editing_the_same_organisation(sales):
     assert second.post(path, data=organisation_form(name="Segundo", version=current)).status_code == 302
 
 
+def test_changing_only_the_tags_is_noticed_by_whoever_saves_next(sales):
+    app, _ = sales
+    first, second = login(app), login(app, "admin")
+    organisation_id = create(first, tags="rastreio")
+    path = f"/organizacoes/{organisation_id}/editar"
+    assert first.post(path, data=organisation_form(tags="rastreio, norte", version="1")).status_code == 302
+    assert second.post(path, data=organisation_form(tags="sul", version="1")).status_code == 409
+    with app.app_context():
+        assert db.session.get(Organisation, organisation_id).tags == ["norte", "rastreio"]
+
+
 def test_history_keeps_changes_but_not_personal_details(sales):
     app, _ = sales
     client = login(app)

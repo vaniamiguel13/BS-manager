@@ -376,6 +376,15 @@ def test_upgrade_turns_typed_names_into_projects(database_url):
         db.engine.dispose()
 
 
+def test_changing_only_the_people_is_noticed_by_whoever_saves_next(work):
+    app, ids = work
+    path, same = f"/projetos/{ids['portal']}/editar", {"name": "Portal", "lead_id": ids["worker"], "value": "1000", "version": 1}
+    assert login(app).post(path, data=project_form(ids["worker"], ids["other"], **same)).status_code == 302
+    assert login(app, "admin").post(path, data=project_form(ids["worker"], ids["seller"], **same)).status_code == 409
+    with app.app_context():
+        assert {person.id for person in db.session.get(Project, ids["portal"]).members} == {ids["worker"], ids["other"]}
+
+
 def test_simultaneous_membership_changes_do_not_mix(work):
     app, ids = work
     with app.app_context():

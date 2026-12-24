@@ -85,6 +85,7 @@ def set_tags(organisation, tags):
         return {}
     kept = {row.tag: row for row in organisation.tag_rows}
     organisation.tag_rows = [kept.get(tag) or OrganisationTag(tag=tag) for tag in tags]
+    history.touch(organisation)
     return {"tags": [", ".join(before), ", ".join(tags)]}
 
 

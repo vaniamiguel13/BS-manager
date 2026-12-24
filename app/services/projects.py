@@ -94,6 +94,7 @@ def set_members(project, people):
         return {}, 0
     gone = {member.id for member in project.members} - {person.id for person in people}
     project.members = people
+    history.touch(project)
     freed = 0
     if gone and project.id:
         for task in Task.query.filter(Task.project_id == project.id, Task.assignee_id.in_(gone), Task.status != Task.DONE):

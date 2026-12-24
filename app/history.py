@@ -2,6 +2,7 @@
 from datetime import date, datetime
 
 from flask_login import current_user
+from sqlalchemy.orm.attributes import flag_modified
 
 from . import db
 from .countries import COUNTRIES
@@ -96,6 +97,13 @@ def change(record, **values):
         setattr(record, name, value)
         changes[name] = None if name in private else [_plain(before), _plain(value)]
     return changes
+
+
+def touch(item):
+    """Count a change of related rows, such as tags, as a new version of the record. Otherwise a colleague saving
+    at the same moment would replace it without being told."""
+    if item.id is not None:
+        flag_modified(item, "name")
 
 
 def record(action, item, changes=None):
