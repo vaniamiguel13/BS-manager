@@ -7,14 +7,15 @@ import zipfile
 from datetime import date
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.exc import DatabaseError
 
 from app import db
-from app.models import AttendanceAudit, Expense, LeaveAudit, LeaveRequest, RecordChange, StaffRecord, StoredFile, TaskComment, User, WorkSession
+from app.models import AttendanceAudit, Expense, LeaveAudit, LeaveRequest, RecordChange, StaffRecord, StoredFile, TaskComment, TaskEntry, User, WorkSession
 from app.services import personal, settings
 from app.utils import today
 
+from conftest import add_project
 from test_notices import told
 from test_people import team  # noqa: F401
 from test_reports import account
@@ -83,6 +84,30 @@ def test_a_copy_has_what_the_person_wrote_and_nothing_secret_or_of_others(demo):
     client.set_cookie("bs_language", "en")
     english, _files = tables(client.get("/perfil/copia"))
     assert english["account"][0]["Email"] == email and len(english) == len(found) and "clock-ins" not in found
+
+
+def test_a_longer_copy_does_not_ask_the_database_for_the_same_names_again(staff):  # noqa: F811
+    app, ids = staff
+    client = login(app)
+    with app.app_context():
+        project_id, engine = add_project("Portal").id, db.engine
+        db.session.commit()
+
+    def queries_with(more):
+        with app.app_context():
+            db.session.add_all(TaskEntry(user_id=ids["worker"], date=date(2026, 3, 2), project_id=project_id, title="Trabalho", hours=1) for _ in range(more))
+            db.session.commit()
+        seen = []
+        listener = lambda *args: seen.append(args[2])  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        found = tables(client.get("/perfil/copia"))[0]["registo-de-trabalho"]
+        event.remove(engine, "before_cursor_execute", listener)
+        assert {row["Projeto"] for row in found} == {"Portal"}
+        return len(found), len(seen)
+
+    client.get("/perfil/copia")  # The first request also does things that happen once.
+    (few, before), (many, after) = queries_with(2), queries_with(30)
+    assert (few, many) == (2, 32) and before == after
 
 
 def test_the_copy_of_a_person_hides_the_leaving_checklist_that_people_prepare(team):  # noqa: F811

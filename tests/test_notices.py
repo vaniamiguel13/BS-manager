@@ -1,7 +1,6 @@
 """Notifications: who is told about what, when they count as read, and what each person chooses."""
 from datetime import date, datetime
 
-import pytest
 
 from app import db
 from app.models import Event, Expense, FollowUp, Notification, Organisation, Preference, Task, User

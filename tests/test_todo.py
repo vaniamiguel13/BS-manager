@@ -8,7 +8,6 @@ from app import db
 from app.models import ChecklistItem, Project, RecordChange, Task, TaskComment, TaskEntry, TaskMention, Timer, User
 from app.services import todo
 
-from conftest import add_project
 from test_customers import version
 from test_projects import DAY, words, work  # noqa: F401
 from test_resilience import login, staff  # noqa: F401

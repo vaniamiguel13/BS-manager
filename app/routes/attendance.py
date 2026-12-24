@@ -11,7 +11,7 @@ from .. import db, history as changes
 from ..csv_files import csv_response, csv_text
 from ..models import AttendanceAudit, AttendanceRequest, MonthClosure, RecordChange, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
-                               split_sessions, to_local, utc_now)
+                               to_local, utc_now)
 from ..services import attendance as operations, attendance_requests as proposals, hours, people
 from ..services.attendance import sessions_between, slices_between
 from ..utils import admin_required, parse_month, today

@@ -5,7 +5,6 @@ from threading import Barrier
 
 import pytest
 
-from app import db
 from app.models import Feedback
 from app.routes.releases import RELEASES
 

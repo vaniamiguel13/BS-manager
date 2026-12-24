@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from .. import db
 from ..attendance_time import period_bounds
-from ..models import Activity, AttendanceRequest, Expense, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, Payment, Project, Task, TaskEntry, User, WorkSession
+from ..models import Activity, AttendanceRequest, Expense, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, Project, Task, TaskEntry, User
 from . import customers, finance, hours, people, subscriptions
 
 WEEK = timedelta(days=7)

@@ -51,12 +51,14 @@ def _columns(model):
     return [column for column in inspect(model).column_attrs if column.key not in SECRET | OLD]
 
 
-def _value(item, attribute):
+def _value(item, attribute, names):
     value, column = getattr(item, attribute.key), attribute.columns[0]
     if value is not None and column.foreign_keys:
         table = next(iter(column.foreign_keys)).column.table
-        related = db.session.get(next(mapper.class_ for mapper in db.Model.registry.mappers if mapper.local_table is table), value)
-        value = getattr(related, "name", None) or getattr(related, "title", None) or value
+        if (table.name, value) not in names:
+            related = db.session.get(next(mapper.class_ for mapper in db.Model.registry.mappers if mapper.local_table is table), value)
+            names[table.name, value] = getattr(related, "name", None) or getattr(related, "title", None) or value
+        value = names[table.name, value]
     if value is not None and attribute.key.endswith(("_cents", "_units")):  # Kept as whole hundredths.
         return edit_money(value)
     if isinstance(value, (date, datetime)):
@@ -88,12 +90,12 @@ NAMES = {
 }
 
 
-def _table(model, items):
-    """A header and one line for each record."""
+def _table(model, items, names):
+    """A header and one line for each record. Names of related records are looked up once and kept in names."""
     columns, out = _columns(model), io.StringIO()
     writer = csv.writer(out, delimiter=";")
     writer.writerow([_(label(model, column.key)) for column in columns])
-    writer.writerows([_value(item, column) for column in columns] for item in items)
+    writer.writerows([_value(item, column, names) for column in columns] for item in items)
     return "\N{ZERO WIDTH NO-BREAK SPACE}" + out.getvalue()
 
 
@@ -127,11 +129,11 @@ def _files(person):
 
 def copy_for(person, own):
     """A ZIP with one table for each kind of record and every file."""
-    out = tempfile.TemporaryFile()
+    out, names = tempfile.TemporaryFile(), {}
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as pack:
         for name, model, items in _records(person, own):
             if items:
-                pack.writestr(f"{_(name)}.csv", _table(model, items))
+                pack.writestr(f"{_(name)}.csv", _table(model, items, names))
         for folder, file_id in list(_files(person)):
             stored = db.session.get(StoredFile, file_id)
             name = re.sub(r"[^\w. ()-]+", "-", stored.name)

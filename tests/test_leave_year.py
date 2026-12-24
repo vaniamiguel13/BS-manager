@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
 from app import db
-from app.models import AreaAccess, CompanyHoliday, LeaveCarryover, LeaveDocument, LeaveRequest, RecordChange, StoredFile, User
+from app.models import CompanyHoliday, LeaveCarryover, LeaveDocument, LeaveRequest, RecordChange, StoredFile, User
 from app.services import projects
 
 from test_customers import PDF

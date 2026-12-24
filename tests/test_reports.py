@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 
 from app import db
-from app.models import Expense, Invoice, LeaveRequest, Milestone, Opportunity, Organisation, Payment, Project, RecordChange, Task, TaskEntry, User
+from app.models import Expense, Invoice, Milestone, Opportunity, Organisation, Payment, Project, RecordChange, Task, TaskEntry, User
 from app.services import trail, weekly
 
 from test_hours import leave, work

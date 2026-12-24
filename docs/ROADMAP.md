@@ -383,6 +383,25 @@ for backups still has to be chosen, because it belongs to whoever runs the serve
 
 Data: `sign_in`, `recovery_code`, `backup_run`, `expense_category`.
 
+## Rounds after Release 9
+
+Each round first checks the whole app and fixes what it finds, then adds at most a few small
+improvements. Every improvement is written here with its reason before it is built.
+
+### Round 1: Checking everything (2026-12-24)
+
+| Check | Result |
+| --- | --- |
+| Who may open or send each of the 249 addresses, tried by nine kinds of visitor | As designed. It is now a test, and a new address fails until it has a rule |
+| Unusable values in every field, address and filter | One fault: an organisation that does not exist, sent with a meeting, gave a server error. It now gives a message |
+| Two years of invented data for about 40 people | Nearly every page answers in under 0.2 seconds. The copy of someone's data looked up the same names for every line, and no longer does |
+| Text left in Portuguese on English pages | None in 146 pages |
+| Accessibility rules (WCAG 2.2 A and AA), light and dark, desktop and phone | No problems found by the automated check |
+| Known vulnerabilities in the dependencies | None |
+
+The tests prepare their database once for each run instead of once for each test, so CI finishes
+sooner.
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

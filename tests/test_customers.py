@@ -488,7 +488,8 @@ def test_calendar_link_is_visible_only_with_access(sales):
     organisation_id = create(client, name="Hospital Discreto")
     assert f'value="{organisation_id}" selected' in client.get(f"/calendario/evento/novo?organizacao={organisation_id}").text
     data = {"title": "Visita", "start": "2027-01-04T10:00", "end": "2027-01-04T11:00", "organisation_id": organisation_id}
-    assert client.post("/calendario/evento", data={**data, "organisation_id": "999"}).status_code == 400
+    for unknown in ("999", "0", "x"):
+        assert client.post("/calendario/evento", data={**data, "organisation_id": unknown}).status_code == 400, unknown
     assert client.post("/calendario/evento", data=data).status_code == 302
     feed = "/calendario/eventos?start=2027-01-01&end=2027-02-01"
     assert next(item for item in client.get(feed).json if item["kind"] == "evento")["link"] == "Hospital Discreto"

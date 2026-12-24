@@ -187,7 +187,7 @@ def create_event(event_id=None):
         return _edit_page(event), 400
     organisations = _organisations(event)
     organisation_id = request.form.get("organisation_id", type=int)
-    if organisation_id and organisation_id not in [item.id for item in organisations or []]:
+    if request.form.get("organisation_id") and organisation_id not in [item.id for item in organisations or []]:
         flash("Escolha uma organização da lista.", "error")
         return _edit_page(event), 400
     repeats, repeats_until = request.form.get("repeats", ""), parse_date(request.form.get("repeats_until"))

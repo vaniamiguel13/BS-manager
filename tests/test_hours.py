@@ -5,7 +5,7 @@ import pytest
 
 from app import db
 from app.attendance_time import local_to_utc
-from app.models import AttendanceRequest, CompanyHoliday, LeaveRequest, MonthClosure, RecordChange, StaffRecord, User, WorkSession
+from app.models import AttendanceRequest, CompanyHoliday, LeaveRequest, MonthClosure, RecordChange, User, WorkSession
 from app.services import hours
 
 from test_people import team  # noqa: F401
