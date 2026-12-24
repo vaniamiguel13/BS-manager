@@ -157,3 +157,24 @@ def test_week_of_the_clock_change_and_new_year(work):  # noqa: F811
     assert send(client, cells(0, title="Email", d4="1"), address="/tarefas/semana?semana=2025-12-31").status_code == 302
     with app.app_context():
         assert [item.date for item in TaskEntry.query.order_by(TaskEntry.date)] == [date(2026, 1, 2), date(2026, 3, 29)]
+
+
+def test_template_tasks_and_duplicate_grid_lines_are_refused(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        template = add_project("Modelo base", ids["worker"], status="modelo")
+        db.session.flush()
+        template_task = Task(project_id=template.id, title="Passo modelo", created_by_id=ids["worker"])
+        db.session.add(template_task)
+        db.session.commit()
+        template_task_id = template_task.id
+    client = login(app)
+    # Neither the single-entry form nor the weekly grid accepts logging worked hours on a project template task.
+    assert client.get(f"/tarefas/nova?tarefa={template_task_id}").status_code == 409
+    assert client.post(f"/tarefas/nova?tarefa={template_task_id}", data={"title": "Passo modelo", "date": "2026-03-10", "hours": "1"}).status_code == 409
+    response = send(client, cells(0, task=template_task_id, d0="1"))
+    assert response.status_code == 400 and "Escolha um projeto da lista" in response.text
+    # Two identical lines in one weekly submission are rejected instead of creating duplicate entries.
+    dup = send(client, cells(0, project=ids["portal"], title="Reunião", d0="1"), cells(1, project=ids["portal"], title="Reunião", d0="2"))
+    assert dup.status_code == 400 and "Esta tarefa aparece repetida na grelha." in dup.text
+    assert recorded(app) == []

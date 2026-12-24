@@ -91,8 +91,11 @@ def edit(task_id=None):
     source = _get_own_or_admin(source_id) if source_id else None
     # The assigned task these hours belong to, when opened from it.
     planned = (task or source).task if task or source else db.session.get(Task, request.values.get("tarefa", 0, type=int))
-    if planned and not (task or source) and not todo.sees(current_user, planned):
-        abort(403)
+    if planned and not (task or source):
+        if not todo.sees(current_user, planned):
+            abort(403)
+        if planned.project and planned.project.is_template:
+            abort(409)
     offered = projects.choices(*(item.project for item in (task, source, planned) if item))
     page = {"task": task, "source": source, "planned": planned, "projects": offered, "default_date": today(), "submitted": submitted,
             "users": User.query.order_by(User.name).all() if current_user.is_admin else []}

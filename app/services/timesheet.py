@@ -50,18 +50,24 @@ def lines(user, monday, previous=False):
 
 def typed(form, user, monday, offered):
     """The submitted lines, with an error on every cell that cannot be saved. offered are the projects the person may choose."""
-    allowed, found, result = {project.id: project for project in offered}, entries(user.id, monday), []
+    allowed, found, seen, result = {project.id: project for project in offered}, entries(user.id, monday), set(), []
     for index in range(min(form.get("linhas", 0, type=int), 200)):
         task = db.session.get(Task, form.get(f"task-{index}", 0, type=int))
         project_id, title = form.get(f"project-{index}", type=int), form.get(f"title-{index}", "").strip()
         days = found.get((task.id, None, "") if task else (None, project_id, title))
         # A line without records yet needs the same access as a new record.
-        hidden = bool(task) and not days and not todo.sees(user, task)
+        hidden = bool(task) and not days and (not todo.sees(user, task) or bool(task.project and task.project.is_template))
         task = None if hidden else task
         project = next((item.project for items in days or () for item in items), None) if days else allowed.get(project_id)
         line = _line(task, project, title, days)
         if hidden or not days and (project_id and not task and project is None or len(title) > 200):
             line.error = "Escolha um projeto da lista e uma tarefa até 200 caracteres."
+        key = (task.id, None, "") if task else (None, project.id if project else None, title)
+        if not line.error and (task or title):
+            if key in seen:
+                line.error = "Esta tarefa aparece repetida na grelha."
+            else:
+                seen.add(key)
         for day, cell in enumerate(line.cells):
             value, before = form.get(f"h-{index}-{day}", "").strip(), form.get(f"o-{index}-{day}", "")
             if value == before or cell.several:

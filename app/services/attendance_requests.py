@@ -92,6 +92,7 @@ def review(actor_id, proposal, decision, note, version):
     notices.settle(f'correction:{proposal.id}')
     if actor_id != proposal.user_id:
         day = to_local(proposal.start)
-        # The same key as the correction itself, so one decision is told once.
-        notices.tell([proposal.user], Notification.DECISION, f'attendance:{proposal.session_id or proposal.id}', 'A correção da picagem foi aprovada: {date}' if decision == 'aprovar' else 'A correção da picagem foi rejeitada: {date}',
+        # Approvals share the correction key so one decision is told once; rejections keep their own key.
+        key = f'attendance:{proposal.session_id}' if decision == 'aprovar' else f'correction-decision:{proposal.id}'
+        notices.tell([proposal.user], Notification.DECISION, key, 'A correção da picagem foi aprovada: {date}' if decision == 'aprovar' else 'A correção da picagem foi rejeitada: {date}',
                      'attendance.index', {'mes': f'{day:%Y-%m}'}, date=notices.on_day(day))
