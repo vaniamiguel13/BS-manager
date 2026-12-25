@@ -240,6 +240,7 @@ def confirm(user, first, version):
     if item.is_open:
         _store("confirmou", item, status=MonthClosure.CONFIRMED, days=_days(user, first), confirmed_at=utc_now())
         month = f"{first:%Y-%m}"
+        notices.settle(f"month:{month}", f"reopened:{month}", user_ids=[user.id])
         notices.tell(notices.administrators(user), Notification.DECIDE, f"confirmed:{user.id}:{month}", "{name} confirmou as horas de {month}", "attendance.sheet", {"user": user.id, "mes": month},
                      name=user.name, month=f"{first:%m/%Y}")
 
@@ -253,7 +254,9 @@ def close(user, first, actor, version):
         attendance.reopen(item)
         return False
     _store("fechou", item, status=MonthClosure.CLOSED, days=snapshot, closed_at=utc_now(), closed_by_id=actor.id)
-    notices.settle(f"confirmed:{user.id}:{first:%Y-%m}")
+    month = f"{first:%Y-%m}"
+    notices.settle(f"confirmed:{user.id}:{month}")
+    notices.settle(f"month:{month}", f"reopened:{month}", user_ids=[user.id])
     return True
 
 

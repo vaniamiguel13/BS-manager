@@ -17,6 +17,8 @@ def settle(invoice, day):
         history.save(charge, paid_on=done_on)
     if invoice.balance_cents == 0:
         notices.settle(f"invoice-late:{invoice.id}", *(f"charge-late:{charge.id}" for charge in invoice.charges))
+    elif invoice.due_on >= day:
+        notices.settle(f"invoice-late:{invoice.id}")
     db.session.flush()
 
 

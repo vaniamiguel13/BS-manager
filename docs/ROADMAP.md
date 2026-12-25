@@ -652,6 +652,13 @@ sooner.
 | Cross-admin deadlocks on `User` row locks (`close_month`, `attendance.correct`, `admin.new_link`) | Reproduced 8/8 PostgreSQL 17 deadlocks each (`FOR UPDATE` on `user` blocking `FOR KEY SHARE` from `month_closure.closed_by_id`, `attendance_audit.actor_id`, `work_session.edited_by_id`, and `record_change.actor_id`) and eliminated them by using `FOR NO KEY UPDATE` (`key_share=True`) across all `User` row locks (`attendance.lock_users`, `people.lock_team`, `admin.edit_user`, `admin._other_account`, `settings.anonymise`, `authentication.second_step`, and `auth` profile/2FA/password flows). |
 | Admin review lists and audit history queries | Eager-loaded `LeaveRequest.user` in `leave.waiting`, `AttendanceRequest.user`/`session` in `attendance_requests.waiting`, `WorkSession.edited_by` in `attendance.sessions_between`, `AttendanceRequest.reviewer` in `attendance.page`, and audit `actor` in `leave._history` and `attendance.history`. |
 
+### Round 35: Immediate notice settlement for month confirmation/closure and resolved or postponed deadlines (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Month confirmation and reopened-month notifications | Settled `month:{YYYY-MM}` and `reopened:{YYYY-MM}` for the employee immediately in `hours.confirm()` and `hours.close()`, preventing sticky unread `reopened:` decision notices after re-confirming. |
+| Renewed certificates and postponed deadlines | Settled superseded/extended `training:`/`certificate:` notices in `people.edit_training`, and settled `deadline:`, `milestone:`, `bill:`, `invoice-late:`, `step:`, and `task-due:` notices immediately when their due date is moved outside the alert window. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

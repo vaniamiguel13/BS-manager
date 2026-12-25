@@ -1,4 +1,6 @@
 """Projects: people, dates, milestones, results and workload."""
+from datetime import timedelta
+
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
@@ -199,7 +201,10 @@ def edit_milestone(project_id=None, milestone_id=None):
     if form.submitted is not None:
         values = {"title": form.text("title", 200, required=True), "due_on": form.date("due_on", required=True)}
         if form.accepted(item and item.version):
-            history.save(item or Milestone(project_id=project.id), **values)
+            saved = item or Milestone(project_id=project.id)
+            history.save(saved, **values)
+            if item and saved.due_on > today() + timedelta(days=7):
+                notices.settle(f"milestone:{saved.id}")
             return done("Marco guardado.", project, "marcos")
     return form_page(form, "_milestone", _("Editar marco") if item else _("Novo marco"), url_for("projects.show", project_id=project.id, _anchor="marcos"), subtitle=project.name)
 

@@ -553,3 +553,70 @@ def test_announcement_deletion_preserves_training_notices_and_people_document_se
         manager_id=ids["worker"], contract="semtermo", starts_on="2025-01-01", contract_ends_on="", probation_ends_on="", version=rec_ver,
     )).status_code == 302
     assert not any("Fim do contrato" in text or "período experimental" in text or "não tem conta ativa" in text for _k, text in told(app, ids["hr"]))
+
+
+def test_confirming_month_and_postponing_or_renewing_deadlines_settle_notices_immediately(team):  # noqa: F811
+    from datetime import timezone
+    from app.models import FollowUp, Grant, GrantDeadline, Invoice, Milestone, Organisation, Project, Training, WorkSession
+
+    app, ids = team
+    admin, mate, hr, finance = login(app, "admin"), login(app, "mate"), login(app, "hr"), login(app, "finance")
+    with app.app_context():
+        # Month confirmation + reopened notice for February 2026 (today in fixture is 2026-03-10).
+        db.session.add(WorkSession(user_id=ids["mate"], start=datetime(2026, 2, 10, 9, tzinfo=timezone.utc), end=datetime(2026, 2, 10, 17, tzinfo=timezone.utc)))
+        # Expiring certificate that will be renewed by a newer entry of the same course.
+        tr = Training(user_id=ids["mate"], title="ISO 13485", provider="APCER", done_on=date(2025, 3, 1), expires_on=date(2026, 4, 1))
+        # Grant deadline, company bill, overdue invoice, milestone, follow-up, task due today.
+        grant = Grant(name="PRR", funder="ANI", starts_on=date(2026, 1, 1), ends_on=date(2027, 12, 31))
+        org = Organisation(name="Hospital Norte")
+        proj = Project(name="Projeto Alfa", status=Project.ACTIVE, lead_id=ids["admin"], members=[db.session.get(User, ids["admin"]), db.session.get(User, ids["mate"])])
+        db.session.add_all([tr, grant, org, proj])
+        db.session.flush()
+        deadline = GrantDeadline(grant_id=grant.id, title="Relatório intercalar", due_on=date(2026, 3, 25))
+        bill = Expense(kind=Expense.COMPANY, description="Aluguer servidor", category="software", spent_on=date(2026, 3, 1), due_on=date(2026, 3, 12), total_cents=10000, vat_cents=0, vat_rate="0", status=Expense.APPROVED, person_id=ids["finance"])
+        inv = Invoice(number="FT 2026/99", organisation_id=org.id, issued_on=date(2026, 2, 1), due_on=date(2026, 3, 5), net_cents=10000, vat_rate="0", vat_cents=0, total_cents=10000, paid_cents=0)
+        ms = Milestone(project_id=proj.id, title="Entrega v1", due_on=date(2026, 3, 14))
+        step = FollowUp(organisation_id=org.id, title="Confirmar proposta", due_on=date(2026, 3, 10), assignee_id=ids["admin"])
+        task = Task(title="Rever contrato", project_id=proj.id, assignee_id=ids["mate"], created_by_id=ids["admin"], due_on=date(2026, 3, 10))
+        db.session.add_all([deadline, bill, inv, ms, step, task])
+        db.session.commit()
+        deadline_id, bill_id, inv_id, ms_id, step_id, task_id, org_id, proj_id = deadline.id, bill.id, inv.id, ms.id, step.id, task.id, org.id, proj.id
+
+    # Trigger daily notices for all actors.
+    for client in (admin, mate, hr, finance):
+        assert client.get("/").status_code == 200
+    assert any("02/2026" in text for _k, text in told(app, ids["mate"]))
+    assert any("ISO 13485" in text for _k, text in told(app, ids["mate"])) and any("ISO 13485" in text for _k, text in told(app, ids["hr"]))
+    assert any("Relatório intercalar" in text for _k, text in told(app, ids["finance"]))
+    assert any("Aluguer servidor" in text for _k, text in told(app, ids["finance"]))
+    assert any("FT 2026/99" in text for _k, text in told(app, ids["finance"]))
+    assert any("Entrega v1" in text for _k, text in told(app, ids["admin"]))
+    assert any("Confirmar proposta" in text for _k, text in told(app, ids["admin"]))
+    assert any("Rever contrato" in text for _k, text in told(app, ids["mate"]))
+
+    # Confirm -> reopen -> confirm again: both month: and reopened: notices settle immediately.
+    assert mate.post("/picagens/folha/confirmar", data={"mes": "2026-02"}).status_code == 302
+    assert not any("02/2026" in text for _k, text in told(app, ids["mate"]))
+    assert admin.post("/picagens/folha/reabrir", data={"mes": "2026-02", "user": ids["mate"], "version": 1}).status_code == 302
+    assert any("02/2026" in text for _k, text in told(app, ids["mate"]))
+    assert mate.post("/picagens/folha/confirmar", data={"mes": "2026-02", "version": 2}).status_code == 302
+    assert not any("02/2026" in text for _k, text in told(app, ids["mate"]))
+
+    # Renewing the certificate settles the superseded expiring training/certificate notices.
+    assert mate.post(f"/equipa/{ids['mate']}/formacao/nova", data={"title": "ISO 13485", "provider": "APCER", "done_on": "2026-03-09", "expires_on": "2027-03-09"}).status_code == 302
+    assert not any("ISO 13485" in text for _k, text in told(app, ids["mate"]))
+    assert not any("ISO 13485" in text for _k, text in told(app, ids["hr"]))
+
+    # Postponing deadline, bill, invoice, milestone, follow-up and task settles each notice right away.
+    assert finance.post(f"/financas/prazos/{deadline_id}/editar", data={"title": "Relatório intercalar", "due_on": "2026-06-01", "version": 1}).status_code == 302
+    assert not any("Relatório intercalar" in text for _k, text in told(app, ids["finance"]))
+    assert finance.post(f"/despesas/empresa/{bill_id}/editar", data={"description": "Aluguer servidor", "supplier": "", "category": "software", "spent_on": "2026-03-01", "due_on": "2026-04-20", "total": "100,00", "vat_rate": "0", "version": 1}).status_code == 302
+    assert not any("Aluguer servidor" in text for _k, text in told(app, ids["finance"]))
+    assert finance.post(f"/faturas/{inv_id}/editar", data={"number": "FT 2026/99", "organisation_id": org_id, "issued_on": "2026-02-01", "due_on": "2026-03-31", "net": "100,00", "vat_rate": "0", "version": 1}).status_code == 302
+    assert not any("FT 2026/99" in text for _k, text in told(app, ids["finance"]))
+    assert admin.post(f"/projetos/marcos/{ms_id}/editar", data={"title": "Entrega v1", "due_on": "2026-04-20", "version": 1}).status_code == 302
+    assert not any("Entrega v1" in text for _k, text in told(app, ids["admin"]))
+    assert admin.post(f"/organizacoes/passos/{step_id}/editar", data={"title": "Confirmar proposta", "due_on": "2026-03-25", "assignee_id": ids["admin"], "version": 1}).status_code == 302
+    assert not any("Confirmar proposta" in text for _k, text in told(app, ids["admin"]))
+    assert mate.post(f"/a-fazer/{task_id}/editar", data={"title": "Rever contrato", "project_id": proj_id, "assignee_id": ids["mate"], "status": "porfazer", "priority": "normal", "due_on": "2026-03-25", "version": 1}).status_code == 302
+    assert not any("Rever contrato" in text for _k, text in told(app, ids["mate"]))

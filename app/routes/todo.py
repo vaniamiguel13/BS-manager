@@ -133,6 +133,8 @@ def edit(task_id=None):
             db.session.flush()
             if existed:
                 todo.prune_notices(task)
+                if task.due_on is None or task.due_on > today():
+                    notices.settle(f"task-due:{task.id}")
             if task.assignee_id != before:
                 todo.handed(task, current_user)
             return done(message, task)

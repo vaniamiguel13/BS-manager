@@ -366,6 +366,8 @@ def edit_company(expense_id=None):
                 bank.match(line, "expense", expense, current_user, day)
             elif expense.paid_on:
                 expenses.repaid(expense)
+            elif expense.due_on is None or expense.due_on > day + timedelta(days=7):
+                notices.settle(f"bill:{expense.id}")
             _warn(expense)
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Editar despesa") if expense else _("Nova despesa da empresa"), part="expenses/_company.html", upload=True,

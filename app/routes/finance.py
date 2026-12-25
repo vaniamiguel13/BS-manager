@@ -352,7 +352,10 @@ def edit_deadline(grant_id=None, deadline_id=None):
     if form.submitted is not None:
         values = {"title": form.text("title", 200, required=True), "due_on": form.date("due_on", required=True)}
         if form.accepted(deadline and deadline.version):
-            history.save(deadline or GrantDeadline(grant_id=found.id), **values)
+            saved = deadline or GrantDeadline(grant_id=found.id)
+            history.save(saved, **values)
+            if deadline and saved.due_on > today() + timedelta(days=30):
+                notices.settle(f"deadline:{saved.id}")
             return done("Prazo guardado.", "finance.grant", grant_id=found.id)
     return form_page(form, "_deadline", _("Editar prazo") if deadline else _("Novo prazo"), url_for("finance.grant", grant_id=found.id), subtitle=found.name)
 

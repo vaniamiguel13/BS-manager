@@ -300,6 +300,8 @@ def edit_step(organisation_id=None, step_id=None):
             db.session.flush()
             if step.assignee_id != before:
                 notices.settle(f"step-given:{step.id}", f"step:{step.id}")
+            elif step.due_on > today():
+                notices.settle(f"step:{step.id}")
             if step.assignee_id not in (before, current_user.id):
                 notices.tell([step.assignee], Notification.TASK, f"step-given:{step.id}", "{name} deu-lhe um próximo passo com {organisation}: {title}", "customers.show",
                              {"organisation_id": organisation.id, "_anchor": "passos"}, name=current_user.name, organisation=organisation.name, title=step.title)

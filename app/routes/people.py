@@ -202,10 +202,14 @@ def edit_training(user_id=None, training_id=None):
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(item and item.version):
             replaced = item.file if item and stored else None
-            history.save(item or Training(user_id=person.id), **values, **({"file": stored} if stored else {}))
+            saved = item or Training(user_id=person.id)
+            history.save(saved, **values, **({"file": stored} if stored else {}))
+            db.session.flush()
             if replaced:
-                db.session.flush()
                 db.session.delete(replaced)
+            expiring = {row.id for row in people.expiring_training(today(), person)}
+            settled = [key for row in Training.query.filter_by(user_id=person.id) if row.id not in expiring for key in (f"training:{row.id}", f"certificate:{row.id}")]
+            notices.settle(*settled)
             return done("Formação guardada.", person, "formacao")
     return form_page(form, "_training", _("Editar formação") if item else _("Nova formação"), url_for("people.show", user_id=person.id, _anchor="formacao"), item=item, subtitle=person.name, upload=True)
 
