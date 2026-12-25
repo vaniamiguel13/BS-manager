@@ -600,6 +600,7 @@ sooner.
 | Obsolete unpaid subscription charges removed during charge sync | Forget `charge-late:` notifications when `sync_charges` deletes an unpaid charge that is no longer expected. |
 | Administrator two-step reset during an unconfirmed phone relink | Clear `two_step_salt` and revoke active sessions even when `two_step_since` is not yet confirmed. |
 | Customer CSV import with repeated tax numbers and CRM detail page queries | Deduplicate rows sharing a tax number within the same CSV file onto one organisation, and eager-load `Activity.author`, `Event.created_by` and `RecordChange.actor` on `/organizacoes/<id>`. |
+| Bank-line expense race, recurring-cost bill notices, demoted-admin mentions, project merge notices and weekly template counts | Reject creating a company expense from an already-handled or non-debit bank line with `409`, settle `bill:` notices when `edit_company` marks a bill paid, forget `bill:` notices for deleted future recurring expenses on refill, prune inaccessible task/mention notices on admin demotion, forget stale milestone/template notices on project merge, exclude template tasks and milestones from weekly work totals, and skip removed files in the accountant ZIP stream. |
 
 ## Defaults
 

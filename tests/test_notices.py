@@ -458,3 +458,51 @@ def test_settling_or_removing_business_and_people_records_clears_their_date_noti
                           ("admin", "FT 2026/1"), ("admin", "Alojamento"), ("admin", "Relatório intercalar"),
                           ("mate", "Segurança Clínica"), ("hr", "Segurança Clínica"), ("hr", "Lista de entrada"), ("hr", "Portátil X")):
         assert not unread(who, fragment), (who, fragment)
+
+
+def test_admin_demotion_and_project_merge_clear_inaccessible_or_stale_notices(team):  # noqa: F811
+    from test_reports import account
+    from app.models import Milestone, Project
+
+    app, ids = team
+    admin, worker = login(app, "admin"), login(app)
+    with app.app_context():
+        second_admin = User(name="Boss Two", email="boss2@example.invalid", is_admin=True)
+        second_admin.set_password("synthetic-password-123")
+        db.session.add(second_admin)
+        db.session.flush()
+        second_id = second_admin.id
+        member_project = Project(name="Projeto Comum", status=Project.ACTIVE, lead_id=ids["worker"],
+                                 members=[db.session.get(User, ids["worker"]), second_admin])
+        private_project = Project(name="Projeto Privado", status=Project.ACTIVE, lead_id=ids["worker"],
+                                  members=[db.session.get(User, ids["worker"])])
+        template = Project(name="Modelo Base", status=Project.TEMPLATE, lead_id=ids["admin"],
+                           members=[db.session.get(User, ids["admin"])])
+        other_project = Project(name="Projeto Antigo", status=Project.ACTIVE, lead_id=ids["mate"],
+                                members=[db.session.get(User, ids["mate"])])
+        db.session.add_all([member_project, private_project, template, other_project])
+        db.session.flush()
+        milestone = Milestone(project_id=other_project.id, title="Marco Antigo", due_on=date(2026, 3, 12))
+        db.session.add(milestone)
+        db.session.commit()
+        member_pid, private_pid, template_id, other_pid = member_project.id, private_project.id, template.id, other_project.id
+
+    # Mention Boss Two on both a project they belong to and one they do not belong to.
+    t_member = new_task(worker, title="Tarefa Comum", project_id=member_pid, assignee_id=ids["worker"])
+    t_private = new_task(worker, title="Tarefa Privada", project_id=private_pid, assignee_id=ids["worker"])
+    t_other = new_task(login(app, "mate"), title="Tarefa Antiga", project_id=other_pid, assignee_id=ids["mate"], due_on="2026-03-10")
+    assert worker.post(f"/a-fazer/{t_member}/comentarios", data={"body": "Ver @Boss Two"}).status_code == 302
+    assert worker.post(f"/a-fazer/{t_private}/comentarios", data={"body": "Ver @Boss Two"}).status_code == 302
+    assert login(app, "mate").get("/").status_code == 200
+    assert any("Tarefa Privada" in text for _k, text in told(app, second_id, unread=False))
+    assert any("Tarefa Comum" in text for _k, text in told(app, second_id, unread=False))
+    assert any("Marco Antigo" in text for _k, text in told(app, ids["mate"], unread=False))
+
+    # Demoting Boss Two removes the mention on the non-member project while keeping the member project mention.
+    assert admin.post(f"/admin/utilizadores/{second_id}", data=account(name="Boss Two", email="boss2@example.invalid", is_admin="")).status_code == 302
+    assert not any("Tarefa Privada" in text for _k, text in told(app, second_id, unread=False))
+    assert any("Tarefa Comum" in text for _k, text in told(app, second_id, unread=False))
+
+    # Merging Projeto Antigo into Modelo Base clears Mate's milestone and task notices.
+    assert admin.post(f"/projetos/{template_id}/juntar", data={"other_id": other_pid, "confirmed": "1", "version": 1}).status_code == 302
+    assert not any("Marco Antigo" in text or "Tarefa Antiga" in text for _k, text in told(app, ids["mate"], unread=False))

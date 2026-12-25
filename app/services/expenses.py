@@ -131,8 +131,12 @@ def bring_up_to_date(day):
 
 def refill(cost, day):
     """Replace the coming costs after a change. What is due, paid or already has a document stays."""
-    Expense.query.filter(Expense.recurring_id == cost.id, Expense.spent_on > day, Expense.paid_on.is_(None), Expense.file_id.is_(None),
-                         Expense.status == Expense.APPROVED).delete(synchronize_session=False)
+    coming = Expense.query.filter(Expense.recurring_id == cost.id, Expense.spent_on > day, Expense.paid_on.is_(None), Expense.file_id.is_(None),
+                                  Expense.status == Expense.APPROVED)
+    gone = [item_id for item_id, in coming.with_entities(Expense.id)]
+    if gone:
+        notices.forget(*(f"bill:{item_id}" for item_id in gone))
+        coming.delete(synchronize_session=False)
     if cost.filled_until is not None:
         cost.filled_until = min(cost.filled_until, day)
         db.session.flush()

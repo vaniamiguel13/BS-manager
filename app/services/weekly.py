@@ -76,10 +76,11 @@ def _within(column, first, following):
 
 def _work(first, following):
     logged = db.session.query(db.func.sum(TaskEntry.hours)).filter(TaskEntry.date >= first, TaskEntry.date < following).scalar()
+    real_task = ~Task.project.has(Project.status == Project.TEMPLATE)
     yield "Horas no registo de trabalho", "hours", logged or 0
-    yield "Tarefas criadas", "", _count(Task.id, _within(Task.created_at, first, following))
-    yield "Tarefas concluídas", "", _count(Task.id, _within(Task.done_at, first, following))
-    yield "Marcos cumpridos", "", _count(Milestone.id, Milestone.done_on >= first, Milestone.done_on < following)
+    yield "Tarefas criadas", "", _count(Task.id, real_task, _within(Task.created_at, first, following))
+    yield "Tarefas concluídas", "", _count(Task.id, real_task, _within(Task.done_at, first, following))
+    yield "Marcos cumpridos", "", _count(Milestone.id, ~Milestone.project.has(Project.status == Project.TEMPLATE), Milestone.done_on >= first, Milestone.done_on < following)
 
 
 def _projects(monday):

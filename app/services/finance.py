@@ -214,8 +214,9 @@ def accountant_pack(first, last, day):
             for path, stored_id in documents:
                 # One document in memory at a time.
                 data = db.session.scalar(db.select(StoredFile.data).where(StoredFile.id == stored_id))
-                archive.writestr(zipfile.ZipInfo(path, stamp), data)
-                yield chunks.take()
+                if data is not None:
+                    archive.writestr(zipfile.ZipInfo(path, stamp), data)
+                    yield chunks.take()
         yield chunks.take()
 
     return stream()

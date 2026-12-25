@@ -227,8 +227,8 @@ def test_reports_offer_printing_and_say_whose_they_are(team, path):  # noqa: F81
     assert 'class="print-head"' in page.text or "print-title" in page.text or path in ("/picagens/folha", "/ferias/mapa")
 
 
-def test_weekly_report_excludes_template_tasks_from_late_count(team):  # noqa: F811
-    from app.models import Project, Task
+def test_weekly_report_excludes_template_tasks_and_milestones(team):  # noqa: F811
+    from app.models import Milestone, Project, Task
     app, ids = team
     with app.app_context():
         admin = db.session.get(User, ids["admin"])
@@ -237,9 +237,16 @@ def test_weekly_report_excludes_template_tasks_from_late_count(team):  # noqa: F
         db.session.add_all([template, active])
         db.session.flush()
         db.session.add_all([
-            Task(project_id=template.id, title="Passo antigo", due_on=date(2026, 3, 1), created_by_id=admin.id),
-            Task(project_id=active.id, title="Tarefa em atraso", due_on=date(2026, 3, 1), created_by_id=admin.id),
+            Task(project_id=template.id, title="Passo antigo", due_on=date(2026, 3, 1), created_by_id=admin.id, created_at=datetime(2026, 3, 9, 10, tzinfo=timezone.utc)),
+            Task(project_id=template.id, title="Passo feito", status=Task.DONE, done_at=datetime(2026, 3, 9, 11, tzinfo=timezone.utc), created_by_id=admin.id, created_at=datetime(2026, 3, 9, 10, tzinfo=timezone.utc)),
+            Task(project_id=active.id, title="Tarefa em atraso", due_on=date(2026, 3, 1), created_by_id=admin.id, created_at=datetime(2026, 3, 9, 10, tzinfo=timezone.utc)),
+            Milestone(project_id=template.id, title="Marco modelo", due_on=date(2026, 3, 10), done_on=date(2026, 3, 9)),
+            Milestone(project_id=active.id, title="Marco real", due_on=date(2026, 3, 10), done_on=date(2026, 3, 9)),
         ])
         db.session.commit()
         report = weekly.report(date(2026, 3, 9), admin, date(2026, 3, 10))
         assert report.now.late_tasks == 1
+        work = {name: now for name, _unit, now, _before in report.work}
+        assert work["Tarefas criadas"] == 1
+        assert work["Tarefas concluídas"] == 0
+        assert work["Marcos cumpridos"] == 1

@@ -450,3 +450,69 @@ def test_bank_reconciliation_queries_stay_constant_as_movements_grow(books):
         for line in all_lines:
             assert [(k, r.id) for k, r in batched[line.id]] == [(k, r.id) for k, r in bank.suggestions(line)]
     assert measure("/financas/banco") == before
+
+
+def test_bank_line_expense_rejects_already_handled_line_and_edit_settles_bill_notice(money):  # noqa: F811
+    from app.models import Notification, RecurringCost, StoredFile, User
+    import zipfile
+
+    app, ids = money
+    client = login(app, "finance")
+    import_text(client, STATEMENT)
+    commission, _again, _purchase, transfer = [item for item, in lines(app, "id")]
+    # Ignore commission concurrently, then try to create an expense from it: must 409 without duplicating an expense.
+    assert client.post(f"/financas/banco/{commission}/ignorar", data={"version": "1", "reason": "Duplicado"}).status_code == 302
+    form = cost_form(linha=commission, total="1", spent_on="2026-03-02", paid_on="2026-03-02", category="servicos", vat_rate="0")
+    assert client.get(f"/despesas/empresa/nova?linha={commission}").status_code == 409
+    assert client.post("/despesas/empresa/nova", data=form).status_code == 409
+    assert client.get(f"/despesas/empresa/nova?linha={transfer}").status_code == 409
+    assert client.get("/despesas/empresa/nova?linha=999999").status_code == 409
+    with app.app_context():
+        assert Expense.query.count() == 0
+
+    # Marking a company bill as paid via edit_company settles its bill reminder; refilling a recurring cost forgets deleted bills' notices.
+    with app.app_context():
+        bill = Expense(kind=Expense.COMPANY, person_id=ids["finance"], description="Licença anual", category="software",
+                       spent_on=date(2026, 3, 1), due_on=date(2026, 3, 12), total_cents=5000, vat_rate="23", vat_cents=935, status=Expense.APPROVED)
+        cost = RecurringCost(description="Servidor mensal", supplier="Cloud", category="software", interval="mensal",
+                             starts_on=date(2026, 3, 12), payment_days=0, total_cents=2000, vat_rate="23", vat_cents=374, created_by_id=ids["finance"])
+        db.session.add_all([bill, cost])
+        db.session.commit()
+        bill_id, cost_id = bill.id, cost.id
+    assert client.get("/despesas/empresa").status_code == 200  # Fills recurring cost for 2026-03-12.
+    with app.app_context():
+        db.session.get(User, ids["finance"]).notified_on = None
+        db.session.commit()
+    assert client.get("/").status_code == 200
+    with app.app_context():
+        rec_expense = Expense.query.filter_by(recurring_id=cost_id).one()
+        assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"bill:{bill_id}:"), Notification.read_at.is_(None)).count() == 1
+        assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"bill:{rec_expense.id}:"), Notification.read_at.is_(None)).count() == 1
+        rec_id = rec_expense.id
+    # Edit bill to set paid_on -> bill reminder settled.
+    assert client.post(f"/despesas/empresa/{bill_id}/editar", data=cost_form(
+        description="Licença anual", category="software", total="50", vat_rate="23", spent_on="2026-03-01", due_on="2026-03-12", paid_on="2026-03-10", version="1"
+    )).status_code == 302
+    # Edit recurring cost to trigger refill -> deleted future expense's bill notice forgotten.
+    assert client.post(f"/financas/recorrentes/{cost_id}/editar", data={
+        "description": "Servidor mensal", "supplier": "Cloud", "category": "software", "interval": "mensal",
+        "starts_on": "2026-03-15", "payment_days": "0", "total": "25", "vat_rate": "23", "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"bill:{bill_id}:"), Notification.read_at.is_(None)).count() == 0
+        assert Notification.query.filter(Notification.key.startswith(f"bill:{rec_id}:")).count() == 0
+
+    # Accountant pack tolerates a document removed mid-stream without crashing.
+    with app.app_context():
+        stored = StoredFile(name="recibo.pdf", content_type="application/pdf", data=b"%PDF-1.4\n", size=9, uploaded_by_id=ids["finance"])
+        db.session.add(stored)
+        db.session.flush()
+        db.session.get(Expense, bill_id).file_id = stored.id
+        db.session.commit()
+        stream = finance.accountant_pack(date(2026, 3, 1), date(2026, 3, 31), date(2026, 3, 10))
+        # Simulate file removal before the ZIP stream reads document bytes.
+        db.session.get(Expense, bill_id).file_id = None
+        db.session.delete(db.session.get(StoredFile, stored.id))
+        db.session.commit()
+        archive = zipfile.ZipFile(io.BytesIO(b"".join(stream)))
+        assert "despesas.csv" in archive.namelist()

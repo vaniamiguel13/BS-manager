@@ -7,7 +7,7 @@ from sqlalchemy.dialects import postgresql, sqlite
 from .. import db
 from ..attendance_time import to_local, utc_now
 from ..i18n import gettext as _
-from ..models import AttendanceRequest, LeaveRequest, Notification, Preference, User
+from ..models import AttendanceRequest, LeaveRequest, Notification, Preference, ProjectMember, Task, User
 
 # Notifications already read are removed after some days, and any other after more.
 READ_DAYS, ALL_DAYS = 60, 180
@@ -150,6 +150,23 @@ def start_over(user):
     if not user.can("comercial"):
         gone.append(Notification.key.startswith("step-given:", autoescape=True))
     Notification.query.filter(Notification.user_id == user.id, db.or_(*gone)).delete(synchronize_session=False)
+    if not user.is_admin:
+        held = Notification.query.filter(Notification.user_id == user.id, Notification.kind.in_((Notification.TASK, Notification.MENTION))).all()
+        by_task = {}
+        for item in held:
+            parts = item.key.split(":")
+            if parts[0] in ("task", "mention") and len(parts) >= 2 and parts[1].isdigit():
+                by_task.setdefault(int(parts[1]), []).append(item.id)
+        if by_task:
+            member_of = db.select(ProjectMember.project_id).where(ProjectMember.user_id == user.id)
+            allowed = set(db.session.scalars(db.select(Task.id).where(
+                Task.id.in_(by_task),
+                db.or_(db.and_(Task.project_id.is_(None), db.or_(Task.created_by_id == user.id, Task.assignee_id == user.id)),
+                       Task.project_id.in_(member_of)),
+            )))
+            drop = [nid for task_id, nids in by_task.items() if task_id not in allowed for nid in nids]
+            if drop:
+                Notification.query.filter(Notification.id.in_(drop)).delete(synchronize_session=False)
     user.notified_on = None
 
 

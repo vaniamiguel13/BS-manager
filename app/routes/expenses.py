@@ -328,10 +328,11 @@ def edit_company(expense_id=None):
     else:
         initial = {"spent_on": day, "vat_rate": settings.get(settings.VAT_RATE)}
         # A movement of the bank statement can start a new expense, already paid.
-        line = db.session.get(BankLine, request.values.get("linha", 0, type=int), with_for_update=True if request.method == "POST" else None, populate_existing=True)
-        if line and (line.amount_cents > 0 or line.state != "porconferir"):
-            line = None
-        if line:
+        line_id = request.values.get("linha", type=int)
+        if line_id:
+            line = db.session.get(BankLine, line_id, with_for_update=True if request.method == "POST" else None, populate_existing=True)
+            if line is None or line.amount_cents >= 0 or line.state != "porconferir":
+                abort(409)
             initial |= {"description": line.description[:200], "spent_on": line.booked_on, "paid_on": line.booked_on, "total": edit_money(-line.amount_cents)}
     lines, offered = _grant_lines(expense and expense.grant_line_id), project_choices(expense and expense.project)
     categories = ExpenseCategory.offered(expense and expense.category)
@@ -360,6 +361,8 @@ def edit_company(expense_id=None):
                 db.session.delete(replaced)
             if line:
                 bank.match(line, "expense", expense, current_user, day)
+            elif expense.paid_on:
+                expenses.repaid(expense)
             _warn(expense)
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Editar despesa") if expense else _("Nova despesa da empresa"), part="expenses/_company.html", upload=True,
