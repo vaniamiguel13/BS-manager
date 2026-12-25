@@ -11,12 +11,12 @@ from ..csv_files import csv_text, read_table
 from ..forms import EMAIL
 from ..i18n import CATALOG, gettext as _
 from ..models import (Activity, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
-                      Pilot, Subscription)
+                      Pilot, Subscription, User)
 from ..models.finance import Invoice
 from ..models.projects import Project
 from ..models.customers import search_key
 from ..utils import now, today
-from . import events
+from . import events, notices
 
 QUIET_DAYS = 30
 # Whom we should be speaking with: suppliers and partners do not go quiet.
@@ -117,8 +117,26 @@ def duplicates(name, tax_number, ignore=None):
         .order_by(Organisation.name_key).limit(5).all()
 
 
+def settle_owner_notices(files, subs, old_owner_id, new_owner_id):
+    """Settle expiring-file and renewal notices for people who no longer own these records."""
+    if old_owner_id == new_owner_id or new_owner_id is None:
+        return
+    keys = [f"file:{item.id}" for item in files] + [f"renewal:{item.id}" for item in subs]
+    if not keys:
+        return
+    if old_owner_id is not None:
+        notices.settle(*keys, user_ids=[old_owner_id])
+    else:
+        others = [uid for uid, in db.session.query(User.id).filter(User.id != new_owner_id)]
+        if others:
+            notices.settle(*keys, user_ids=others)
+
+
 def merge(keep, other):
     """Move everything from one organisation to the one that stays, which only gains missing details."""
+    keep_before_owner, other_owner = keep.owner_id, other.owner_id
+    keep_files, keep_subs = list(keep.files), list(keep.subscriptions)
+    other_files, other_subs = list(other.files), list(other.subscriptions)
     changes = {"merged": ["", other.name]}
     changes |= history.change(keep, **{name: getattr(other, name) for name in ("tax_number", "address")
                                        if not getattr(keep, name) and getattr(other, name)})
@@ -127,6 +145,9 @@ def merge(keep, other):
     if keep.kind == Organisation.LEAD and other.kind == Organisation.CUSTOMER:
         changes |= history.change(keep, kind=other.kind)
     changes |= set_tags(keep, sorted({*keep.tags, *other.tags}))
+    keep_owner = keep.owner.id if keep.owner else keep.owner_id
+    settle_owner_notices(keep_files, keep_subs, keep_before_owner, keep_owner)
+    settle_owner_notices(other_files, other_subs, other_owner, keep_owner)
     for model in (Contact, Opportunity, Activity, FollowUp, Pilot, OrganisationFile, Event, Subscription, Invoice, Project):
         db.session.execute(db.update(model).where(model.organisation_id == other.id).values(organisation_id=keep.id)
                            .execution_options(synchronize_session=False))

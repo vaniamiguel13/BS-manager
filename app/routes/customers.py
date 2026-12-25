@@ -121,8 +121,12 @@ def edit(organisation_id=None):
             if not unchanged and not form.checked("confirmed"):
                 found = customers.duplicates(values["name"], values["tax_number"], ignore=organisation_id)
             if not found:
+                previous_owner = organisation.owner_id if organisation else None
                 organisation = organisation or Organisation()
                 history.save(organisation, customers.set_tags(organisation, tags), **values)
+                if organisation_id:
+                    new_owner = organisation.owner.id if organisation.owner else organisation.owner_id
+                    customers.settle_owner_notices(organisation.files, organisation.subscriptions, previous_owner, new_owner)
                 return done("Organização guardada.", organisation.id)
     return form_page("organisation", _("Editar organização") if organisation else _("Nova organização"), form, organisation,
                      kinds=Organisation.KINDS, countries=COUNTRIES, owners=owners, duplicates=found, all_tags=customers.all_tags())
@@ -304,6 +308,7 @@ def edit_step(organisation_id=None, step_id=None):
                   "assignee": form.record("assignee_id", assignees, required=True)}
         if form.accepted(step and step.version):
             before = step and step.assignee_id
+            previous_due = step.due_on if step else None
             step = step or FollowUp(organisation_id=organisation.id)
             history.save(step, **values)
             db.session.flush()
@@ -311,6 +316,8 @@ def edit_step(organisation_id=None, step_id=None):
                 notices.settle(f"step-given:{step.id}", f"step:{step.id}")
             elif step.due_on > today():
                 notices.settle(f"step:{step.id}")
+            elif previous_due and previous_due != step.due_on:
+                notices.settle(f"step:{step.id}:{previous_due}")
             if step.assignee_id not in (before, current_user.id):
                 notices.tell([step.assignee], Notification.TASK, f"step-given:{step.id}", "{name} deu-lhe um próximo passo com {organisation}: {title}", "customers.show",
                              {"organisation_id": organisation.id, "_anchor": "passos"}, name=current_user.name, organisation=organisation.name, title=step.title)

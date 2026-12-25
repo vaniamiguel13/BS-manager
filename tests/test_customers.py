@@ -684,3 +684,47 @@ def test_commercial_dashboard_cards_org_detail_and_personal_expenses_stay_consta
     seed("B", 5, org_id)
     after = {path: measure(path) for path in before}
     assert after == before
+
+
+def test_org_owner_change_merge_step_date_change_and_bom_csv(sales):
+    from app.models import Notification
+
+    app, ids = sales
+    worker, admin = login(app), login(app, "admin")
+    org_a = create(worker, name="Org A", owner_id=ids["worker"])
+    org_b = create(admin, name="Org B", owner_id=ids["admin"])
+    assert upload(worker, org_a, name="contrato-a.pdf", expires_on=(today() + timedelta(days=5)).isoformat()).status_code == 302
+    assert upload(worker, org_b, name="contrato-b.pdf", expires_on=(today() + timedelta(days=5)).isoformat()).status_code == 302
+    step_id, = add(app, FollowUp(organisation_id=org_a, title="Ligar hoje", due_on=today() - timedelta(days=2), assignee_id=ids["worker"]))
+    with app.app_context():
+        file_a = OrganisationFile.query.filter_by(organisation_id=org_a).one().id
+        file_b = OrganisationFile.query.filter_by(organisation_id=org_b).one().id
+    assert worker.get("/").status_code == 200 and admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"file:{file_a}:")).count() == 1
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"step:{step_id}:")).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"file:{file_b}:")).count() == 1
+    # 1. Moving an overdue step to another due date still <= today settles the superseded date notice.
+    assert worker.post(f"/organizacoes/passos/{step_id}/editar", data={
+        "title": "Ligar hoje", "due_on": today().isoformat(), "assignee_id": ids["worker"], "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"step:{step_id}:{today() - timedelta(days=2)}", read_at=None).count() == 0
+    # 2. Reassigning Org A to Admin settles Worker's expiring-file notice immediately.
+    assert worker.post(f"/organizacoes/{org_a}/editar", data={
+        "name": "Org A", "kind": "potencial", "country": "PT", "owner_id": ids["admin"], "version": version(app, Organisation, org_a),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"file:{file_a}:")).count() == 0
+    # 3. Merging Org B (owned by Admin) into an org owned by Worker settles Admin's expiring-file notice.
+    org_c = create(worker, name="Org C", owner_id=ids["worker"])
+    assert worker.post(f"/organizacoes/{org_c}/juntar", data={
+        "other_id": org_b, "version": version(app, Organisation, org_c), "other_version": version(app, Organisation, org_b),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"file:{file_b}:")).count() == 0
+    # 4. Direct confirmed CSV text with leading UTF-8 BOM parses header cleanly.
+    bom_csv = "\ufeffOrganização;Tipo\nHospital BOM;Cliente\n"
+    assert worker.post("/organizacoes/importar", data={"confirmed": "1", "text": bom_csv}).status_code == 302
+    with app.app_context():
+        assert Organisation.query.filter_by(name="Hospital BOM").count() == 1

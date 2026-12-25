@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db, files, history
 from ..csv_files import csv_response
-from ..models import AreaAccess, LeaveAllowance, LeaveRequest, User, WorkSession
+from ..models import AreaAccess, LeaveAllowance, LeaveRequest, Training, User, WorkSession
 from ..services import accounts, authentication, hours, leave, notices, people, personal, settings, two_step
 from ..utils import admin_required, full_url, parse_date, parse_hours, today
 from .customers import IMPORT_BYTES, read_import
@@ -162,8 +162,15 @@ def edit_user(user_id=None):
                     notices.start_over(user)
                     if 'active' in changed:
                         notices.reassign_reviews(user)
-                        for member in people.team(user):
+                        reports = people.team(user)
+                        for member in reports:
                             notices.reassign_reviews(member)
+                        if user.active:
+                            loans = [f'loan:{loan.id}' for loan in people.holding(user)]
+                            notices.settle(*loans, *(f'lead:{member.id}' for member in reports))
+                        else:
+                            certs = [f'certificate:{item.id}' for item in Training.query.filter_by(user_id=user.id)]
+                            notices.settle(f'contract:{user.id}', f'probation:{user.id}', f'lead:{user.id}', *certs)
                 if before and ('active' in changed or 'left_on' in changed):
                     until = personal.kept_until(user)
                     if until is None or until >= today():

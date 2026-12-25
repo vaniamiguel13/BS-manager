@@ -695,6 +695,13 @@ sooner.
 | Training expiry key versioning, retention notice settlement, and subscription undo settlement | Included `:{expires_on}` in `training:` date-alert keys so edited expiry dates re-notify after reading and settled prior expiry keys on edit; settled `retention:` notices immediately when `left_on`, reactivation, or higher `RETENTION_YEARS` postpones retention; settled `renewal:` notices when undoing a subscription change leaves the renewal window. |
 | Subscription detail and expected-payments N+1 queries | Eager-loaded `Subscription.organisation`, `changes.plan`/`actor`, and `charges.invoice` on `/subscricoes/<id>` and `Charge.invoice` in `subscriptions.expected_payments()` so both views stay constant-query as changes and invoiced charges grow. |
 
+### Round 41: CRM owner/merge notice settlement, HR status-change alerts, step rescheduling and BOM-safe CSV imports (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Account deactivation and reactivation HR alert settlement | Settled active-only HR alerts (`contract:`, `probation:`, `lead:`, `certificate:`) immediately on user deactivation, and settled inactive-only alerts (`loan:`, direct-report `lead:`) immediately on reactivation. |
+| CRM organisation owner changes, merges, follow-up rescheduling and UTF-8 BOM CSV imports | Settled `file:` and `renewal:` notices for former owners when changing organisation ownership or merging organisations; settled superseded `step:<id>:<old_date>` notices when rescheduling overdue follow-ups; stripped leading UTF-8 BOM in `csv_files.read_rows()` so direct-text imports parse headers reliably. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

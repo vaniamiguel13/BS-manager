@@ -470,3 +470,50 @@ def test_training_expiry_date_change_settles_old_notice_and_realerts_new_date(te
     assert mate.get("/").status_code == 200
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["mate"], key=f"training:{tr_id}:{second_exp}", read_at=None).count() == 1
+
+
+def test_account_deactivation_and_reactivation_settle_obsolete_people_alerts(team):
+    from app.models import Equipment, EquipmentLoan, Notification, StaffRecord, Training
+
+    app, ids = team
+    admin = login(app, "admin")
+    with app.app_context():
+        # Set up mate with contract/probation/certificate alerts, and worker managed by mate + laptop on mate.
+        mate_rec = StaffRecord.query.filter_by(user_id=ids["mate"]).first() or StaffRecord(user_id=ids["mate"])
+        mate_rec.contract, mate_rec.contract_ends_on, mate_rec.probation_ends_on = "certo", date(2026, 3, 25), date(2026, 3, 20)
+        worker_rec = StaffRecord.query.filter_by(user_id=ids["worker"]).first() or StaffRecord(user_id=ids["worker"])
+        worker_rec.manager_id = ids["mate"]
+        db.session.add_all([mate_rec, worker_rec])
+        tr = Training(user_id=ids["mate"], title="ISO", done_on=date(2025, 3, 25), expires_on=date(2026, 3, 25))
+        eq = Equipment(kind="portatil", name="Portátil Mate")
+        db.session.add_all([tr, eq])
+        db.session.flush()
+        loan = EquipmentLoan(equipment_id=eq.id, user_id=ids["mate"], from_on=date(2026, 1, 1))
+        db.session.add(loan)
+        db.session.commit()
+        tr_id, loan_id = tr.id, loan.id
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        for prefix in (f"contract:{ids['mate']}:", f"probation:{ids['mate']}:", f"certificate:{tr_id}:"):
+            assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(prefix)).count() == 1
+    # Deactivating mate settles active-only contract, probation and certificate alerts immediately.
+    assert admin.post(f"/admin/utilizadores/{ids['mate']}", data={
+        "name": "Mate", "email": "mate@example.invalid", "vacation_days": "22", "left_on": "2026-03-10",
+    }).status_code == 302
+    with app.app_context():
+        for prefix in (f"contract:{ids['mate']}:", f"probation:{ids['mate']}:", f"certificate:{tr_id}:"):
+            assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(prefix)).count() == 0
+        # Next daily look raises inactive-only loan and inactive-manager lead alerts.
+        db.session.get(User, ids["admin"]).notified_on = None
+        db.session.commit()
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"loan:{loan_id}:")).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"lead:{ids['worker']}:")).count() == 1
+    # Reactivating mate settles both inactive-only loan and inactive-manager lead alerts immediately.
+    assert admin.post(f"/admin/utilizadores/{ids['mate']}", data={
+        "name": "Mate", "email": "mate@example.invalid", "vacation_days": "22", "active": "1",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"loan:{loan_id}:")).count() == 0
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"lead:{ids['worker']}:")).count() == 0

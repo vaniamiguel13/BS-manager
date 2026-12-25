@@ -60,6 +60,7 @@ def read_table(rows, columns, limit):
 
 def read_rows(text):
     """All rows, whichever separator the file uses. Raises csv.Error when it cannot be read."""
+    text = text.lstrip("\ufeff")
     first = next((line for line in text.splitlines() if line.strip()), "")
     delimiter = max(";,\t", key=first.count)
     return [[plain_text(cell) for cell in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
