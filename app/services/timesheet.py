@@ -3,9 +3,9 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from .. import db
-from ..models import Task, TaskEntry
+from ..models import Project, Task, TaskEntry
 from ..utils import edit_hours, parse_hours
-from . import todo
+from . import projects, todo
 
 
 def monday_of(day):
@@ -44,6 +44,8 @@ def lines(user, monday, previous=False, viewer=None):
         for key, days in entries(user.id, monday - timedelta(days=7)).items():
             sample = next(items[0] for items in days if items)
             if sample.task and not todo.trackable(viewer, sample.task):
+                continue
+            if not sample.task and sample.project and not (projects.sees(viewer, sample.project) and sample.project.status in Project.OPEN_STATES):
                 continue
             known.setdefault(key, sample)
     result = [_line(entry.task, entry.project, entry.title, found.get(key), linked=todo.trackable(viewer, entry.task)) for key, entry in known.items()]

@@ -516,3 +516,33 @@ def test_bank_line_expense_rejects_already_handled_line_and_edit_settles_bill_no
         db.session.commit()
         archive = zipfile.ZipFile(io.BytesIO(b"".join(stream)))
         assert "despesas.csv" in archive.namelist()
+
+
+def test_invoiced_late_charge_is_not_double_counted_in_finance_attention_or_notices(books):
+    from app.models import Charge, Notification, Plan, Subscription, SubscriptionChange, User
+
+    app, ids, first, _second = books
+    client = login(app, "finance")
+    with app.app_context():
+        plan = Plan(name="Plano Pro", monthly_cents=10000)
+        sub = Subscription(organisation_id=first, term_months=12, notice_days=30, payment_days=15, charged_until=date(2026, 4, 15))
+        db.session.add_all([plan, sub])
+        db.session.flush()
+        db.session.add(SubscriptionChange(subscription_id=sub.id, action=SubscriptionChange.START, effective_on=date(2026, 1, 1),
+                                          plan_id=plan.id, quantity=1, unit_cents=10000, discount_points=0, interval="mensal",
+                                          amount_cents=10000, actor_id=ids["finance"]))
+        inv = Invoice(number="FT 2026/99", organisation_id=first, issued_on=date(2026, 2, 1), due_on=date(2026, 2, 20),
+                      net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300)
+        db.session.add(inv)
+        db.session.flush()
+        charge = Charge(subscription_id=sub.id, period_start=date(2026, 2, 1), period_end=date(2026, 2, 28),
+                        due_on=date(2026, 2, 16), amount_cents=10000, invoice_id=inv.id)
+        db.session.add(charge)
+        db.session.get(User, ids["finance"]).notified_on = None
+        db.session.commit()
+        charge_id, inv_id = charge.id, inv.id
+    home = client.get("/").text
+    assert "Faturas em atraso" in home and "Subscrições em atraso" not in home
+    with app.app_context():
+        assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"invoice-late:{inv_id}:")).count() == 1
+        assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"charge-late:{charge_id}:")).count() == 0

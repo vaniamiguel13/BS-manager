@@ -117,6 +117,15 @@ def edit(user_id):
                 db.session.flush()
                 db.session.expire(person, ["record"])
                 notices.reassign_reviews(person)
+            day = today()
+            settled = []
+            if manager is None or manager.active:
+                settled.append(f"lead:{person.id}")
+            if values["contract_ends_on"] is None or values["contract_ends_on"] > day + timedelta(people.CONTRACT_DAYS):
+                settled.append(f"contract:{person.id}")
+            if values["probation_ends_on"] is None or not day <= values["probation_ends_on"] <= day + timedelta(people.PROBATION_DAYS):
+                settled.append(f"probation:{person.id}")
+            notices.settle(*settled)
             if previous_start != values["starts_on"]:
                 db.session.flush()
                 hours.recheck_confirmed(person)
@@ -335,7 +344,6 @@ def delete_announcement(item_id):
     item = _announcement(item_id)
     same_version(item)
     history.record("apagou", item)
-    notices.forget(f"training:{item.id}", f"certificate:{item.id}")
     db.session.delete(item)
     db.session.commit()
     flash("Aviso apagado.", "success")

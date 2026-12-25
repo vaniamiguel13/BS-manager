@@ -600,7 +600,21 @@ sooner.
 | Obsolete unpaid subscription charges removed during charge sync | Forget `charge-late:` notifications when `sync_charges` deletes an unpaid charge that is no longer expected. |
 | Administrator two-step reset during an unconfirmed phone relink | Clear `two_step_salt` and revoke active sessions even when `two_step_since` is not yet confirmed. |
 | Customer CSV import with repeated tax numbers and CRM detail page queries | Deduplicate rows sharing a tax number within the same CSV file onto one organisation, and eager-load `Activity.author`, `Event.created_by` and `RecordChange.actor` on `/organizacoes/<id>`. |
+
+### Round 28: Bank-line expense race, notice cleanup and weekly template exclusion (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Sample-data edge dates, translation parity, PostgreSQL INT4 overflow and 348-render Linux Chromium responsive sweep | Passed across 7 DST/leap/year-boundary dates, 0 missing EN keys, 0 HTTP 5xx on overflow probes, and 0 layout/console issues across 58 populated routes x PT/EN x 320/768/1280px. |
 | Bank-line expense race, recurring-cost bill notices, demoted-admin mentions, project merge notices and weekly template counts | Reject creating a company expense from an already-handled or non-debit bank line with `409`, settle `bill:` notices when `edit_company` marks a bill paid, forget `bill:` notices for deleted future recurring expenses on refill, prune inaccessible task/mention notices on admin demotion, forget stale milestone/template notices on project merge, exclude template tasks and milestones from weekly work totals, and skip removed files in the accountant ZIP stream. |
+
+### Round 29: Announcement/training notice isolation, document & HR settlements, timesheet pull filter and invoiced charge deduplication (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Announcement deletion vs training notices | Removed an accidental `notices.forget` call on `training:`/`certificate:` inside `delete_announcement` that deleted training reminders sharing the same numeric ID. |
+| Document confirmation and HR record settlements | Settle `document:<id>` immediately on confirmation for `next=/`, and settle resolved `lead:`, `contract:` and `probation:` alerts when HR updates a staff record. |
+| Timesheet previous-week pull, invoiced late charges and personal export null-file guard | Omit closed/inaccessible standalone project lines from `?linhas=anteriores`, exclude invoiced charges from Finance's late-subscription dashboard/daily notices so they are not double-counted against overdue invoices, and skip concurrently removed files in personal data exports. |
 
 ## Defaults
 

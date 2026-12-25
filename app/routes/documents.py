@@ -81,6 +81,7 @@ def confirm(document_id):
         flash("Este documento mudou entretanto. Leia a nova edição antes de confirmar.", "error")
         return redirect(url_for("documents.show", document_id=item.id))
     people.confirm(item, current_user)
+    notices.settle(f"document:{item.id}", user_ids=[current_user.id])
     return done("Leitura confirmada.", item)
 
 

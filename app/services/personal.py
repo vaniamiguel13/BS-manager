@@ -149,6 +149,8 @@ def copy_for(person, own):
                 pack.writestr(f"{_(name)}.csv", _table(model, items, names, person=person, own=own))
         for folder, file_id in dict.fromkeys(_files(person)):
             stored = db.session.get(StoredFile, file_id)
+            if stored is None:
+                continue
             name = re.sub(r"[^\w. ()-]+", "-", stored.name)
             pack.writestr(f"{_('ficheiros')}/{_(folder)}/{stored.id}-{name}", stored.data)
             db.session.expunge(stored)  # One file in memory at a time.

@@ -506,3 +506,50 @@ def test_admin_demotion_and_project_merge_clear_inaccessible_or_stale_notices(te
     # Merging Projeto Antigo into Modelo Base clears Mate's milestone and task notices.
     assert admin.post(f"/projetos/{template_id}/juntar", data={"other_id": other_pid, "confirmed": "1", "version": 1}).status_code == 302
     assert not any("Marco Antigo" in text or "Tarefa Antiga" in text for _k, text in told(app, ids["mate"], unread=False))
+
+
+def test_announcement_deletion_preserves_training_notices_and_people_document_settlements(team):  # noqa: F811
+    from app.models import Announcement, Document, DocumentEdition, StaffRecord, Training
+    from test_people import record_form
+
+    app, ids = team
+    hr, mate = login(app, "hr"), login(app, "mate")
+    with app.app_context():
+        other = db.session.get(User, ids["other"])
+        other.active = False
+        record = StaffRecord.query.filter_by(user_id=ids["mate"]).first()
+        record.manager_id = other.id
+        record.contract = "certo"
+        record.starts_on = date(2025, 1, 1)
+        record.contract_ends_on = date(2026, 4, 1)
+        record.probation_ends_on = date(2026, 3, 20)
+        training = Training(user_id=ids["mate"], title="Boas Práticas", provider="IPQ", done_on=date(2025, 3, 1), expires_on=date(2026, 4, 1))
+        announcement = Announcement(title="Aviso geral", body="Texto", starts_on=date(2026, 3, 1), ends_on=date(2026, 3, 20), created_by_id=ids["hr"])
+        doc = Document(title="Manual interno", needs_reading=True)
+        db.session.add_all([training, announcement, doc])
+        db.session.flush()
+        db.session.add(DocumentEdition(document_id=doc.id, number=1, body="Texto obrigatório", published_by_id=ids["hr"]))
+        db.session.commit()
+        ann_id, doc_id, rec_ver = announcement.id, doc.id, record.version
+
+    assert hr.get("/").status_code == 200 and mate.get("/").status_code == 200
+    assert any("Boas Práticas" in text for _k, text in told(app, ids["mate"]))
+    assert any("Manual interno" in text for _k, text in told(app, ids["mate"]))
+    assert any("Fim do contrato" in text for _k, text in told(app, ids["hr"]))
+    assert any("período experimental" in text for _k, text in told(app, ids["hr"]))
+    assert any("não tem conta ativa" in text for _k, text in told(app, ids["hr"]))
+
+    # Deleting an announcement with the same numeric ID must not erase training/certificate notices.
+    assert hr.post(f"/equipa/avisos/{ann_id}/apagar", data={"version": 1}).status_code == 302
+    assert any("Boas Práticas" in text for _k, text in told(app, ids["mate"]))
+    assert any("Boas Práticas" in text for _k, text in told(app, ids["hr"]))
+
+    # Confirming a document with next=/ settles the reader's unread document notice immediately.
+    assert mate.post(f"/documentos/{doc_id}/confirmar", data={"edition": 1, "next": "/"}).status_code == 302
+    assert not any("Manual interno" in text for _k, text in told(app, ids["mate"]))
+
+    # Updating manager, contract end and probation settles the resolved HR notices.
+    assert hr.post(f"/equipa/{ids['mate']}/ficha", data=record_form(
+        manager_id=ids["worker"], contract="semtermo", starts_on="2025-01-01", contract_ends_on="", probation_ends_on="", version=rec_ver,
+    )).status_code == 302
+    assert not any("Fim do contrato" in text or "período experimental" in text or "não tem conta ativa" in text for _k, text in told(app, ids["hr"]))

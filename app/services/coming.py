@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from .. import db
-from ..models import Expense, Milestone, Notification, Project, Task
+from ..models import Charge, Expense, Milestone, Notification, Project, Task
 from . import backups, customers, expenses, finance, hours, invoices, notices, people, personal, subscriptions, todo
 from .attendance import lock_users
 
@@ -74,7 +74,7 @@ def _money(day):
     for item in invoices.query("atraso", day):
         yield f"invoice-late:{item.id}:{item.due_on}", "Por receber desde {date}: fatura {number} de {organisation}", "invoices.show", {"invoice_id": item.id}, \
             {"date": date(item.due_on), "number": item.number, "organisation": item.organisation.name}
-    for item in subscriptions.expected_payments(day, "atraso"):
+    for item in subscriptions.expected_payments(day, "atraso").filter(Charge.invoice_id.is_(None)):
         yield f"charge-late:{item.id}:{item.due_on}", "Por receber desde {date}: subscrição de {organisation}", "subscriptions.show", {"subscription_id": item.subscription_id}, \
             {"date": date(item.due_on), "organisation": item.subscription.organisation.name}
     for item in expenses.query("porpagar", day).filter(Expense.kind == Expense.COMPANY, Expense.due_on <= day + timedelta(BILL_DAYS)):

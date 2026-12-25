@@ -212,3 +212,22 @@ def test_existing_hours_do_not_reveal_or_extend_a_task_after_removal(work):  # n
     refused = send(client, cells(0, task=task_id, before={1: "1:30"}, d2="2"))
     assert refused.status_code == 400 and "Já não tem acesso a esta tarefa." in refused.text and "Novo título reservado" not in refused.text
     assert recorded(app) == [(ids["mate"], 10, "Original", ids["portal"], task_id, 1.5)]
+
+
+def test_previous_week_omits_standalone_lines_from_closed_or_inaccessible_projects(work):  # noqa: F811
+    from app.models import Project, User
+
+    app, ids = work
+    client = login(app, "mate")
+    assert send(client, cells(0, project=ids["portal"], title="Análise semanal", d1="2")).status_code == 302
+    with app.app_context():
+        project = db.session.get(Project, ids["portal"])
+        project.status = Project.CLOSED
+        db.session.commit()
+    assert "Análise semanal" not in client.get("/tarefas/semana?semana=2026-03-16&linhas=anteriores").text
+    with app.app_context():
+        project = db.session.get(Project, ids["portal"])
+        project.status = Project.ACTIVE
+        project.members = [db.session.get(User, ids["worker"])]
+        db.session.commit()
+    assert "Análise semanal" not in client.get("/tarefas/semana?semana=2026-03-16&linhas=anteriores").text

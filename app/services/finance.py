@@ -100,7 +100,7 @@ def attention(user, day):
     bills = expenses.total(Expense.query.filter(Expense.status == Expense.APPROVED, Expense.kind == Expense.COMPANY, Expense.paid_on.is_(None),
                                                 Expense.due_on <= day + timedelta(days=7)))
     late = invoices.total(invoices.query("atraso", day))
-    charges = subscriptions.total(subscriptions.expected_payments(day, "atraso"))
+    charges = subscriptions.total(subscriptions.expected_payments(day, "atraso").filter(Charge.invoice_id.is_(None)))
     rows = [
         (_("Despesas por aprovar"), claims[0], claims[1], "expenses.company", {"estado": "pendente"}, False),
         (_("Reembolsos por pagar"), repay[0], repay[1], "expenses.company", {"estado": "porpagar"}, False),
