@@ -367,3 +367,72 @@ def test_two_lists_started_at_once_are_one(concurrent):
     assert together([lambda client=client: client.post(f"/equipa/{ids['other']}/listas/entrada", data={"due_on": "2026-03-10", "steps": "Um"}) for client in clients]) == [302, 302]
     with app.app_context():
         assert StaffChecklist.query.count() == 1
+
+
+def test_detail_and_recurring_pages_stay_constant_queries(team):
+    from datetime import datetime
+    from sqlalchemy import event
+    from app.models import (Equipment, EquipmentLoan, Event, EventGuest, Invoice, LeaveDocument, LeaveRequest,
+                            Organisation, Payment, Project, RecurringCost, StaffStep, StoredFile, Training)
+
+    app, ids = team
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200  # Warm daily notification check.
+
+    with app.app_context():
+        org = Organisation(name="Org Detail Queries")
+        eq = Equipment(kind="portatil", name="Laptop Queries")
+        ev = Event(title="Team Sync", start=datetime(2026, 3, 15, 10, 0), created_by_id=ids["admin"])
+        db.session.add_all([org, eq, ev])
+        db.session.flush()
+        inv = Invoice(number="FT-Q/1", organisation_id=org.id, issued_on=date(2026, 3, 1), due_on=date(2026, 3, 30),
+                      net_cents=100000, vat_rate="0", vat_cents=0, total_cents=100000, paid_cents=0)
+        db.session.add(inv)
+        db.session.commit()
+        eq_id, ev_id, inv_id = eq.id, ev.id, inv.id
+
+    def seed(prefix, count, offset):
+        with app.app_context():
+            for i in range(count):
+                guest_user = User(name=f"{prefix} Guest {i}", email=f"{prefix.lower()}g{i}@example.invalid", password_hash="x")
+                proj = Project(name=f"{prefix} Proj {i}", status=Project.ACTIVE, lead_id=ids["admin"])
+                f1 = StoredFile(name=f"{prefix}-t-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["admin"])
+                f2 = StoredFile(name=f"{prefix}-m-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["admin"])
+                db.session.add_all([guest_user, proj, f1, f2])
+                db.session.flush()
+                db.session.add(RecurringCost(description=f"{prefix} Cost {i}", category="software", project_id=proj.id, interval="mensal",
+                                             starts_on=date(2026, 1, 1), total_cents=1000, vat_cents=0, vat_rate="0", created_by_id=ids["admin"]))
+                db.session.add(Training(user_id=ids["mate"], title=f"{prefix} Cert {i}", done_on=date(2026, 1, 1), file_id=f1.id))
+                cl = StaffChecklist(user_id=ids["mate"], kind=StaffChecklist.JOINING, due_on=date(2026, 3, 20), created_by_id=ids["admin"],
+                                    steps=[StaffStep(title=f"Step {i}")])
+                day = date(2026, 4, 1 + offset + i)
+                lr = LeaveRequest(user_id=ids["mate"], kind=LeaveRequest.MEDICAL, start_date=day, end_date=day, status=LeaveRequest.APPROVED, working_weekdays="0,1,2,3,4")
+                db.session.add_all([cl, lr])
+                db.session.flush()
+                db.session.add(LeaveDocument(leave_id=lr.id, file_id=f2.id))
+                db.session.add(EquipmentLoan(equipment_id=eq_id, user_id=guest_user.id, from_on=date(2025, 1, 1 + offset + i), until_on=date(2025, 1, 1 + offset + i)))
+                db.session.add(EventGuest(event_id=ev_id, user_id=guest_user.id))
+                db.session.add(Payment(invoice_id=inv_id, kind=Payment.RECEIVED, amount_cents=100, paid_on=date(2026, 3, 2), created_by_id=ids["admin"]))
+            db.session.commit()
+
+    def measure(path):
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    paths = ("/financas/recorrentes", f"/equipa/{ids['mate']}", f"/equipamento/{eq_id}", f"/calendario/evento/{ev_id}", f"/faturas/{inv_id}")
+    seed("A", 1, 0)
+    for path in paths:
+        assert admin.get(path).status_code == 200  # Settle any unread notices for these pages before measuring.
+    before = {path: measure(path) for path in paths}
+    seed("B", 5, 10)
+    after = {path: measure(path) for path in paths}
+    assert after == before

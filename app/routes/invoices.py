@@ -142,7 +142,10 @@ def edit(invoice_id=None):
 @login_required
 @area_required("financas")
 def show(invoice_id):
-    invoice = locked(invoice_id)
+    invoice = db.session.get(Invoice, invoice_id, options=(
+        db.joinedload(Invoice.organisation), db.joinedload(Invoice.file),
+        db.selectinload(Invoice.charges), db.selectinload(Invoice.payments).joinedload(Payment.bank_line),
+    ), populate_existing=True) or abort(404)
     return _page(invoice, Form({"kind": Payment.RECEIVED, "paid_on": today()}, version=invoice.version))
 
 

@@ -248,7 +248,10 @@ def delete_event(event_id):
 @bp.route("/evento/<int:event_id>")
 @login_required
 def show_event(event_id):
-    event = _event(event_id)
+    event = db.session.get(Event, event_id, options=(
+        db.joinedload(Event.created_by), db.joinedload(Event.organisation),
+        db.selectinload(Event.guests).joinedload(EventGuest.user), db.selectinload(Event.skips),
+    ), populate_existing=True) or abort(404)
     day = parse_date(request.args.get("dia"), today())
     if not 1900 <= day.year <= 9997:
         abort(400)

@@ -674,6 +674,13 @@ sooner.
 | Commercial dashboard cards (`expiring_files`, `due_follow_ups`), `/organizacoes/<id>`, and `/despesas/` N+1 queries | Eager-loaded `OrganisationFile.organisation`/`file`, `FollowUp.organisation`, organisation detail collections (`owner`, `tag_rows`, `contacts`, `follow_ups.assignee`, `files.file`, `opportunities`, `pilots`, `subscriptions.changes.plan`, `projects.lead`), and `Expense.project` on personal claims. |
 | Full PostgreSQL 17 migration roundtrip (`base -> 0013_security -> base -> 0013_security`) | Verified clean upgrade, full downgrade to `base`, and re-upgrade on PostgreSQL 17. |
 
+### Round 38: Constant-query detail pages for recurring costs, staff, equipment, events and invoices, plus full browser acceptance (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Detail and recurring-cost list N+1 queries | Eager-loaded `RecurringCost.project` on `/financas/recorrentes`, `Training.file` / `StaffChecklist.steps` / `LeaveRequest.documents.file` on `/equipa/<id>`, `Equipment.loans.user` on `/equipamento/<id>`, `Event.guests.user` / `created_by` / `organisation` / `skips` on `/calendario/evento/<id>`, and `Invoice.payments.bank_line` / `organisation` / `file` / `charges` on `/faturas/<id>`. |
+| Full Linux Playwright browser, responsive, and business acceptance suites | Re-verified `check-browser.py`, `--responsive`, and `--business` across Chromium and WebKit on desktop and mobile (including no-JS flows): 100% pass. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -124,7 +124,7 @@ def delete_budget(budget_id):
 @area_required("financas")
 def recurring():
     day = today()
-    return render_template("finance/recurring.html", costs=RecurringCost.query.order_by(RecurringCost.description, RecurringCost.id).all(), day=day, can_manage=can_manage(),
+    return render_template("finance/recurring.html", costs=RecurringCost.query.options(db.joinedload(RecurringCost.project)).order_by(RecurringCost.description, RecurringCost.id).all(), day=day, can_manage=can_manage(),
                            categories=ExpenseCategory.names(), intervals=INTERVALS)
 
 

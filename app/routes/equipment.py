@@ -53,7 +53,8 @@ def index():
 @login_required
 @area_required("pessoas")
 def show(equipment_id):
-    return _page(equipment_or_404(equipment_id), Form({"from_on": today(), "until_on": today()}))
+    item = db.session.get(Equipment, equipment_id, options=(db.selectinload(Equipment.loans).joinedload(EquipmentLoan.user),), populate_existing=True) or abort(404)
+    return _page(item, Form({"from_on": today(), "until_on": today()}))
 
 
 def _page(item, form):
