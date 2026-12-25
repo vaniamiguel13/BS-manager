@@ -600,3 +600,52 @@ def test_project_merge_and_editing_source_expense_or_budget_do_not_deadlock(work
     for thread in threads:
         thread.join(timeout=20)
     assert errors == [] and all(code in (302, 400, 409) for code in statuses)
+
+
+def test_todo_index_ignores_non_ascii_and_oversized_pessoa_query(work):
+    app, _ids = work
+    worker = login(app)
+    assert worker.get("/a-fazer/?pessoa=\u00b2").status_code == 200
+    assert worker.get("/a-fazer/?pessoa=" + "9" * 5000).status_code == 200
+
+
+def test_closing_project_and_rescheduling_milestone_or_task_settle_stale_notices(work):
+    from datetime import timedelta
+    from app.models import Milestone, Notification, Task
+
+    app, ids = work
+    worker, admin = login(app), login(app, "admin")
+    with app.app_context():
+        ms1_due = DAY + timedelta(days=2)
+        ms2_due = DAY + timedelta(days=3)
+        task_due = DAY - timedelta(days=2)
+        p1 = add_project("Projeto Fechar", ids["worker"], lead_id=ids["worker"])
+        p2 = add_project("Projeto Remarcar", ids["worker"], lead_id=ids["worker"])
+        ms1 = Milestone(project_id=p1.id, title="Marco Fechar", due_on=ms1_due)
+        ms2 = Milestone(project_id=p2.id, title="Marco Adiar", due_on=ms2_due)
+        task = Task(title="Tarefa Adiar", assignee_id=ids["worker"], created_by_id=ids["worker"], due_on=task_due, status=Task.TODO, priority="normal")
+        db.session.add_all([ms1, ms2, task])
+        db.session.commit()
+        p1_id, ms1_id, ms2_id, task_id = p1.id, ms1.id, ms2.id, task.id
+    assert worker.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms1_id}:{ms1_due}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms2_id}:{ms2_due}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"task-due:{task_id}:{task_due}", read_at=None).count() == 1
+    # Closing p1 settles its milestone notice.
+    assert admin.post(f"/projetos/{p1_id}/editar", data={
+        "name": "Projeto Fechar", "status": Project.CLOSED, "lead_id": str(ids["worker"]), "members": [str(ids["worker"])], "version": "1",
+    }).status_code == 302
+    # Rescheduling ms2 within the 7-day window settles its superseded date key.
+    assert admin.post(f"/projetos/marcos/{ms2_id}/editar", data={
+        "title": "Marco Adiar", "due_on": (DAY + timedelta(days=5)).isoformat(), "version": "1",
+    }).status_code == 302
+    # Rescheduling an overdue task to another overdue date settles its superseded date key.
+    assert worker.post(f"/a-fazer/{task_id}/editar", data={
+        "title": "Tarefa Adiar", "assignee_id": str(ids["worker"]), "status": Task.TODO, "priority": "normal",
+        "due_on": (DAY - timedelta(days=1)).isoformat(), "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms1_id}:{ms1_due}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms2_id}:{ms2_due}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"task-due:{task_id}:{task_due}", read_at=None).count() == 0

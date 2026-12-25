@@ -112,6 +112,8 @@ def edit(user_id):
         if form.accepted(record and record.version):
             previous = record.manager_id if record else None
             previous_start = record.starts_on if record else None
+            previous_contract = record.contract_ends_on if record else None
+            previous_probation = record.probation_ends_on if record else None
             history.save(record or StaffRecord(user_id=person.id), **values)
             if person.active and previous != (manager.id if manager else None):
                 db.session.flush()
@@ -123,8 +125,12 @@ def edit(user_id):
                 settled.append(f"lead:{person.id}")
             if values["contract_ends_on"] is None or values["contract_ends_on"] > day + timedelta(people.CONTRACT_DAYS):
                 settled.append(f"contract:{person.id}")
+            elif previous_contract and previous_contract != values["contract_ends_on"]:
+                settled.append(f"contract:{person.id}:{previous_contract}")
             if values["probation_ends_on"] is None or not day <= values["probation_ends_on"] <= day + timedelta(people.PROBATION_DAYS):
                 settled.append(f"probation:{person.id}")
+            elif previous_probation and previous_probation != values["probation_ends_on"]:
+                settled.append(f"probation:{person.id}:{previous_probation}")
             notices.settle(*settled)
             if previous_start != values["starts_on"]:
                 db.session.flush()
@@ -148,8 +154,11 @@ def edit_own():
         values = {"phone": form.text("phone", 40), **_emergency(form), "shares_anniversary": form.checked("shares_anniversary"), "birthday": None}
         month = form.choice("birth_month", months, required=False)
         if form.raw("birth_day") or month:
+            day_text = form.raw("birth_day")
             try:
-                values["birthday"] = date(2000, int(month or 0), int(form.raw("birth_day") or 0))
+                if not (day_text.isascii() and day_text.isdigit() and len(day_text) <= 2):
+                    raise ValueError
+                values["birthday"] = date(2000, int(month or 0), int(day_text))
             except ValueError:
                 form.fail("birth_day", "Indique o dia e o mês, ou deixe os dois vazios.")
         if form.accepted(record and record.version):

@@ -119,7 +119,7 @@ def format_days(value):
     return format_units(round((value or 0) * 100))
 
 
-HOURS = re.compile(r"(?=[.,]?\d)(\d{0,4})(?:[.,](\d{1,4}))?|(\d{1,4})[:h](\d{2})?|(\d{1,4}) ?m(?:in)?")
+HOURS = re.compile(r"(?=[.,]?\d)(\d{0,4})(?:[.,](\d{1,4}))?|(\d{1,4})[:h](\d{2})?|(\d{1,4}) ?m(?:in)?", re.ASCII)
 
 
 def parse_hours(text):

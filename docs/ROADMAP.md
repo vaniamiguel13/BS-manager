@@ -716,6 +716,14 @@ sooner.
 | Project merge vs concurrent source-expense and budget edits on PostgreSQL 17 | Reproduced 8/8 deadlocks (`FOR UPDATE` on `project` blocking `FOR KEY SHARE` FK checks from `expense`/`budget` updates while merge reassigned child rows) and eliminated them (0/24 across 3 scenarios) by using `FOR NO KEY UPDATE` (`key_share=True`) across `Project`, `Task`, `Subscription`, `Invoice`, `Plan`, `Expense` and finance parent locks. |
 | Automated 60-route SQL query scaling sweep across Releases 1–9 | Verified all 60 GET routes stay constant-query (`0` routes growing with seeded data volume). |
 
+### Round 44: Input digit hardening, closed-project milestone settlement and rescheduled date notices (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Non-ASCII/oversized digit parsing on task filters, own-profile birthday and `parse_hours()` | Fixed HTTP 500 on `/a-fazer/?pessoa=` for non-ASCII or >4,300-digit values (`isascii()` and length guard), prevented `OverflowError` on oversized `birth_day` in `/equipa/os-meus-dados` so inline form validation renders cleanly, and added `re.ASCII` to `HOURS` in `app/utils.py`. |
+| Closing projects and rescheduling in-window dated notices | Settled `milestone:` notices when a project is marked `concluido`, and settled superseded dated notice keys when rescheduling in-window milestones, tasks, staff contract/probation dates, company bills, grant deadlines and overdue invoices. |
+| Full Compose integration, PG17 migration/metadata parity, edge-date sample data and authenticated POST fuzzing | Verified `scripts/check-compose.py`, PG17 `head -> base -> head` with 0 Alembic metadata diffs, `sample_data.fill()` across leap-day/DST/year-end dates, 332 PT/EN sample-data GET renders and 825 authenticated PG17 POST probes (0 HTTP 5xx). |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

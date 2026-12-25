@@ -583,3 +583,46 @@ def test_accountant_pack_clamps_post_2107_zip_timestamps(books):
         archive = zipfile.ZipFile(io.BytesIO(raw))
         pdf = [info for info in archive.infolist() if info.filename.endswith(".pdf")]
         assert len(pdf) == 1 and pdf[0].date_time[0] == 2107
+
+
+def test_rescheduling_in_window_bill_deadline_and_late_invoice_settles_old_notices(books):
+    from datetime import timedelta
+    from app.models import Grant, GrantDeadline, Notification
+    from app.utils import today
+
+    app, ids, first, _second = books
+    fin = login(app, "finance")
+    day = today()
+    bill_due, dl_due, inv_due = day + timedelta(days=2), day + timedelta(days=5), day - timedelta(days=5)
+    with app.app_context():
+        bill = Expense(kind=Expense.COMPANY, status=Expense.APPROVED, person_id=ids["finance"], description="Conta Adiar",
+                       category="software", spent_on=day - timedelta(days=1), due_on=bill_due, total_cents=1000, vat_rate="0", vat_cents=0)
+        grant = Grant(name="Bolsa Adiar", funder="FCT", starts_on=day - timedelta(days=30), ends_on=day + timedelta(days=180))
+        inv = Invoice(number="FT 2026/990", organisation_id=first, issued_on=day - timedelta(days=20), due_on=inv_due,
+                      net_cents=1000, vat_rate="0", vat_cents=0, total_cents=1000, paid_cents=0)
+        db.session.add_all([bill, grant, inv])
+        db.session.flush()
+        dl = GrantDeadline(grant_id=grant.id, title="Relatório Adiar", due_on=dl_due)
+        db.session.add(dl)
+        db.session.commit()
+        bill_id, dl_id, inv_id = bill.id, dl.id, inv.id
+    assert fin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"bill:{bill_id}:{bill_due}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"deadline:{dl_id}:{dl_due}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"invoice-late:{inv_id}:{inv_due}", read_at=None).count() == 1
+    assert fin.post(f"/despesas/empresa/{bill_id}/editar", data={
+        "description": "Conta Adiar", "category": "software", "total": "10", "vat_rate": "0",
+        "spent_on": (day - timedelta(days=1)).isoformat(), "due_on": (day + timedelta(days=4)).isoformat(), "version": "1",
+    }).status_code == 302
+    assert fin.post(f"/financas/prazos/{dl_id}/editar", data={
+        "title": "Relatório Adiar", "due_on": (day + timedelta(days=10)).isoformat(), "version": "1",
+    }).status_code == 302
+    assert fin.post(f"/faturas/{inv_id}/editar", data={
+        "number": "FT 2026/990", "organisation_id": str(first), "issued_on": (day - timedelta(days=20)).isoformat(),
+        "due_on": (day - timedelta(days=2)).isoformat(), "vat_rate": "0", "net": "10", "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"bill:{bill_id}:{bill_due}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"deadline:{dl_id}:{dl_due}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["finance"], key=f"invoice-late:{inv_id}:{inv_due}", read_at=None).count() == 0

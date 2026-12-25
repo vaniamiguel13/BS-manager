@@ -112,9 +112,15 @@ def edit(project_id=None):
             history.save(project, None if created else changes, **values)
             if not created and values["status"] == Project.TEMPLATE and previous_status != Project.TEMPLATE:
                 projects.forget_notices(project)
-            elif not created and previous_lead and previous_lead != (lead.id if lead else None):
-                milestone_ids = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=project.id)]
-                notices.forget(*(f"milestone:{mid}" for mid in milestone_ids), user_ids=[previous_lead])
+            elif not created:
+                milestone_ids = None
+                if previous_lead and previous_lead != (lead.id if lead else None):
+                    milestone_ids = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=project.id)]
+                    notices.forget(*(f"milestone:{mid}" for mid in milestone_ids), user_ids=[previous_lead])
+                if values["status"] == Project.CLOSED and previous_status != Project.CLOSED:
+                    if milestone_ids is None:
+                        milestone_ids = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=project.id)]
+                    notices.settle(*(f"milestone:{mid}" for mid in milestone_ids))
             if created and source:
                 projects.copy_plan(source, project, current_user)
             message = _("Projeto guardado.") + (" " + _("{n} tarefas ficaram sem pessoa.", n=freed) if freed else "")
@@ -201,10 +207,13 @@ def edit_milestone(project_id=None, milestone_id=None):
     if form.submitted is not None:
         values = {"title": form.text("title", 200, required=True), "due_on": form.date("due_on", required=True)}
         if form.accepted(item and item.version):
+            previous_due = item.due_on if item else None
             saved = item or Milestone(project_id=project.id)
             history.save(saved, **values)
             if item and saved.due_on > today() + timedelta(days=7):
                 notices.settle(f"milestone:{saved.id}")
+            elif previous_due and previous_due != saved.due_on:
+                notices.settle(f"milestone:{saved.id}:{previous_due}")
             return done("Marco guardado.", project, "marcos")
     return form_page(form, "_milestone", _("Editar marco") if item else _("Novo marco"), url_for("projects.show", project_id=project.id, _anchor="marcos"), subtitle=project.name)
 

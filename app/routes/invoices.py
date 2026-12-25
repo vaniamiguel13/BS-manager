@@ -120,6 +120,7 @@ def edit(invoice_id=None):
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(invoice and invoice.version):
             replaced = invoice.file if invoice and stored else None
+            previous_due = invoice.due_on if invoice else None
             if stored:
                 values["file"] = stored
             values["organisation"] = db.session.get(Organisation, organisation.id)
@@ -131,6 +132,8 @@ def edit(invoice_id=None):
             if charge:
                 invoices.link_charge(invoice, charge)
             invoices.settle(invoice, day)
+            if previous_due and previous_due != invoice.due_on:
+                notices.settle(f"invoice-late:{invoice.id}:{previous_due}")
             return done("Fatura guardada.", invoice)
     return render_template("form.html", form=form, heading=_("Editar fatura") if invoice else _("Registar fatura"), part="invoices/_form.html", upload=True,
                            subtitle=_("Emita primeiro a fatura no programa certificado. Aqui fica só o registo.") if not invoice else None,

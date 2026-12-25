@@ -355,6 +355,7 @@ def edit_company(expense_id=None):
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(expense and expense.version):
             replaced = expense.file if expense and stored else None
+            previous_due = expense.due_on if expense else None
             if stored:
                 values["file"] = stored
             expense = expense or Expense(kind=Expense.COMPANY, status=Expense.APPROVED, person_id=current_user.id)
@@ -368,6 +369,8 @@ def edit_company(expense_id=None):
                 expenses.repaid(expense)
             elif expense.due_on is None or expense.due_on > day + timedelta(days=7):
                 notices.settle(f"bill:{expense.id}")
+            elif previous_due and previous_due != expense.due_on:
+                notices.settle(f"bill:{expense.id}:{previous_due}")
             _warn(expense)
             return done("Despesa guardada.", expense)
     return render_template("form.html", form=form, heading=_("Editar despesa") if expense else _("Nova despesa da empresa"), part="expenses/_company.html", upload=True,

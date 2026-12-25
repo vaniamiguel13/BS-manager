@@ -61,7 +61,7 @@ def index():
     day, people = today(), colleagues(current_user)
     person = request.args.get("pessoa", "")
     # Without a choice it is the person's own list; "todas" shows everyone's.
-    person_id = None if person == "todas" else int(person) if person.isdigit() and int(person) in [item.id for item in people] else current_user.id
+    person_id = None if person == "todas" else int(person) if person.isascii() and person.isdigit() and len(person) < 10 and int(person) in [item.id for item in people] else current_user.id
     project_id, priority = request.args.get("projeto", type=int), request.args.get("prioridade", "")
     finished = request.args.get("estado") == Task.DONE
     found = todo.query(current_user, person_id, project_id, priority if priority in Task.PRIORITIES else "", states=(Task.DONE,) if finished else None)
@@ -125,6 +125,7 @@ def edit(task_id=None):
             else:
                 repeat_day = due_on.day
             before = task.assignee_id if task else None
+            previous_due = task.due_on if task else None
             existed = task is not None
             task = task or Task(created_by_id=current_user.id, status=Task.TODO)
             task.repeat_day = repeat_day
@@ -135,6 +136,8 @@ def edit(task_id=None):
                 todo.prune_notices(task)
                 if task.due_on is None or task.due_on > today():
                     notices.settle(f"task-due:{task.id}")
+                elif previous_due and previous_due != task.due_on:
+                    notices.settle(f"task-due:{task.id}:{previous_due}")
             if task.assignee_id != before:
                 todo.handed(task, current_user)
             return done(message, task)

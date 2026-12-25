@@ -517,3 +517,42 @@ def test_account_deactivation_and_reactivation_settle_obsolete_people_alerts(tea
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"loan:{loan_id}:")).count() == 0
         assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"lead:{ids['worker']}:")).count() == 0
+
+
+def test_edit_own_rejects_oversized_and_non_ascii_birth_day_inline(team):
+    from app.utils import parse_hours
+
+    app, _ids = team
+    worker = login(app)
+    for bad in ("9" * 30, "\u00b2", "\u0661\u0665"):
+        res = worker.post("/equipa/os-meus-dados", data={"birth_month": "1", "birth_day": bad})
+        assert res.status_code == 400
+        assert "Indique o dia e o mês" in res.get_data(as_text=True)
+    with pytest.raises(ValueError):
+        parse_hours("\u0662:30")
+    with pytest.raises(ValueError):
+        parse_hours("\u0662,5")
+
+
+def test_rescheduling_in_window_contract_or_probation_settles_old_notice(team):
+    from app.models import Notification, StaffRecord
+
+    app, ids = team
+    admin = login(app, "admin")
+    old_contract, old_probation = date(2026, 3, 25), date(2026, 3, 20)
+    with app.app_context():
+        rec = StaffRecord.query.filter_by(user_id=ids["mate"]).first() or StaffRecord(user_id=ids["mate"])
+        rec.contract, rec.contract_ends_on, rec.probation_ends_on = "certo", old_contract, old_probation
+        db.session.add(rec)
+        db.session.commit()
+        ver = rec.version
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"contract:{ids['mate']}:{old_contract}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"probation:{ids['mate']}:{old_probation}", read_at=None).count() == 1
+    assert admin.post(f"/equipa/{ids['mate']}/ficha", data={
+        "contract": "certo", "contract_ends_on": "2026-04-05", "probation_ends_on": "2026-03-28", "version": str(ver),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"contract:{ids['mate']}:{old_contract}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"probation:{ids['mate']}:{old_probation}", read_at=None).count() == 0
