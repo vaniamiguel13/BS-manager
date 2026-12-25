@@ -225,10 +225,12 @@ def new_link(user_id):
 def reset_two_step(user_id):
     """For someone who lost the phone and the recovery codes."""
     user = _other_account(user_id)
-    if user.two_step_since:
+    if user.two_step_since or user.two_step_salt:
+        was_on = user.two_step_since is not None
         two_step.turn_off(user)
         user.end_sessions()
-        history.record('alterou', user, {'two_step': [True, False]})
+        if was_on:
+            history.record('alterou', user, {'two_step': [True, False]})
         db.session.commit()
     flash('Entrada em dois passos desativada. A pessoa volta a entrar só com a palavra-passe.', 'success')
     return redirect(url_for('admin.edit_user', user_id=user.id))

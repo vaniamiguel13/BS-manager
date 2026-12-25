@@ -593,6 +593,14 @@ sooner.
 | Concurrent account reset or deactivation during profile, password or two-step updates | Lock the account row and re-verify active status and session stamp before applying profile, password or two-step changes, and handle database errors cleanly on `/login/codigo`. |
 | Feedback list queries as distinct authors and reviewers grow | Eager-load `Feedback.user` and `Feedback.reviewer` on `/comentarios/` so query count stays constant. |
 
+### Round 27: Charge-notice cleanup, partial 2FA reset, CSV NIF deduplication and CRM detail queries (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Obsolete unpaid subscription charges removed during charge sync | Forget `charge-late:` notifications when `sync_charges` deletes an unpaid charge that is no longer expected. |
+| Administrator two-step reset during an unconfirmed phone relink | Clear `two_step_salt` and revoke active sessions even when `two_step_since` is not yet confirmed. |
+| Customer CSV import with repeated tax numbers and CRM detail page queries | Deduplicate rows sharing a tax number within the same CSV file onto one organisation, and eager-load `Activity.author`, `Event.created_by` and `RecordChange.actor` on `/organizacoes/<id>`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

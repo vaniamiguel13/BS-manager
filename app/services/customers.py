@@ -187,7 +187,7 @@ def _codes(options):
 def read_import(rows):
     """Check every row without saving. Returns one item per organisation, with its contacts and problems."""
     kinds, countries, yes = _codes(Organisation.KINDS), _codes(COUNTRIES), {"sim", "yes", "1", "x", "true"}
-    items, by_name = [], {}
+    items, by_name, by_tax = [], {}, {}
     for number, (name, kind, tax_number, country, address, tags, person, role, email, phone, silent) in read_table(rows, COLUMNS, IMPORT_ROWS):
         problems = []
         country = countries.get(search_key(country)) if country else "PT"
@@ -212,12 +212,18 @@ def read_import(rows):
         if problems:
             items.append({"row": number, "name": name or "—", "problems": problems, "contacts": []})
             continue
-        item = by_name.get(search_key(name))
+        item = by_name.get(search_key(name)) or (by_tax.get(tax_number) if tax_number else None)
         if item is None:
             item = by_name[search_key(name)] = {
                 "row": number, "name": name, "kind": kind, "tax_number": tax_number, "country": country, "address": address,
                 "tags": tags, "contacts": [], "problems": [], "existing": None}
+            if tax_number:
+                by_tax[tax_number] = item
             items.append(item)
+        else:
+            by_name.setdefault(search_key(name), item)
+            if tax_number:
+                by_tax.setdefault(tax_number, item)
         if person and not any(_same_person(other, person, email) for other in item["contacts"]):
             item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone,
                                      "do_not_contact": search_key(silent) in yes})

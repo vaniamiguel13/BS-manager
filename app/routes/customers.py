@@ -137,8 +137,8 @@ def show(organisation_id):
         return redirect(url_for("customers.show", organisation_id=organisation.merged_into_id))
     everything = "tudo" in request.args
     limit = None if everything else 20
-    activities = Activity.query.filter_by(organisation_id=organisation.id).order_by(Activity.happened_at.desc(), Activity.id.desc()).limit(limit).all()
-    events = Event.query.filter_by(organisation_id=organisation.id)
+    activities = Activity.query.options(db.joinedload(Activity.author)).filter_by(organisation_id=organisation.id).order_by(Activity.happened_at.desc(), Activity.id.desc()).limit(limit).all()
+    events = Event.query.options(db.joinedload(Event.created_by)).filter_by(organisation_id=organisation.id)
     met = [item for item in reversed(team_events.since_the_start(events, today())) if item.start <= now()][:limit]
     timeline = [{"at": to_local(item.happened_at), "kind": Activity.KINDS[item.kind], "body": item.body, "person": item.author, "activity": item}
                 for item in activities]
@@ -146,7 +146,7 @@ def show(organisation_id):
     timeline.sort(key=lambda item: item["at"], reverse=True)
     related = [organisation.id, *db.session.scalars(db.select(Organisation.id).filter_by(merged_into_id=organisation.id))]
     # A project is described on its own page, for the people who work on it.
-    changes = RecordChange.query.filter(RecordChange.organisation_id.in_(related), RecordChange.kind != "project").order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter(RecordChange.organisation_id.in_(related), RecordChange.kind != "project").order_by(RecordChange.id.desc())
     sees_invoices = current_user.can("financas")
     if not sees_invoices:
         changes = changes.filter(RecordChange.kind != "invoice")

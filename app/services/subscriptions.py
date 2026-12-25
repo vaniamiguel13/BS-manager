@@ -10,6 +10,7 @@ from .. import db, history
 from ..models import Charge, Organisation, Subscription, SubscriptionChange
 from ..models.subscriptions import MONTHS
 from ..utils import today
+from . import notices
 
 # Expected payments appear this many days before their period starts.
 AHEAD = timedelta(days=31)
@@ -110,6 +111,7 @@ def sync_charges(subscription, day):
         if charge.settled:
             continue
         if start not in expected:
+            notices.forget(f"charge-late:{charge.id}")
             subscription.charges.remove(charge)
             continue
         end, change = expected[start]

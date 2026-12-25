@@ -424,3 +424,8 @@ def test_relinking_two_step_clears_previous_recovery_codes(staff, phone):  # noq
     assert client.post("/perfil/dois-passos", data={"action": "begin", "current_password": PASSWORD}).status_code == 302
     with app.app_context():
         assert two_step.codes_left(db.session.get(User, ids["worker"])) == 0
+    # Administrator reset also clears a partial relink where salt exists before confirmation.
+    assert login(app, "admin").post(f"/admin/utilizadores/{ids['worker']}/dois-passos").status_code == 302
+    with app.app_context():
+        user = db.session.get(User, ids["worker"])
+        assert user.two_step_salt is None and user.two_step_since is None

@@ -522,3 +522,22 @@ def test_forecast_respects_future_charges_from(shop):
         assert [(row.month, row.charged) for row in future] == [
             (date(2026, 4, 1), 0), (date(2026, 5, 1), 0), (date(2026, 6, 1), 10000), (date(2026, 7, 1), 10000),
         ]
+
+
+def test_sync_charges_forgets_late_charge_notices_when_removing_obsolete_charges(shop):
+    from app.models import Notification
+    from app.services import notices, subscriptions as sub_service
+
+    app, ids, plan_id, organisation_id = shop
+    client = login(app)
+    sub_id = subscribe(client, plan_id, organisation_id, starts_on="2026-01-01", payment_days="15")
+    with app.app_context():
+        sub = db.session.get(Subscription, sub_id)
+        charge = next(c for c in sub.charges if c.period_start == date(2026, 1, 1))
+        notices.tell([db.session.get(User, ids["worker"])], Notification.DATE, f"charge-late:{charge.id}:2026-01-16",
+                     "Por receber desde {date}: subscrição de {organisation}", "subscriptions.show", {"subscription_id": sub_id},
+                     date="16/01/2026", organisation="Hospital")
+        sub.charges_from = date(2026, 2, 1)
+        sub_service.sync_charges(sub, DAY)
+        db.session.commit()
+        assert Notification.query.filter(Notification.key.startswith(f"charge-late:{charge.id}:")).count() == 0

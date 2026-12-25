@@ -571,3 +571,20 @@ def test_last_contacts_skips_empty_ids_and_eager_loads_event_skips(sales):
         assert len(got) == len(org_ids)
         # Activity + Event + repeating Event + batched selectinload(Event.skips) = 4 queries regardless of org count.
         assert len(seen) <= 4
+
+
+def test_csv_import_deduplicates_same_tax_number_within_one_file(sales):
+    from app.services import customers as customer_service
+
+    app, ids = sales
+    rows = [
+        list(customer_service.COLUMNS),
+        ["Hospital Central", "cliente", "501442600", "PT", "", "", "Ana", "Diretora", "ana@example.invalid", "", ""],
+        ["Hospital Central EPE", "cliente", "501442600", "PT", "", "", "Bruno", "Compras", "bruno@example.invalid", "", ""],
+    ]
+    with app.app_context():
+        items = customer_service.read_import(rows)
+        assert len(items) == 1 and len(items[0]["contacts"]) == 2
+        created, contacts = customer_service.save_import(items, db.session.get(User, ids["worker"]))
+        db.session.commit()
+        assert (created, contacts) == (1, 2) and Organisation.query.filter_by(tax_number="501442600").count() == 1
