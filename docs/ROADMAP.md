@@ -645,6 +645,13 @@ sooner.
 | Project merge vs concurrent expense reassignment (`ForeignKeyViolation`) and duplicate unique-key races | Added an `IntegrityError` handler in `app/__init__.py` that rolls back and returns `409 Conflict` for concurrent unique (`23505`) and foreign-key (`23503`) violations while still propagating `NOT NULL`/`CHECK` bugs. |
 | Record history queries on detail pages | Eager-loaded `RecordChange.actor` across all 10 remaining detail/history routes (`projects`, `todo`, `invoices`, `expenses`, `subscriptions`, `equipment`, `documents`, `people`, `attendance`, `leave`). |
 
+### Round 34: Non-key user locks on PostgreSQL and admin review-list eager loading (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Cross-admin deadlocks on `User` row locks (`close_month`, `attendance.correct`, `admin.new_link`) | Reproduced 8/8 PostgreSQL 17 deadlocks each (`FOR UPDATE` on `user` blocking `FOR KEY SHARE` from `month_closure.closed_by_id`, `attendance_audit.actor_id`, `work_session.edited_by_id`, and `record_change.actor_id`) and eliminated them by using `FOR NO KEY UPDATE` (`key_share=True`) across all `User` row locks (`attendance.lock_users`, `people.lock_team`, `admin.edit_user`, `admin._other_account`, `settings.anonymise`, `authentication.second_step`, and `auth` profile/2FA/password flows). |
+| Admin review lists and audit history queries | Eager-loaded `LeaveRequest.user` in `leave.waiting`, `AttendanceRequest.user`/`session` in `attendance_requests.waiting`, `WorkSession.edited_by` in `attendance.sessions_between`, `AttendanceRequest.reviewer` in `attendance.page`, and audit `actor` in `leave._history` and `attendance.history`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

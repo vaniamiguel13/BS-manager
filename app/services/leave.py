@@ -111,10 +111,9 @@ def may_decide(actor, record):
 
 def waiting(actor):
     """Pending requests this person decides or, for the medical leave of their team, only needs to know about."""
-    found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).order_by(LeaveRequest.start_date, LeaveRequest.id)
+    found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).options(db.joinedload(LeaveRequest.user).joinedload(User.record)).order_by(LeaveRequest.start_date, LeaveRequest.id)
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id, LeaveRequest.user.has(active=True))
-        found = found.options(db.joinedload(LeaveRequest.user).joinedload(User.record))
     return found.all()
 
 

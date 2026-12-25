@@ -22,12 +22,13 @@ def snapshot(record):
 
 
 def lock_users(*ids, reviewer_id=None):
-    # Reviews need stable accounts. FOR NO KEY UPDATE also lets month closures reference
-    # the reviewer while holding an employee lock, avoiding a foreign-key deadlock.
+    # Accounts are never deleted or rekeyed. FOR NO KEY UPDATE serialises competing account/user
+    # mutations while allowing foreign-key checks (FOR KEY SHARE) from audit, closure and history
+    # rows referencing another locked account to proceed without deadlocking on PostgreSQL.
     if reviewer_id is not None:
         ids = (*ids, reviewer_id)
     users = db.session.execute(select(User).where(User.id.in_(sorted(set(ids))))
-                               .order_by(User.id).with_for_update(key_share=reviewer_id is not None)
+                               .order_by(User.id).with_for_update(key_share=True)
                                .execution_options(populate_existing=True)).scalars().all()
     if len(users) != len(set(ids)):
         raise AttendanceError('Colaborador inválido.', 400)
@@ -35,7 +36,7 @@ def lock_users(*ids, reviewer_id=None):
 
 def sessions_between(user_id, first, following, voided=False):
     start, end = period_bounds(first, following)
-    query = WorkSession.query.filter(WorkSession.user_id == user_id, WorkSession.start < end,
+    query = WorkSession.query.options(db.joinedload(WorkSession.edited_by)).filter(WorkSession.user_id == user_id, WorkSession.start < end,
                                      db.or_(WorkSession.end.is_(None), WorkSession.end > start))
     if voided:
         query = query.filter(db.or_(WorkSession.end > start, db.and_(WorkSession.end.is_(None), WorkSession.voided_at > start)))

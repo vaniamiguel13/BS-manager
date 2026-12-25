@@ -12,7 +12,8 @@ def may_decide(actor, proposal):
 
 def waiting(actor):
     """Requests this person decides."""
-    found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).order_by(AttendanceRequest.id)
+    found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).options(
+        db.joinedload(AttendanceRequest.user).joinedload(User.record), db.joinedload(AttendanceRequest.session)).order_by(AttendanceRequest.id)
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == AttendanceRequest.user_id).filter(StaffRecord.manager_id == actor.id, AttendanceRequest.user.has(active=True))
     return found.all()

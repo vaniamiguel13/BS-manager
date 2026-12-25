@@ -81,7 +81,7 @@ def copy():
 @admin_required
 def anonymise(user_id):
     """This cannot be undone, so the person's email has to be typed first."""
-    person = db.session.get(User, user_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    person = db.session.get(User, user_id, with_for_update={"key_share": True} if request.method == "POST" else None, populate_existing=True) or abort(404)
     if person.anonymised_at:
         abort(404)
     until = personal.kept_until(person)

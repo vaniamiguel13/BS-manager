@@ -102,7 +102,7 @@ def second_step(verified, typed):
     """Whether this code finishes the sign-in, and whether there were too many attempts."""
     now = utc_now()
     # Lock the account before its throttle row, matching admin.edit_user and choose_password.
-    user = db.session.get(User, verified.user_id, with_for_update=True, populate_existing=True)
+    user = db.session.get(User, verified.user_id, with_for_update={"key_share": True}, populate_existing=True)
     if user is None or not user.active or user.session_token != verified.stamp:
         db.session.rollback()
         return False, False

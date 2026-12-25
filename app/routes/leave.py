@@ -146,7 +146,7 @@ def history(leave_id):
 
 def _history(record, form=None):
     return render_template('leave/history.html', record=record, kinds=LeaveRequest.KINDS, form=form or Form(), limit=files.LIMIT,
-        events=LeaveAudit.query.filter_by(leave_id=record.id).order_by(LeaveAudit.id).all()), form.status if form else 200
+        events=LeaveAudit.query.options(db.joinedload(LeaveAudit.actor)).filter_by(leave_id=record.id).order_by(LeaveAudit.id).all()), form.status if form else 200
 
 
 # ── Proof of a medical leave ──

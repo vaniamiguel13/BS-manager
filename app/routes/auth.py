@@ -111,7 +111,7 @@ def choose_password(token):
     if request.method == "POST":
         problem = _password_problem()
         if problem is None:
-            db.session.refresh(user, with_for_update=True)
+            db.session.refresh(user, with_for_update={"key_share": True})
             if authentication.link_owner(token) is None:  # Used in another tab meanwhile.
                 db.session.rollback()
                 return render_template("auth/choose_password.html", user=None), 410
@@ -167,7 +167,7 @@ def profile():
             elif problem := _password_problem():
                 flash(problem, "error")
             else:
-                db.session.refresh(current_user, with_for_update=True)
+                db.session.refresh(current_user, with_for_update={"key_share": True})
                 if not current_user.active or current_user.session_token != stamp:
                     db.session.rollback()
                     logout_user()
@@ -187,7 +187,7 @@ def profile():
                 flash("Escolha uma cor válida para o calendário.", "error")
                 return _profile(400)
             stamp = current_user.session_token
-            db.session.refresh(current_user, with_for_update=True)
+            db.session.refresh(current_user, with_for_update={"key_share": True})
             if not current_user.active or current_user.session_token != stamp:
                 db.session.rollback()
                 logout_user()
@@ -230,7 +230,7 @@ def two_step_page():
     codes, status = None, 200
     if request.method == "POST":
         stamp = current_user.session_token
-        db.session.refresh(current_user, with_for_update=True)
+        db.session.refresh(current_user, with_for_update={"key_share": True})
         if not current_user.active or current_user.session_token != stamp:
             db.session.rollback()
             logout_user()

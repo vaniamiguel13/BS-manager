@@ -82,7 +82,7 @@ def page(status=200, user=None):
         prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
         breaks=hours.break_time, days=days, total=sum((row.duration for row in rows), timedelta()),
         voided=sessions_between(user.id, first, following, voided=True) if current_user.is_admin else [],
-        requests=AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, listed).order_by(AttendanceRequest.id.desc()).all(),
+        requests=AttendanceRequest.query.options(db.joinedload(AttendanceRequest.reviewer)).filter(AttendanceRequest.user_id == user.id, listed).order_by(AttendanceRequest.id.desc()).all(),
         to_review=proposals.waiting(current_user)), status
 
 
@@ -382,7 +382,7 @@ def delete(session_id):
 @admin_required
 def history(session_id):
     record = db.get_or_404(WorkSession, session_id)
-    events = AttendanceAudit.query.filter_by(session_id=record.id).order_by(AttendanceAudit.id).all()
+    events = AttendanceAudit.query.options(db.joinedload(AttendanceAudit.actor)).filter_by(session_id=record.id).order_by(AttendanceAudit.id).all()
     ids = {snapshot.get('user_id') for event in events for snapshot in (event.before or {}, event.after or {})}
     names = {user.id: user.name for user in User.query.filter(User.id.in_(ids - {None}))} if ids - {None} else {}
     response = Response(render_template('attendance/history.html', session=record, events=events, names=names))

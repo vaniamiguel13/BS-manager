@@ -101,7 +101,7 @@ def edit_user(user_id=None):
                 # One common lock in ascending id order serializes account administration
                 # and protects the final administrator even during competing edits.
                 scope = db.or_(User.is_admin.is_(True), User.id == user.id) if user else User.is_admin.is_(True)
-                db.session.execute(select(User).where(scope).order_by(User.id).with_for_update().execution_options(populate_existing=True)).all()
+                db.session.execute(select(User).where(scope).order_by(User.id).with_for_update(key_share=True).execution_options(populate_existing=True)).all()
                 if user and user.anonymised_at:
                     db.session.rollback()
                     abort(404)
@@ -202,7 +202,7 @@ def _links(users):
 
 
 def _other_account(user_id):
-    user = db.session.get(User, user_id, with_for_update=True, populate_existing=True) or abort(404)
+    user = db.session.get(User, user_id, with_for_update={'key_share': True}, populate_existing=True) or abort(404)
     if not user.active or user.id == current_user.id:
         abort(409)
     return user

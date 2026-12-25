@@ -58,7 +58,7 @@ def viewed(user, user_id):
 
 def lock_team():
     """Changes to who leads whom wait for one another, so two people never end up answering to each other."""
-    db.session.execute(db.select(User.id).order_by(User.id).with_for_update()).all()
+    db.session.execute(db.select(User.id).order_by(User.id).with_for_update(key_share=True)).all()
 
 
 def answers_to(manager, person_id):

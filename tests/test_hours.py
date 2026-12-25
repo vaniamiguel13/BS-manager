@@ -457,3 +457,74 @@ def test_a_company_holiday_reopens_only_confirmations_whose_hours_changed(februa
     assert login(app).post("/picagens/folha/confirmar", data=month_form(version=closing(app, ids["worker"])[1])).status_code == 302
     assert admin.post(f"/ferias/feriados/{key}/apagar", data={"version": version + 1}).status_code == 302
     assert closing(app, ids["worker"])[0] == MonthClosure.OPEN
+
+
+def test_mutual_admin_actions_do_not_deadlock_on_postgresql(february):
+    app, ids = february
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        second_admin = db.session.get(User, ids["other"])
+        second_admin.is_admin = True
+        db.session.commit()
+    first, second = login(app, "admin"), login(app, "other")
+    # Mutual month closures, attendance edits and invite links lock the target user while inserting
+    # foreign-key references to the acting admin; FOR NO KEY UPDATE prevents cross-admin deadlocks.
+    assert together([
+        lambda: first.post("/picagens/folha/fechar", data=month_form(user=ids["other"])),
+        lambda: second.post("/picagens/folha/fechar", data=month_form(user=ids["admin"])),
+    ]) == [302, 302]
+    assert together([
+        lambda: first.post("/picagens/nova", data={"user_id": ids["other"], "start": "2026-03-02T09:00", "end": "2026-03-02T17:00", "note": "a", "reason": "sync"}),
+        lambda: second.post("/picagens/nova", data={"user_id": ids["admin"], "start": "2026-03-02T09:00", "end": "2026-03-02T17:00", "note": "b", "reason": "sync"}),
+    ]) == [302, 302]
+    assert together([
+        lambda: first.post(f"/admin/utilizadores/{ids['other']}/ligacao"),
+        lambda: second.post(f"/admin/utilizadores/{ids['admin']}/ligacao"),
+    ]) == [200, 200]
+
+
+def test_admin_review_lists_stay_constant_queries(february):
+    from sqlalchemy import event
+    from app.models import AttendanceRequest
+
+    app, ids = february
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200  # Warm daily notification check.
+
+    def add_pending(person_ids, day_offset):
+        with app.app_context():
+            for idx, uid in enumerate(person_ids):
+                start_day = date(2026, 3, 2 + day_offset + idx)
+                db.session.add(LeaveRequest(user_id=uid, kind="ferias", start_date=start_day, end_date=start_day, status=LeaveRequest.PENDING, working_weekdays="0,1,2,3,4"))
+                t0 = datetime(2026, 3, 2 + idx, 9, tzinfo=timezone.utc)
+                ws = WorkSession(user_id=uid, start=t0, end=t0 + timedelta(hours=8), edited_by_id=ids["admin"])
+                db.session.add(ws)
+                db.session.flush()
+                db.session.add(AttendanceRequest(user_id=uid, session_id=ws.id, session_version=ws.version, start=t0, end=t0 + timedelta(hours=7), reason="fix"))
+            db.session.commit()
+
+    def count(path):
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    add_pending([ids["worker"], ids["mate"]], 0)
+
+    before = {path: count(path) for path in ("/ferias/?ano=2026", "/picagens/?mes=2026-03")}
+    with app.app_context():
+        extras = [User(name=f"Extra {i}", email=f"rev{i}@example.invalid", password_hash="x") for i in range(6)]
+        db.session.add_all(extras)
+        db.session.commit()
+        extra_ids = [u.id for u in extras]
+    add_pending(extra_ids, 2)
+    after = {path: count(path) for path in before}
+    assert after == before
