@@ -19,13 +19,17 @@ def present(first, last):
                                      LeaveRequest.end_date >= first).all()
     found = {}
     for day in days(first, (last - first).days + 1):
-        halves = {}
-        for item in away:
-            if item.overlaps(day, day):
-                halves[item.user_id] = 2 if item.half is None else halves.get(item.user_id, 0) + 1
-        absent = {user_id for user_id, count in halves.items() if count >= 2}
+        absent = absent_all_day(item for item in away if item.overlaps(day, day))
         found[day] = [person for person in people if person.id not in absent and exceptions.get((person.id, day), usual(person, day))]
     return found
+
+
+def absent_all_day(absences):
+    """People away all day, including those with separate morning and afternoon absences."""
+    halves = {}
+    for item in absences:
+        halves.setdefault(item.user_id, set()).add(item.half)
+    return {user_id for user_id, parts in halves.items() if None in parts or len(parts) == 2}
 
 
 def usual(person, day):

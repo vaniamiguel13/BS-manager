@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated: 2026-12-24. Releases 1 to 9 are built. The demo has not been updated yet.
+Updated: 2026-12-25. Releases 1 to 9 are built. The demo has not been updated yet.
 Next come small rounds that check the whole app and improve what is there.
 
 ## How we decide
@@ -510,6 +510,16 @@ sooner.
 | --- | --- |
 | Full Linux Playwright acceptance suites (`check-browser.py`, `--responsive`, `--business`), encrypted backup/restore (`check-backup.py`) and template POST CSRF scan | All three Linux browser suites passed, full backup/restore rehearsal passed, and zero POST forms lacked CSRF protection |
 | Two-step relink, calendar feed concurrency, locked reads and negative `edit_money()` | Cleared stale recovery codes when starting a two-step relink, locked the user around calendar feed creation/revocation, added `populate_existing` to locked settings/document-reading/preference reads, and fixed negative-cent formatting in `edit_money()` |
+
+### Round 16: Staff availability, preferences and account changes (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Two half days away and an existing remote day | Use the same full-day absence rule on the dashboard and in the office list. Limit vacation queries to requests that overlap the year. |
+| Concurrent changes to preferences, saved filters and accounts | Serialize preference and filter writes per person. Lock administrators and the edited account in the same order as team changes and check again for anonymisation. |
+| Retention and two-step sign-in | Keep data when the retention date would be beyond year 9999. Show the sign-in prerequisite in English when selected. |
+| Holiday and weekend sample data | If an example falls entirely on days off, include the next working day so medical leave and its proof are available to try. |
+| Test duration | Split the suite across three independent processes on each CI database, keeping a single runner for both. |
 
 ## Defaults
 

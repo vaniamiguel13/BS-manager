@@ -67,7 +67,8 @@ def keep():
 @bp.route("/<int:filter_id>/apagar", methods=["POST"])
 @login_required
 def delete(filter_id):
-    item = db.first_or_404(db.select(SavedFilter).filter_by(id=filter_id, user_id=current_user.id))
+    lock_users(current_user.id)
+    item = db.first_or_404(db.select(SavedFilter).filter_by(id=filter_id, user_id=current_user.id).execution_options(populate_existing=True))
     page, query = item.page, item.filters
     db.session.delete(item)
     db.session.commit()

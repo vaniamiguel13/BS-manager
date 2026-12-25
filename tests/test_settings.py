@@ -227,3 +227,13 @@ def test_a_backup_that_stopped_running_is_noticed(staff):  # noqa: F811
     admin = login(app, "admin")
     admin.get("/")
     assert about_backups(app, ids["admin"]) and "Passou mais de um dia e meio" in admin.get(PAGE).text
+
+
+def test_requiring_two_step_without_own_two_step_is_translated_in_english(staff):  # noqa: F811
+    app, _ids = staff
+    admin = login(app, "admin")
+    admin.set_cookie("bs_language", "en")
+    response = admin.post(PAGE, data=settings_form(admin, security_two_step=settings.ADMINISTRATORS))
+    assert response.status_code == 400
+    assert "First, turn on two-step sign-in in your profile." in response.text
+    assert "Ative primeiro os dois passos" not in response.text

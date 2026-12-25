@@ -2,7 +2,7 @@
 import pytest
 
 from app import db
-from app.models import AreaAccess, Preference, SavedFilter
+from app.models import AreaAccess, Notification, Preference, SavedFilter
 
 from test_people import DAY, concurrent, team  # noqa: F401
 from test_resilience import login, staff  # noqa: F401
@@ -139,3 +139,19 @@ def test_every_card_can_be_hidden_at_once(team):  # noqa: F811
     assert client.get("/").status_code == 200 and "Registar entrada" in client.get("/").text
     page = client.get("/inicio/cartoes").text
     assert " checked" not in page.split("<main")[1].split("</main>")[0]
+
+
+def test_concurrent_preferences_and_filter_delete_do_not_conflict(concurrent):  # noqa: F811
+    app, ids = concurrent
+    clients = [login(app, "worker") for _ in range(3)]
+    assert together([lambda c=c: choose(c, "semana") for c in clients]) == [302, 302, 302]
+    assert together([lambda c=c: c.post("/notificacoes/escolher", data={"decidir": "1"}) for c in clients]) == [302, 302, 302]
+    with app.app_context():
+        assert db.session.get(Preference, (ids["worker"], Preference.HIDDEN)).value == ["semana"]
+        quiet = db.session.get(Preference, (ids["worker"], Preference.QUIET))
+        assert set(quiet.value) == set(Notification.KINDS) - {Notification.DECIDE}
+    assert keep(clients[0]).status_code == 302
+    with app.app_context():
+        filter_id = SavedFilter.query.filter_by(user_id=ids["worker"]).one().id
+    assert together([lambda c=c: c.post(f"/filtros/{filter_id}/apagar") for c in clients]) == [302, 404, 404]
+    assert kept(app, ids["worker"]) == {}

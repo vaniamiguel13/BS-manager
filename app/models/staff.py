@@ -104,6 +104,8 @@ class User(UserMixin, db.Model):
             LeaveRequest.user_id == self.id,
             LeaveRequest.kind == "ferias",
             LeaveRequest.status.in_(statuses),
+            LeaveRequest.start_date <= date(year, 12, 31),
+            LeaveRequest.end_date >= date(year, 1, 1),
         ).all()
         return sum(r.working_days(year, until) for r in requests)
 

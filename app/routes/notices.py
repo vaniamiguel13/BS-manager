@@ -10,6 +10,7 @@ from ..forms import Form
 from ..i18n import flash, gettext as _
 from ..models import Notification, Preference
 from ..services import coming, notices
+from ..services.attendance import lock_users
 from ..utils import today
 from .customers import submitted
 
@@ -53,7 +54,10 @@ def read_all():
 @login_required
 def choose():
     """Which kinds this person wants. Turning one off changes nothing on the pages themselves."""
-    form = Form({kind: kind not in notices.chosen(current_user.id, Preference.QUIET) for kind in Notification.KINDS}, submitted())
+    if request.method == "POST":
+        lock_users(current_user.id)
+    quiet = notices.chosen(current_user.id, Preference.QUIET)
+    form = Form({kind: kind not in quiet for kind in Notification.KINDS}, submitted())
     if form.submitted is not None:
         notices.choose(current_user, Preference.QUIET, [kind for kind in Notification.KINDS if not form.checked(kind)])
         db.session.commit()

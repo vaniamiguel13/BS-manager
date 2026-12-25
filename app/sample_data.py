@@ -250,14 +250,21 @@ def _absences(admin, people, day):
         if LeaveRequest.query.filter(LeaveRequest.user_id == user.id, LeaveRequest.kind == kind,
                                      LeaveRequest.end_date >= day).first():
             continue
+        # A short example can fall entirely on holidays or a weekend. Allow another week to find a working day.
+        weekdays = {int(value) for value in user.working_weekdays.split(",")}
+        start, end = day + timedelta(first), day + timedelta(last)
+        candidates = (day + timedelta(offset) for offset in range(first, last + 8))
+        working = next((on for on in candidates if on.weekday() in weekdays and on not in holidays(on.year)), None)
+        if working is None:
+            continue
         try:
             with db.session.begin_nested():
-                record = leave.create(user.id, kind, day + timedelta(first), day + timedelta(last), reason)
+                record = leave.create(user.id, kind, start, max(end, working), reason)
                 if approved:
                     leave.transition(admin, record, "aprovar")
             created += 1
         except leave.LeaveError:
-            continue  # For example a holiday period, or a balance already used by earlier samples.
+            continue  # For example a balance already used by earlier samples.
     return created
 
 

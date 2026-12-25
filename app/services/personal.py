@@ -149,7 +149,10 @@ def kept_until(person):
     """The last day on which this person's data is still kept, or None while they work here or nobody wrote when they left."""
     if person.active or person.left_on is None:
         return None
-    return add_months(person.left_on, 12 * settings.get(settings.RETENTION_YEARS), person.left_on.day)
+    years = settings.get(settings.RETENTION_YEARS)
+    if person.left_on.year + years > date.max.year:
+        return date.max
+    return add_months(person.left_on, 12 * years, person.left_on.day)
 
 
 def due(day):

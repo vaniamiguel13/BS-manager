@@ -1,5 +1,5 @@
 """Sample data is refused outside a demo, repeatable, and never touches existing records."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -88,6 +88,18 @@ def test_fills_every_screen_and_repeating_adds_nothing(demo):
                                                                    "/escritorio/", "/picagens/equipa", "/picagens/saldo?user=2", "/picagens/folha?user=5", "/ferias/mapa", "/ferias/feriados",
                                                                    "/ferias/transitar", "/calendario/evento/1", "/calendario/subscrever", "/notificacoes/", "/pesquisar/?q=serra", "/gestao/semana", "/gestao/historico", "/gestao/definicoes", "/gestao/dados-pessoais", "/admin/utilizadores/ligacoes", "/financas/categorias", "/perfil/dois-passos",
                                                                    *(f"/equipa/{person}" for person in range(1, 9))))
+
+
+def test_sample_absences_still_appear_over_holidays_and_weekends(demo):
+    app, ids = demo
+    with app.app_context():
+        admin = db.session.get(User, ids["admin"])
+        people, _ = sample_data._people()
+        day = date(2026, 12, 25)  # Friday holiday followed by a weekend.
+        assert sample_data._absences(admin, people, day) == len(sample_data.ABSENCES)
+        medical = LeaveRequest.query.filter_by(kind=LeaveRequest.MEDICAL).one()
+        assert medical.working_days() == 1 and medical.status == LeaveRequest.APPROVED
+        assert sample_data._absences(admin, people, day) == 0
 
 
 def test_running_later_adds_only_the_missing_days(demo, monkeypatch):

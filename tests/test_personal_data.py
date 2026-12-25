@@ -359,3 +359,15 @@ def test_copy_deduplicates_shared_document_files_and_anonymisation_scrubs_histor
     assert runner.invoke(args=["reset-password", "--email", placeholder, "--password", "synthetic-password-123"]).exit_code == 1
     assert runner.invoke(args=["reset-two-step", "--email", placeholder]).exit_code == 1
     assert runner.invoke(args=["create-admin", "--name", "Anon", "--email", placeholder, "--password", "synthetic-password-123"]).exit_code == 1
+
+
+def test_far_future_left_on_does_not_overflow_retention(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        user = db.session.get(User, ids["mate"])
+        user.active, user.left_on = False, date(9998, 6, 1)
+        db.session.commit()
+        assert personal.kept_until(user) == date.max
+    admin = login(app, "admin")
+    assert admin.get("/gestao/dados-pessoais").status_code == 200
+    assert admin.get("/").status_code == 200

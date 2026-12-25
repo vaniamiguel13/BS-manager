@@ -29,7 +29,7 @@ jobs:
       - name: Check installed dependencies
         run: python -m pip check
       - name: Run test suite
-        run: python -m pytest -q
+        run: python scripts/check-tests.py
       - name: Check shell script syntax
         if: matrix.python-version == '3.13'
         run: bash -n instalar-cloudflare-tunnel.sh iniciar.sh instalar-servico.sh
@@ -83,7 +83,7 @@ jobs:
                   conn.execute(stmt)
           PY
       - name: Run test suite
-        run: python -m pytest -q
+        run: python scripts/check-tests.py
 
   docker-integration:
     name: Docker Compose integration

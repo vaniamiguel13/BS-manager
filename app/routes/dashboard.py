@@ -1,6 +1,6 @@
 from datetime import datetime, time, timedelta
 
-from flask import Blueprint, redirect, render_template, url_for
+from flask import Blueprint, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from .. import db
@@ -33,15 +33,18 @@ def cards():
 @bp.route("/inicio/cartoes", methods=["GET", "POST"])
 @login_required
 def choose():
+    if request.method == "POST":
+        attendance.lock_users(current_user.id)
     hidden = notices.chosen(current_user.id, Preference.HIDDEN)
-    form = Form({name: name not in hidden for name in cards()}, submitted())
+    offered = cards()
+    form = Form({name: name not in hidden for name in offered}, submitted())
     if form.submitted is not None:
         # A card of an area the person cannot open now stays as it was.
-        notices.choose(current_user, Preference.HIDDEN, [name for name in CARDS if (not form.checked(name) if name in cards() else name in hidden)])
+        notices.choose(current_user, Preference.HIDDEN, [name for name in CARDS if (not form.checked(name) if name in offered else name in hidden)])
         db.session.commit()
         flash("Escolha guardada.", "success")
         return redirect(url_for("dashboard.index"))
-    return render_template("form.html", form=form, part="dashboard/_choose.html", heading=_("Escolher cartões"), back=url_for("dashboard.index"), cards=cards())
+    return render_template("form.html", form=form, part="dashboard/_choose.html", heading=_("Escolher cartões"), back=url_for("dashboard.index"), cards=offered)
 
 
 @bp.route("/")
@@ -63,7 +66,7 @@ def index():
         .all()
     )
     out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
-    absent = {item.user_id for item in out_today if not item.half}
+    absent = office.absent_all_day(out_today)
     decides = current_user.is_admin or bool(people.team(current_user))
     pending_leave = sum(leave.may_decide(current_user, item) for item in leave.waiting(current_user)) if decides else 0
     pending_corrections = len(attendance_requests.waiting(current_user)) if decides else 0

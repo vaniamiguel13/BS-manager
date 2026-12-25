@@ -6,7 +6,7 @@ from app.models import CompanyHoliday, OfficeDay, User
 from app.services import office
 
 from test_hours import leave
-from test_people import team  # noqa: F401
+from test_people import DAY, team  # noqa: F401
 from test_resilience import login, staff  # noqa: F401
 
 
@@ -61,3 +61,13 @@ def test_only_days_ahead_can_be_marked(team):  # noqa: F811
     assert client.post("/escritorio/habituais", data={"weekdays": ["7"]}).status_code == 400
     assert client.get("/escritorio/?semana=0001-01-01").status_code == 400
     assert app.test_client().get("/escritorio/").status_code == 302
+
+
+def test_dashboard_hides_remote_when_both_half_days_are_approved_absence(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    leave(app, ids["other"], DAY, kind="teletrabalho")
+    leave(app, ids["other"], DAY, half="manha")
+    assert "Em teletrabalho hoje" in client.get("/").text
+    leave(app, ids["other"], DAY, half="tarde")
+    assert "Em teletrabalho hoje" not in client.get("/").text
