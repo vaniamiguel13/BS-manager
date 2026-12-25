@@ -681,6 +681,12 @@ sooner.
 | Detail and recurring-cost list N+1 queries | Eager-loaded `RecurringCost.project` on `/financas/recorrentes`, `Training.file` / `StaffChecklist.steps` / `LeaveRequest.documents.file` on `/equipa/<id>`, `Equipment.loans.user` on `/equipamento/<id>`, `Event.guests.user` / `created_by` / `organisation` / `skips` on `/calendario/evento/<id>`, and `Invoice.payments.bank_line` / `organisation` / `file` / `charges` on `/faturas/<id>`. |
 | Full Linux Playwright browser, responsive, and business acceptance suites | Re-verified `check-browser.py`, `--responsive`, and `--business` across Chromium and WebKit on desktop and mobile (including no-JS flows): 100% pass. |
 
+### Round 39: CSV formula safety, bank CSV formats, backup DST schedule and task/document detail queries (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| CSV neutralization, bank CSV edge formats, backup DST scheduling, and task/document detail queries | Fixed `csv_text()` and `plain_text()` so leading tabs/CR/LF are neutralized and roundtrip cleanly without stripping non-formula quotes; allowed Portuguese bank dash/em-dash/en-dash empty cells, accounting parentheses negatives, and UTF-8 BOM in `bank.read_statement()`; fixed `docker/backup/backup.sh` `due()` across Europe/Lisbon DST transitions by resolving yesterday's local date from local noon; eager-loaded task comments/mentions/authors on `/a-fazer/<id>` and document editions/files/authors on `/documentos/<id>`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

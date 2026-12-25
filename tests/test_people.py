@@ -372,7 +372,7 @@ def test_two_lists_started_at_once_are_one(concurrent):
 def test_detail_and_recurring_pages_stay_constant_queries(team):
     from datetime import datetime
     from sqlalchemy import event
-    from app.models import (Equipment, EquipmentLoan, Event, EventGuest, Invoice, LeaveDocument, LeaveRequest,
+    from app.models import (Document, DocumentEdition, Equipment, EquipmentLoan, Event, EventGuest, Invoice, LeaveDocument, LeaveRequest,
                             Organisation, Payment, Project, RecurringCost, StaffStep, StoredFile, Training)
 
     app, ids = team
@@ -383,23 +383,28 @@ def test_detail_and_recurring_pages_stay_constant_queries(team):
         org = Organisation(name="Org Detail Queries")
         eq = Equipment(kind="portatil", name="Laptop Queries")
         ev = Event(title="Team Sync", start=datetime(2026, 3, 15, 10, 0), created_by_id=ids["admin"])
-        db.session.add_all([org, eq, ev])
+        doc = Document(title="Policy Queries", edition=1, read_from=1, needs_reading=True)
+        db.session.add_all([org, eq, ev, doc])
         db.session.flush()
         inv = Invoice(number="FT-Q/1", organisation_id=org.id, issued_on=date(2026, 3, 1), due_on=date(2026, 3, 30),
                       net_cents=100000, vat_rate="0", vat_cents=0, total_cents=100000, paid_cents=0)
         db.session.add(inv)
         db.session.commit()
-        eq_id, ev_id, inv_id = eq.id, ev.id, inv.id
+        doc_id, eq_id, ev_id, inv_id = doc.id, eq.id, ev.id, inv.id
 
     def seed(prefix, count, offset):
         with app.app_context():
+            doc_row = db.session.get(Document, doc_id)
             for i in range(count):
                 guest_user = User(name=f"{prefix} Guest {i}", email=f"{prefix.lower()}g{i}@example.invalid", password_hash="x")
                 proj = Project(name=f"{prefix} Proj {i}", status=Project.ACTIVE, lead_id=ids["admin"])
                 f1 = StoredFile(name=f"{prefix}-t-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["admin"])
                 f2 = StoredFile(name=f"{prefix}-m-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["admin"])
-                db.session.add_all([guest_user, proj, f1, f2])
+                f3 = StoredFile(name=f"{prefix}-d-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["admin"])
+                db.session.add_all([guest_user, proj, f1, f2, f3])
                 db.session.flush()
+                db.session.add(DocumentEdition(document_id=doc_id, number=1 + offset + i, body=f"Edition {prefix} {i}", file_id=f3.id, published_by_id=guest_user.id))
+                doc_row.edition = 1 + offset + i
                 db.session.add(RecurringCost(description=f"{prefix} Cost {i}", category="software", project_id=proj.id, interval="mensal",
                                              starts_on=date(2026, 1, 1), total_cents=1000, vat_cents=0, vat_rate="0", created_by_id=ids["admin"]))
                 db.session.add(Training(user_id=ids["mate"], title=f"{prefix} Cert {i}", done_on=date(2026, 1, 1), file_id=f1.id))
@@ -428,8 +433,8 @@ def test_detail_and_recurring_pages_stay_constant_queries(team):
             event.remove(engine, "before_cursor_execute", listener)
         return len(seen)
 
-    paths = ("/financas/recorrentes", f"/equipa/{ids['mate']}", f"/equipamento/{eq_id}", f"/calendario/evento/{ev_id}", f"/faturas/{inv_id}")
-    seed("A", 1, 0)
+    paths = ("/financas/recorrentes", f"/equipa/{ids['mate']}", f"/documentos/{doc_id}", f"/equipamento/{eq_id}", f"/calendario/evento/{ev_id}", f"/faturas/{inv_id}")
+    seed("A", 2, 0)
     for path in paths:
         assert admin.get(path).status_code == 200  # Settle any unread notices for these pages before measuring.
     before = {path: measure(path) for path in paths}

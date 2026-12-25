@@ -12,13 +12,13 @@ FORMULA = ("=", "+", "-", "@", "\t", "\r", "\n")
 def csv_text(value):
     """Keep a spreadsheet from running text that looks like a formula."""
     value = value or ""
-    return "'" + value if value.lstrip().startswith(FORMULA) else value
+    return "'" + value if value.startswith(FORMULA) or value.lstrip().startswith(FORMULA) else value
 
 
 def plain_text(value):
     """Undo csv_text when a file exported here comes back."""
     value = (value or "").strip()
-    return value[1:] if value.startswith("'") and value[1:].lstrip().startswith(FORMULA) else value
+    return value[1:].strip() if value.startswith("'") and (value[1:].startswith(FORMULA) or value[1:].lstrip().startswith(FORMULA)) else value
 
 
 def csv_response(filename, header, rows):

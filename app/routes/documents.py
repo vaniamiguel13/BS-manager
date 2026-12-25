@@ -15,9 +15,9 @@ from .subscriptions import same_version
 bp = Blueprint("documents", __name__, url_prefix="/documentos")
 
 
-def document_or_404(document_id):
+def document_or_404(document_id, options=()):
     """A document this person may read, locked while the request changes it."""
-    item = db.session.get(Document, document_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    item = db.session.get(Document, document_id, with_for_update=True if request.method == "POST" else None, options=options, populate_existing=True) or abort(404)
     if not current_user.can("pessoas"):
         if item.user_id not in (None, current_user.id):
             abort(403)
@@ -52,7 +52,11 @@ def index():
 @bp.route("/<int:document_id>")
 @login_required
 def show(document_id):
-    item = document_or_404(document_id)
+    item = document_or_404(document_id, options=(
+        db.joinedload(Document.user), db.selectinload(Document.readings),
+        db.selectinload(Document.editions).joinedload(DocumentEdition.published_by),
+        db.selectinload(Document.editions).joinedload(DocumentEdition.file),
+    ))
     manages = current_user.can("pessoas")
     concerned = item.user_id in (None, current_user.id)
     changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="document", record_id=item.id).order_by(RecordChange.id.desc()) if manages else []

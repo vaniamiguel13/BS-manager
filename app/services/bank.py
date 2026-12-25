@@ -54,12 +54,13 @@ def _date(text):
 
 
 def _amount(text):
-    """Signed cents, or None when the cell is empty. The sign may come before or after."""
+    """Signed cents, or None when the cell is empty. The sign may come before, after or as parentheses."""
     text = re.sub(r"(?i)eur|[\s€]", "", text).replace("\N{MINUS SIGN}", "-")
-    if not text:
+    if not text or text in ("-", "\N{EM DASH}", "\N{EN DASH}"):
         return None
-    negative = text.startswith("-") or text.endswith("-")
-    cents = parse_money(text.strip("+-"))
+    enclosed = text.startswith("(") and text.endswith(")")
+    negative = enclosed or text.startswith("-") or text.endswith("-")
+    cents = parse_money(text[1:-1] if enclosed else text.strip("+-"))
     if cents > MAXIMUM:
         raise ValueError("Too high")
     return -cents if negative else cents
@@ -67,6 +68,7 @@ def _amount(text):
 
 def read_statement(text):
     """Movements of a statement, oldest first, as dictionaries. Raises StatementError with what is wrong."""
+    text = text.lstrip("\ufeff")
     for delimiter in ";\t,":
         try:
             rows = [[plain_text(cell) for cell in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter)]

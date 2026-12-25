@@ -171,8 +171,13 @@ attempt() {
 # Whether the last scheduled time has no archive yet. Holds after a restart or a night with the server off.
 due() {
     now=$(date +%s)
-    planned=$(date -d "$(date +%Y-%m-%d) $BACKUP_AT" +%s) || return 1
-    [ "$planned" -le "$now" ] || planned=$((planned - 86400))
+    today=$(date +%Y-%m-%d)
+    planned=$(date -d "$today $BACKUP_AT" +%s) || return 1
+    if [ "$planned" -gt "$now" ]; then
+        noon=$(date -d "$today 12:00" +%s) || return 1
+        yesterday=$(date -d "@$((noon - 86400))" +%Y-%m-%d) || return 1
+        planned=$(date -d "$yesterday $BACKUP_AT" +%s) || return 1
+    fi
     newest=$(newest_archive)
     [ -z "$newest" ] || [ "$(stat -c %Y "$newest" 2>/dev/null || echo 0)" -lt "$planned" ]
 }

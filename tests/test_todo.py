@@ -449,3 +449,24 @@ def test_viewing_task_settles_mention_bell_and_max_year_repeat_does_not_500(work
     with app.app_context():
         far = db.session.get(Task, far_id)
         assert far.status == Task.DONE and far.repeats is None
+
+    # Task detail page stays constant-query as comments and mentions grow.
+    def show_queries(path):
+        assert worker.get(path).status_code == 200
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert worker.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    assert worker.post(f"/a-fazer/{t2}/comentarios", data={"body": "Nota inicial @Mate"}).status_code == 302
+    before_show = show_queries(f"/a-fazer/{t2}")
+    for i in range(5):
+        assert worker.post(f"/a-fazer/{t2}/comentarios", data={"body": f"Extra {i} @Mate"}).status_code == 302
+    assert show_queries(f"/a-fazer/{t2}") == before_show

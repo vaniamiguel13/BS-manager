@@ -5,7 +5,7 @@ from flask_login import current_user, login_required
 from .. import db, history
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
-from ..models import ChecklistItem, Milestone, Project, RecordChange, Task, TaskComment, TaskEntry, Timer, User
+from ..models import ChecklistItem, Milestone, Project, RecordChange, Task, TaskComment, TaskEntry, TaskMention, Timer, User
 from ..services import notices, projects, todo
 from ..utils import edit_hours, format_hours, today
 from .customers import submitted
@@ -22,7 +22,7 @@ def _lock_projects(*project_ids):
     return set(ids)
 
 
-def task_or_404(task_id, extra_project_id=None):
+def task_or_404(task_id, extra_project_id=None, options=()):
     """A task this person may open, locked after its project while the request changes it."""
     if request.method == "POST":
         seen = db.session.scalar(db.select(Task.project_id).where(Task.id == task_id))
@@ -34,7 +34,7 @@ def task_or_404(task_id, extra_project_id=None):
             seen = task.project_id
             db.session.rollback()
     else:
-        task = db.session.get(Task, task_id, populate_existing=True) or abort(404)
+        task = db.session.get(Task, task_id, options=options, populate_existing=True) or abort(404)
     if not todo.sees(current_user, task):
         abort(403)
     return task
@@ -150,8 +150,14 @@ def _follow(task):
 @bp.route("/<int:task_id>")
 @login_required
 def show(task_id):
-    task = task_or_404(task_id)
-    todo.mark_seen(current_user, task)
+    options = (
+        db.joinedload(Task.project).selectinload(Project.members), db.joinedload(Task.assignee), db.joinedload(Task.created_by), db.joinedload(Task.milestone),
+        db.selectinload(Task.checklist), db.selectinload(Task.comments).joinedload(TaskComment.author),
+        db.selectinload(Task.comments).selectinload(TaskComment.mentions).joinedload(TaskMention.user),
+    )
+    task = task_or_404(task_id, options=options)
+    if todo.mark_seen(current_user, task):
+        task = db.session.get(Task, task.id, options=options, populate_existing=True)
     manages = task.project and projects.may_manage(current_user, task.project) or current_user.is_admin
     entries = TaskEntry.query.filter_by(task_id=task.id).options(db.joinedload(TaskEntry.user)).order_by(TaskEntry.date.desc(), TaskEntry.id.desc()).all()
     changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="task", record_id=task.id).order_by(RecordChange.id.desc())

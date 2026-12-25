@@ -151,6 +151,8 @@ def reader(money):  # noqa: F811
     "Extrato de março\n\nDATA LANÇ.\tDATA VALOR\tDESCRIÇÃO\tVALOR\tSALDO\n01-03-2026\t01-03-2026\tA\t-10,50\t89,50\n02-03-2026\t02-03-2026\tB\t1.200,00\t1.289,50\n",
     'Date,Description,Amount,Balance\n2026-03-01,A,-10.50,89.50\n2026-03-02,B,"1,200.00","1,289.50"\n',
     "Data mov.;Descritivo;Débito;Crédito;Saldo\n01.03.2026;A;10,50;;89,50\n02.03.2026;B;;1.200,00;1.289,50\nSaldo final;;;;1.289,50\n",
+    "\ufeffData mov.;Descritivo;Débito;Crédito;Saldo\n01.03.2026;A;10,50;-;89,50\n02.03.2026;B;—;1.200,00;1.289,50\n",
+    "Date,Description,Amount,Balance\n2026-03-01,A,(10.50),89.50\n2026-03-02,B,1200.00,1289.50\n",
 ])
 def test_statements_of_several_banks_are_read(reader, text):
     assert reader(text) == [("2026-03-01", -1050, 8950), ("2026-03-02", 120000, 128950)]
@@ -158,6 +160,7 @@ def test_statements_of_several_banks_are_read(reader, text):
 
 @pytest.mark.parametrize("text,message", [
     ("Nome;Valor\nA;1\n", "Não foram encontradas as colunas"), ("Data;Descrição;Valor\n01-03-2026;A;dez\n", "nas linhas"),
+    ("Data;Descrição;Valor\n01-03-2026;A;(-10,50)\n", "nas linhas"), ("Data;Descrição;Valor\n01-03-2026;A;()\n", "nas linhas"),
     ("Data;Descrição;Valor\nTotal;;5\n", "O ficheiro não tem movimentos."), ("\x00\x01", "Não foram encontradas as colunas"),
 ])
 def test_unreadable_statements_are_explained(reader, text, message):
@@ -546,3 +549,18 @@ def test_invoiced_late_charge_is_not_double_counted_in_finance_attention_or_noti
     with app.app_context():
         assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"invoice-late:{inv_id}:")).count() == 1
         assert Notification.query.filter(Notification.user_id == ids["finance"], Notification.key.startswith(f"charge-late:{charge_id}:")).count() == 0
+
+
+def test_csv_formula_neutralization_covers_tabs_newlines_and_roundtrips():
+    from app.csv_files import csv_text, plain_text
+
+    for raw in ("=SUM(A1)", "+351 912345678", "-10", "@handle", "\tindented", "\rline", "\nline", " =cmd"):
+        quoted = csv_text(raw)
+        assert quoted.startswith("'"), (raw, quoted)
+    assert plain_text(csv_text(" =cmd")) == "=cmd"
+    assert plain_text(csv_text("=SUM(A1)")) == "=SUM(A1)"
+    assert plain_text(csv_text("\tindented")) == "indented"
+    assert plain_text(csv_text("\rline")) == "line"
+    assert plain_text(csv_text("\nline")) == "line"
+    assert plain_text(csv_text("'normal")) == "'normal"
+    assert plain_text(csv_text("normal")) == "normal"

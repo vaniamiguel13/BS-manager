@@ -208,6 +208,7 @@ def mark_seen(user, task):
     if changed.rowcount:
         notices.settle(f"mention:{task.id}", user_ids=[user.id])
         db.session.commit()
+    return bool(changed.rowcount)
 
 
 # ── Time ──
