@@ -43,10 +43,15 @@ def between_many(people, first, following):
     for item in LeaveRequest.query.filter(LeaveRequest.user_id.in_(ids), LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE,
                                           LeaveRequest.start_date < following, LeaveRequest.end_date >= first).order_by(LeaveRequest.start_date, LeaveRequest.half):
         leaves_by_user.setdefault(item.user_id, []).append(item)
-    closed_by_user = {}
-    for item in MonthClosure.query.filter(MonthClosure.user_id.in_(ids), MonthClosure.status == MonthClosure.CLOSED,
+    # An anonymised person cannot confirm a changed month again. Keep the hours they confirmed.
+    frozen = MonthClosure.status == MonthClosure.CLOSED
+    anonymised = [person.id for person in people if person.anonymised_at]
+    if anonymised:
+        frozen = db.or_(frozen, db.and_(MonthClosure.status == MonthClosure.CONFIRMED, MonthClosure.user_id.in_(anonymised)))
+    snapshots = {}
+    for item in MonthClosure.query.filter(MonthClosure.user_id.in_(ids), frozen,
                                           MonthClosure.month >= first.replace(day=1), MonthClosure.month < following):
-        closed_by_user.setdefault(item.user_id, {})[item.month] = item.days
+        snapshots.setdefault(item.user_id, {})[item.month] = item.days
     start, end = period_bounds(first, following)
     sessions = WorkSession.query.filter(WorkSession.user_id.in_(ids), WorkSession.start < end,
                                         db.or_(WorkSession.end.is_(None), WorkSession.end > start),
@@ -60,7 +65,7 @@ def between_many(people, first, following):
         begins = (max(to_local(first_seen).date(), joined_on[user.id]) if user.id in joined_on else to_local(first_seen).date()) if first_seen else None
         weekdays = {int(day) for day in user.working_weekdays.split(",")}
         leaves = leaves_by_user.get(user.id, ())
-        closed = closed_by_user.get(user.id, {})
+        stored_months = snapshots.get(user.id, {})
         intervals = intervals_by_user.get(user.id, {})
         found, day = [], first
         while day < following:
@@ -74,7 +79,7 @@ def between_many(people, first, following):
             worked = sum((item.duration for item in intervals.get(day, [])), NONE)
             # Today is still going on, and hours from before the first record are not missing hours.
             counts = begins is not None and begins <= day < now
-            snapshot = closed.get(day.replace(day=1), {})
+            snapshot = stored_months.get(day.replace(day=1), {})
             if stored := snapshot.get(day.isoformat()):
                 expected, worked = (timedelta(seconds=value) for value in stored)
                 if "_since" in snapshot:
@@ -174,6 +179,8 @@ def open_points(user, first):
 def _current(user, first, version):
     """Lock the person and return what is known about this month, unless it changed since it was shown."""
     lock_users(user.id)
+    if user.anonymised_at:
+        raise AttendanceError("Colaborador inválido.", 404)
     item = MonthClosure.query.filter_by(user_id=user.id, month=first).populate_existing().first()
     if version != (item.version if item else None):
         raise AttendanceError("Este mês foi alterado entretanto. Veja de novo as horas antes de continuar.")
@@ -215,6 +222,8 @@ def recheck_holidays(*changes):
     """Recalculate confirmed hours by month, after locking the team and refreshing the holiday calendar."""
     affected = {}
     for item in MonthClosure.query.filter_by(status=MonthClosure.CONFIRMED).options(db.joinedload(MonthClosure.user)).populate_existing():
+        if item.user.anonymised_at:
+            continue
         if any(day.month == item.month.month and (day.year == item.month.year or yearly and day.year < item.month.year)
                for day, yearly in changes):
             affected.setdefault(item.month, []).append(item)

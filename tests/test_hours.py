@@ -528,3 +528,37 @@ def test_admin_review_lists_stay_constant_queries(february):
     add_pending(extra_ids, 2)
     after = {path: count(path) for path in before}
     assert after == before
+
+
+@pytest.mark.parametrize("state", ["open", "confirmed", "closed"])
+def test_anonymised_months_remain_read_only_including_bulk_closure(february, state):
+    from test_personal_data import leave_company
+
+    app, ids = february
+    admin = login(app, "admin")
+    person = ids["mate"]
+    if state == "confirmed":
+        for name in ("mate", "worker"):
+            assert login(app, name).post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    if state == "closed":
+        assert admin.post("/picagens/folha/fechar", data=month_form(user=person)).status_code == 302
+    leave_company(app, person)
+    assert admin.post(f"/gestao/dados-pessoais/{person}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 302
+    before = closing(app, person)
+    if state == "confirmed":
+        team_page = admin.get("/picagens/equipa?mes=2026-02")
+        assert "Fechar confirmados (1)" in team_page.text
+        assert admin.post("/picagens/equipa/fechar", data=month_form()).status_code == 302
+        assert closing(app, ids["worker"])[0] == MonthClosure.CLOSED
+        assert closing(app, person) == before
+        assert admin.post("/ferias/feriados/novo", data={"name": "Feriado", "day": "2026-02-04"}).status_code == 302
+        assert closing(app, person) == before
+        with app.app_context():
+            user = db.session.get(User, person)
+            assert hours.total(hours.between(user, FEBRUARY, MARCH)).expected == timedelta(hours=160)
+    action = "/picagens/folha/reabrir" if state == "closed" else "/picagens/folha/fechar"
+    assert admin.post(action, data=month_form(user=person, version=before[1])).status_code == 404
+    assert closing(app, person) == before
+    sheet = admin.get(f"/picagens/folha?mes=2026-02&user={person}")
+    assert sheet.status_code == 200 and f"Pessoa {person}" in sheet.text
+    assert action not in sheet.text

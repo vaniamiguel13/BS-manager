@@ -206,7 +206,8 @@ def team():
     first, following = parse_month(request.args.get('mes'))
     rows = hours.team(members, first)
     return render_template('attendance/team.html', rows=rows, first=first, following=following, prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'),
-                           confirmed=sum(bool(row.closure and row.closure.status == MonthClosure.CONFIRMED and not row.points) for row in rows), over=following <= today())
+                           confirmed=sum(1 for row in rows if row.closure and row.closure.status == MonthClosure.CONFIRMED
+                                         and not row.points and not row.person.anonymised_at), over=following <= today())
 
 
 @bp.route('/equipa/exportar')
@@ -226,7 +227,9 @@ def export_team():
 def close_confirmed():
     """Close every month already confirmed. One that cannot be closed does not stop the others."""
     first, closed = _month(), 0
-    for user, version in [(item.user, item.version) for item in MonthClosure.query.filter_by(month=first, status=MonthClosure.CONFIRMED).order_by(MonthClosure.user_id)]:
+    confirmed = db.session.query(User, MonthClosure.version).join(MonthClosure, MonthClosure.user_id == User.id).filter(
+        MonthClosure.month == first, MonthClosure.status == MonthClosure.CONFIRMED, User.anonymised_at.is_(None))
+    for user, version in confirmed.order_by(User.id).all():
         try:
             settled = hours.close(user, first, current_user, version)
             db.session.commit()

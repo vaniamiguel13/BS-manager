@@ -787,6 +787,13 @@ sooner.
 | Inactive managers | Employees see the manager’s name. People viewers who can open the record still get the link. |
 | Completed steps | The profile fetches the people who completed the steps with the checklist. Adding five distinct completers no longer adds five queries. |
 
+### Round 54: Monthly attendance after anonymisation (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Individual and bulk actions | An anonymised person's sheet remains readable. Close and reopen actions return 404, and the team button counts and closes only eligible confirmations. |
+| Holiday changes | A person who can no longer confirm a month keeps the hours already confirmed. Changing a holiday no longer resets that confirmation or changes its totals. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

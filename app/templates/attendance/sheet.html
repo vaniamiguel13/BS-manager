@@ -35,13 +35,13 @@
       {% if closure and closure.confirmed_at %}<span class="entry-note">{{ _('{name} confirmou em {date}.', name=user.name, date=closure.confirmed_at|attendance_local|d) }}</span>{% endif %}
       {% if closure and closure.is_closed %}<span class="entry-note">{{ _('{name} fechou em {date}.', name=closure.closed_by.name, date=closure.closed_at|attendance_local|d) }}{% if not closure.confirmed_at %} {{ _('A pessoa não confirmou este mês.') }}{% endif %}</span>
       {% else %}{% for point in points %}<span class="entry-note">{{ point }}</span>{% endfor %}{% endif %}</div>
-    <div class="actions no-print">
+    {% if not user.anonymised_at %}<div class="actions no-print">
       {% if closure and closure.is_closed %}{% if current_user.is_admin %}{{ month_form('attendance.reopen_month', _('Reabrir'), 'btn btn-light', _('Reabrir este mês? A pessoa terá de o confirmar de novo.')) }}{% endif %}
       {% elif not points %}
         {% if own and (not closure or closure.is_open) %}{{ month_form('attendance.confirm_month', _('Confirmar o mês')) }}{% endif %}
         {% if current_user.is_admin %}{{ month_form('attendance.close_month', _('Fechar o mês') if closure and not closure.is_open else _('Fechar sem confirmação'), 'btn btn-primary' if closure and not closure.is_open else 'btn btn-light') }}{% endif %}
       {% endif %}
-    </div>
+    </div>{% endif %}
   </div>
   <table class="data-table compact-table sheet-table">
     <thead><tr><th>{{ _('Dia') }}</th><th>{{ _('Horas de entrada e saída') }}</th><th>{{ _('Pausas') }}</th><th>{{ _('Trabalhadas') }}</th><th>{{ _('Previstas') }}</th><th>{{ _('Saldo') }}</th></tr></thead>
