@@ -140,16 +140,20 @@ def refill(cost, day):
 
 # ── Budgets ──
 
-def _within(budget):
-    return db.and_(Expense.spent_on.between(budget.first_on, budget.last_on),
-                   Expense.category == budget.category if budget.category else Expense.project_id == budget.project_id)
+def budget_usage(budgets):
+    """Sum approved and pending expenses for each category or project, keeping the display order."""
+    budgets = list(budgets)
+    if not budgets:
+        return []
+    matches = db.and_(Expense.spent_on.between(Budget.first_on, Budget.last_on),
+                      db.or_(Expense.category == Budget.category, Expense.project_id == Budget.project_id))
+    rows = db.session.query(Budget.id, Expense.status, db.func.sum(Expense.total_cents)).join(Expense, matches).filter(
+        Budget.id.in_([item.id for item in budgets]), Expense.status.in_((Expense.APPROVED, Expense.PENDING))).group_by(Budget.id, Expense.status)
+    sums = {(key, status): int(total) for key, status, total in rows}
+    return [_usage(item, sums.get((item.id, Expense.APPROVED), 0), sums.get((item.id, Expense.PENDING), 0)) for item in budgets]
 
 
-def usage(budget):
-    """What was approved and what still waits for a decision."""
-    sums = dict(db.session.query(Expense.status, db.func.sum(Expense.total_cents)).filter(
-        _within(budget), Expense.status.in_((Expense.APPROVED, Expense.PENDING))).group_by(Expense.status).all())
-    spent, waiting = int(sums.get(Expense.APPROVED) or 0), int(sums.get(Expense.PENDING) or 0)
+def _usage(budget, spent, waiting):
     percent = 100 * spent // budget.amount_cents
     return SimpleNamespace(budget=budget, spent=spent, waiting=waiting, left=budget.amount_cents - spent, percent=percent,
                            level="over" if spent > budget.amount_cents else "near" if percent >= NEAR else "")
@@ -157,15 +161,16 @@ def usage(budget):
 
 def budgets_of(expense):
     """Budgets that this expense counts towards."""
-    return [usage(budget) for budget in Budget.query.filter(
+    return budget_usage(Budget.query.options(db.joinedload(Budget.project)).filter(
         Budget.first_on <= expense.spent_on, Budget.last_on >= expense.spent_on,
-        db.or_(Budget.category == expense.category, Budget.project_id == expense.project_id) if expense.project_id else Budget.category == expense.category)]
+        db.or_(Budget.category == expense.category, Budget.project_id == expense.project_id) if expense.project_id else Budget.category == expense.category))
 
 
 def budgets_for(project):
-    return Budget.query.filter_by(project_id=project.id).order_by(Budget.first_on, Budget.id).all()
+    return budget_usage(Budget.query.filter_by(project_id=project.id).order_by(Budget.first_on, Budget.id))
 
 
 def tight_budgets(day):
     """Current budgets close to their limit or past it."""
-    return [item for item in map(usage, Budget.query.options(db.joinedload(Budget.project)).filter(Budget.first_on <= day, Budget.last_on >= day).order_by(Budget.id)) if item.level]
+    current = Budget.query.options(db.joinedload(Budget.project)).filter(Budget.first_on <= day, Budget.last_on >= day).order_by(Budget.id)
+    return [item for item in budget_usage(current) if item.level]

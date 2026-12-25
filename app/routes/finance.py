@@ -76,7 +76,7 @@ def accountant():
 @area_required("financas")
 def budgets():
     day = today()
-    found = [expenses.usage(item) for item in Budget.query.options(db.joinedload(Budget.project)).order_by(Budget.last_on.desc(), Budget.id)]
+    found = expenses.budget_usage(Budget.query.options(db.joinedload(Budget.project)).order_by(Budget.last_on.desc(), Budget.id))
     return render_template("finance/budgets.html", current=[item for item in found if item.budget.last_on >= day], past=[item for item in found if item.budget.last_on < day],
                            can_manage=can_manage())
 

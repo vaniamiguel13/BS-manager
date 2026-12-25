@@ -226,10 +226,13 @@ def undo_last(subscription):
 
 # ── Lists and reports ──
 
-def all_subscriptions():
-    return Subscription.query.join(Organisation).options(
+def all_subscriptions(with_charges=False):
+    query = Subscription.query.join(Organisation).options(
         db.contains_eager(Subscription.organisation), db.selectinload(Subscription.changes).joinedload(SubscriptionChange.plan),
-    ).order_by(Organisation.name_key, Subscription.id).all()
+    )
+    if with_charges:
+        query = query.options(db.selectinload(Subscription.charges))
+    return query.order_by(Organisation.name_key, Subscription.id).all()
 
 
 def month_ends(first, count):

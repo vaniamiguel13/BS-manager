@@ -64,7 +64,7 @@ def expected(day, months=3):
 
     for invoice in Invoice.query.filter(Invoice.voided_on.is_(None), Invoice.paid_cents < Invoice.total_cents):
         count(invoice.due_on, invoice.balance_cents, 0)
-    for item in subscriptions.all_subscriptions():
+    for item in subscriptions.all_subscriptions(with_charges=True):
         known = {charge.period_start for charge in item.charges}
         terms_days, country = timedelta(days=item.payment_days), item.organisation.country
         for charge in item.charges:

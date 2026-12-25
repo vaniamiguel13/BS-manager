@@ -129,7 +129,7 @@ def show(project_id):
     return render_template(
         "projects/show.html", project=project, states=Project.STATES, day=day, manages=manages, columns=todo.columns(current_user, project, person_id, day, RECENT), person_id=person_id,
         done_tasks=done_tasks, total_tasks=total, by_person=by_person if manages else [item for item in by_person if item[0].id == current_user.id],
-        result=projects.results([project])[0], budgets=[expenses.usage(item) for item in expenses.budgets_for(project)] if current_user.can("financas") else [],
+        result=projects.results([project])[0], budgets=expenses.budgets_for(project) if current_user.can("financas") else [],
         sees_money=current_user.can("financas"), sees_value=sees_value, sees_customers=current_user.can("comercial"), task_states=Task.STATES, priorities=Task.PRIORITIES,
         history=[history.describe(item, hidden) for item in changes], can_delete=manages and not projects.in_use(project))
 

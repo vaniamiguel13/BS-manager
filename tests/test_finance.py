@@ -365,3 +365,43 @@ def test_edit_money_formats_negative_amounts_accurately(money):  # noqa: F811
         assert (edit_money(-50), edit_money(-1250), edit_money(0)) == ("-0,50", "-12,50", "0,00")
     with app.test_request_context("/", headers={"Cookie": "bs_language=en"}):
         assert (edit_money(-50), edit_money(-1250), edit_money(0)) == ("-0.50", "-12.50", "0.00")
+
+
+def test_finance_queries_do_not_grow_per_agreement_or_budget(books):
+    from sqlalchemy import event
+
+    app, _, first, second = books
+    admin, client = login(app, "admin"), login(app, "finance")
+    plan_id, = add(app, Plan(name="Base", monthly_cents=10000))
+    form = {"scope": "categoria", "category": "software", "first_on": "2026-01-01", "last_on": "2026-12-31", "amount": "100"}
+    cost(client, total="82")
+    claim(login(app), category="software", total="7")
+    with app.app_context():
+        engine = db.engine
+
+    def queries(path):
+        seen = []
+
+        def listen(*args):
+            seen.append(args[2])
+
+        event.listen(engine, "before_cursor_execute", listen)
+        try:
+            page = client.get(path)
+        finally:
+            event.remove(engine, "before_cursor_execute", listen)
+        assert page.status_code == 200 and "Software e serviços online" in page.text
+        if path.endswith("orcamentos"):
+            assert "7,00\N{NO-BREAK SPACE}€ por aprovar" in page.text
+        return len(seen)
+
+    subscribe(admin, plan_id, first, payment_days="0")
+    assert client.post("/financas/orcamentos/novo", data=form).status_code == 302
+    assert client.get("/financas/").status_code == 200
+    before = {path: queries(path) for path in ("/financas/", "/financas/orcamentos")}
+    for index in range(4):
+        subscribe(admin, plan_id, second, payment_days="0")
+        assert client.post("/financas/orcamentos/novo", data=form | {"amount": str(101 + index)}).status_code == 302
+    with app.app_context():
+        assert [row.received for row in finance.expected(date(2026, 3, 10))] == [52300] * 3
+    assert {path: queries(path) for path in before} == before
