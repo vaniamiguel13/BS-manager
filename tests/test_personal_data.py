@@ -620,3 +620,34 @@ def test_anonymisation_warns_about_open_shift_and_limits_of_name_search(team):  
     assert refused.status_code == 400 and f'href="{edit}"' in refused.text
     assert "Review the copy before sharing it." in pages(admin)
     assert "clock-out" in refused.text and "Search does not cover" in refused.text
+
+
+def test_anonymisation_distinguishes_comma_separated_names_in_project_history_and_notices(team):  # noqa: F811
+    from app import history
+    from app.models import Notification
+    from app.services import notices, projects
+
+    app, ids = team
+    with app.app_context():
+        mate, other, worker = (db.session.get(User, ids[name]) for name in ("mate", "other", "worker"))
+        mate.name, other.name = "Évora, Ana", "Évora, Anabela"
+        project = add_project("Arquivo", worker)
+        changes, _ = projects.set_members(project, [worker, mate, other])
+        history.record("alterou", project, changes, actor_id=worker.id)
+        notices.tell([worker], Notification.TASK, "task:0", "{name} deu-lhe uma tarefa: {title}", "todo.show",
+                     {"task_id": 0}, name="Évora, Ana Maria", title="Rever com Évora, Anabela")
+        for person in (mate, other):
+            notices.tell([worker], Notification.TASK, f"task:{person.id}", "{name} deu-lhe uma tarefa: {title}", "todo.show",
+                         {"task_id": person.id}, name=person.name, title="Rever")
+        db.session.commit()
+        project_id = project.id
+    leave_company(app, ids["mate"])
+    admin = login(app, "admin")
+    assert admin.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 302
+    assert told(app, ids["worker"], unread=False) == [
+        ("tarefa", "Évora, Ana Maria deu-lhe uma tarefa: Rever com Évora, Anabela"),
+        ("tarefa", "Évora, Anabela deu-lhe uma tarefa: Rever"),
+    ]
+    with app.app_context():
+        change = RecordChange.query.filter_by(kind="project", record_id=project_id).one()
+        assert change.changes["members"] == ["Worker", f"Worker, Pessoa {ids['mate']}, Évora, Anabela"]

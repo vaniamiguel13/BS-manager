@@ -189,18 +189,28 @@ def _remove_files(ids):
 def _rename_in_history(before, after):
     """The history copies the names of people into its values, and old notifications into theirs. Only whole names are
     replaced, never part of another text."""
+    # Match the entire name between list separators. The name itself can include a comma.
+    member = re.compile(r"(?:^|(?<=, ))" + re.escape(before) + r"(?=, |$)")
+    title = re.compile(r"(?:^|(?<= · ))" + re.escape(before) + r"(?= · |$)")
+    word = re.compile(r"(?<!\w)" + re.escape(before) + r"(?!\w)")
+
     def renamed(value):
-        if not isinstance(value, str):
-            return value
-        parts = value.split(", ")
-        return ", ".join(after if part == before else part for part in parts) if before in parts else value
+        return member.sub(after, value) if isinstance(value, str) else value
 
     def mentions(column):  # The database may keep accents as they are or as codes.
         return [cast(column, Text).contains(name, autoescape=True) for name in {before, json.dumps(before)[1:-1]}]
 
-    Notification.query.filter(db.or_(*mentions(Notification.values))).delete(synchronize_session=False)
+    def identifies(key, value):
+        # Names are complete fields. Other text, such as a task title, can contain a name.
+        if key in ("name", "_about"):
+            return value == before
+        return isinstance(value, str) and word.search(value)
+
+    for item in Notification.query.filter(db.or_(*mentions(Notification.values))):
+        if any(identifies(key, value) for key, value in item.values.items()):
+            db.session.delete(item)
     for entry in RecordChange.query.filter(db.or_(RecordChange.title.contains(before, autoescape=True), *mentions(RecordChange.changes))):
-        entry.title = " · ".join(after if part == before else part for part in entry.title.split(" · "))
+        entry.title = title.sub(after, entry.title)
         entry.changes = {name: [renamed(value) for value in values] if isinstance(values, list) else values for name, values in entry.changes.items()}
 
 

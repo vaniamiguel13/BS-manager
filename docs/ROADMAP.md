@@ -826,6 +826,12 @@ sooner.
 | --- | --- |
 | Invitations and daily reminders | Each group invitation and each person's daily reminder list use one preference lookup and one batch write when there are recipients. Repeated dates keep their read status, and muted or inactive recipients are skipped. |
 
+### Round 60: Personal names in history and notifications (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Names containing commas | Erasing a person whose name includes a comma replaces their full name in project membership history. Notifications naming other people with the same prefix remain available. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
