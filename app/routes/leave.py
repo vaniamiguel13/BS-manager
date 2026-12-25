@@ -35,10 +35,7 @@ def page(status=200, user=None):
     requests_ = LeaveRequest.query.filter(LeaveRequest.user_id == user.id,
         LeaveRequest.start_date <= parse_date(f'{year}-12-31'), LeaveRequest.end_date >= parse_date(f'{year}-01-01')).order_by(LeaveRequest.start_date.desc()).all()
     chosen = people.reviewable(current_user)
-    pending = []
-    for item in operations.waiting(current_user) if chosen else []:
-        decides = operations.may_decide(current_user, item)
-        pending.append((item, decides, operations.away(item) if decides and not item.is_remote else None))
+    pending = operations.reviews(current_user) if chosen else []
     return render_template('leave/index.html', year=year, user=user,
         users=chosen, may_register=current_user.is_admin or user.id == current_user.id,
         requests=requests_, pending=pending, used_approved=user.vacation_used(year, False), carried=user.carryover(year), available=user.vacation_balance(year),
@@ -94,9 +91,8 @@ def preview():
         years = []
         for year in range(start.year, end.year + 1):
             days = record.working_days(year)
-            available = user.vacation_balance(year)
-            years.append({'year': year, 'days': days, 'available': available,
-                          'remaining': available - days if record.kind == 'ferias' else available})
+            available, remaining = user.vacation_estimate(year, record)
+            years.append({'year': year, 'days': days, 'available': available, 'remaining': remaining})
         return jsonify(working_days=record.working_days(), years=years, vacation=record.kind == 'ferias')
     except operations.LeaveError as error:
         return jsonify(error=str(error)), error.status

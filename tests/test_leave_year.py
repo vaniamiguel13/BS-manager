@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy.exc import DatabaseError, IntegrityError
 
 from app import db
-from app.models import CompanyHoliday, LeaveCarryover, LeaveDocument, LeaveRequest, RecordChange, StoredFile, User
+from app.models import CompanyHoliday, LeaveCarryover, LeaveDocument, LeaveRequest, RecordChange, StaffRecord, StoredFile, User
 from app.services import projects
 
 from test_customers import PDF
@@ -276,3 +276,67 @@ def test_away_limit_warning_ignores_holidays(team):  # noqa: F811
         db.session.commit()
         found = leave.away(proposal)
         assert found.crowded == [date(2026, 12, 28)]
+
+
+def test_retroactive_preview_matches_the_balance_after_carryover_expires(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    assert carry(app, {ids["worker"]: "2,5"}).status_code == 302
+    leave(app, ids["worker"], date(2026, 4, 27))
+    monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 5, 5, 12))
+    client = login(app)
+    before = balance(app, ids["worker"])
+    dates = {"kind": "ferias", "start_date": "2026-04-29", "end_date": "2026-05-04"}
+    preview = client.post("/ferias/prever", data=dates).json
+    assert preview["working_days"] == 3 and preview["years"][0]["available"] == before == 22
+    assert balance(app, ids["worker"]) == before
+    assert client.post("/ferias/pedir", data=dates).status_code == 302
+    assert preview["years"][0]["remaining"] == balance(app, ids["worker"]) == 20.5
+
+
+def test_a_whole_day_warning_counts_each_half_separately(team):  # noqa: F811
+    app, ids = team
+    day = date(2026, 3, 16)
+    leave(app, ids["other"], day, half="manha")
+    leave(app, ids["hr"], day, half="tarde")
+    leave(app, ids["mate"], day, status=LeaveRequest.PENDING)
+    lead = login(app)
+    assert login(app, "admin").post("/ferias/feriados/limite", data={"limit": "2"}).status_code == 302
+    page = lead.get("/ferias/").text
+    assert "Também ausentes nestas datas: Hr, Other" in page
+    assert "ficam mais de 2 pessoas fora" not in page
+    leave(app, ids["reader"], day, half="tarde")
+    assert "ficam mais de 2 pessoas fora em 16/03/2026" in lead.get("/ferias/").text
+
+
+@pytest.mark.parametrize("role", ["admin", "worker"])
+def test_review_queries_do_not_grow_with_pending_requests(team, role):  # noqa: F811
+    from sqlalchemy import event
+
+    app, ids = team
+    reviewer = login(app, role)
+    assert reviewer.get("/").status_code == 200
+    with app.app_context():
+        engine = db.engine
+
+    def queries():
+        seen = []
+        def count(*args):
+            seen.append(1)
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            page = reviewer.get("/ferias/")
+            assert page.status_code == 200
+            assert "Saldo disponível em 2026: 21 dias" in page.text
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        return len(seen)
+
+    leave(app, ids["mate"], date(2026, 3, 16), status=LeaveRequest.PENDING)
+    before = queries()
+    colleagues = ("other", "hr", "reader", "finance")
+    with app.app_context():
+        db.session.add_all(StaffRecord(user_id=ids[name], manager_id=ids["worker"]) for name in colleagues)
+        db.session.commit()
+    for person in colleagues:
+        leave(app, ids[person], date(2026, 3, 17), status=LeaveRequest.PENDING)
+    assert queries() == before

@@ -116,6 +116,7 @@ def waiting(actor):
     found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).order_by(LeaveRequest.start_date, LeaveRequest.id)
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id)
+        found = found.options(db.joinedload(LeaveRequest.user).joinedload(User.record))
     return found.all()
 
 
@@ -141,16 +142,41 @@ def balances(people, year):
     return result
 
 
-def away(record):
-    """Who else is already away on the working days of this request, and the days that would pass the company's limit."""
-    others = [other for other in LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE, LeaveRequest.user_id != record.user_id,
-        LeaveRequest.user.has(active=True), LeaveRequest.start_date <= record.end_date, LeaveRequest.end_date >= record.start_date).options(db.joinedload(LeaveRequest.user))]
-    limit, crowded, weekdays = settings.get(settings.AWAY_LIMIT), [], {int(day) for day in record.working_weekdays.split(',')}
-    for day in record.dates():
-        if limit is not None and day.weekday() in weekdays and day not in holidays(day.year) and len({other.user_id for other in others if other.overlaps(day, day, record.half)}) + 1 > limit:
-            crowded.append(day)
-    names = sorted({other.user.name for other in others if other.overlaps(record.start_date, record.end_date, record.half)})
-    return SimpleNamespace(names=names, limit=limit, crowded=crowded)
+def _approved(first, last):
+    return LeaveRequest.query.filter(LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE,
+                                     LeaveRequest.user.has(active=True), LeaveRequest.start_date <= last,
+                                     LeaveRequest.end_date >= first).options(db.joinedload(LeaveRequest.user)).all()
+
+
+def reviews(actor):
+    """Review cards share one list of absences and one balance calculation per requested year."""
+    pending = [(item, may_decide(actor, item)) for item in waiting(actor)]
+    decisions = [item for item, decides in pending if decides and not item.is_remote]
+    approved = _approved(min(item.start_date for item in decisions), max(item.end_date for item in decisions)) if decisions else []
+    people = {}
+    for item in decisions:
+        if item.kind == 'ferias':
+            people.setdefault(item.start_date.year, {})[item.user_id] = item.user
+    totals = {year: balances(list(users.values()), year) for year, users in people.items()}
+    return [(item, decides, away(item, approved) if decides and not item.is_remote else None,
+             totals[item.start_date.year][item.user_id].balance if decides and item.kind == 'ferias' else None)
+            for item, decides in pending]
+
+
+def away(record, approved=None):
+    """Who else is away, and when accepting this request would exceed the simultaneous absence limit."""
+    if approved is None:
+        approved = _approved(record.start_date, record.end_date)
+    others = [other for other in approved if other.user_id != record.user_id and other.overlaps(record.start_date, record.end_date, record.half)]
+    limit, crowded = settings.get(settings.AWAY_LIMIT), []
+    if limit is not None:
+        weekdays = {int(day) for day in record.working_weekdays.split(',')}
+        halves = [record.half] if record.half else LeaveRequest.HALVES
+        for day in record.dates():
+            if day.weekday() in weekdays and day not in holidays(day.year):
+                if any(len({other.user_id for other in others if other.overlaps(day, day, half)}) >= limit for half in halves):
+                    crowded.append(day)
+    return SimpleNamespace(names=sorted({other.user.name for other in others}), limit=limit, crowded=crowded)
 
 
 def transition(actor, record, action, note='', version=None):

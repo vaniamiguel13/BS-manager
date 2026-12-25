@@ -521,6 +521,14 @@ sooner.
 | Holiday and weekend sample data | If an example falls entirely on days off, include the next working day so medical leave and its proof are available to try. |
 | Test duration | Split the suite across three independent processes on each CI database, keeping a single runner for both. |
 
+### Round 17: Leave estimates and the approval list (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Leave entered after the carryover deadline | Include the part covered by carried days when previewing a request for earlier dates, so the estimate matches the saved balance. |
+| People away at the same time | Check mornings and afternoons separately. Two colleagues away on opposite halves of a day do not overlap. |
+| Review list with several requests | Load overlapping absences together and calculate balances once per year instead of querying them for each request. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

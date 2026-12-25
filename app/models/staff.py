@@ -114,10 +114,22 @@ class User(UserMixin, db.Model):
         return db.session.get(LeaveCarryover, (self.id, year))
 
     def vacation_balance(self, year):
-        """Days still available. What was carried over counts until its date, and after it only what was taken in time."""
+        return self.vacation_estimate(year)[0]
+
+    def vacation_estimate(self, year, proposal=None):
+        """Available days now and after a proposal. A backdated request can still use days carried over."""
+        used = self.vacation_used(year)
+        requested = proposal.working_days(year) if proposal and proposal.kind == "ferias" else 0
+        available = self.entitlement(year) - used
         carried = self.carryover(year)
-        extra = 0 if carried is None else carried.days if today() <= carried.until else min(carried.days, self.vacation_used(year, until=carried.until))
-        return self.entitlement(year) + extra - self.vacation_used(year)
+        if carried is None:
+            return available, available - requested
+        if today() <= carried.until:
+            available += carried.days
+            return available, available - requested
+        taken = self.vacation_used(year, until=carried.until)
+        eligible = proposal.working_days(year, carried.until) if requested else 0
+        return available + min(carried.days, taken), available - requested + min(carried.days, taken + eligible)
 
     def vacation_needed(self, year):
         """Days that have to come from this year's own entitlement."""

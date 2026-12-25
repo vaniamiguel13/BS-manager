@@ -48,13 +48,13 @@
   <div class="card-header"><div><h2 id="review-title">{{ _('Pedidos por aprovar') }} <span class="count-pill">{{ pending|length }}</span></h2></div><span class="section-icon">{{ icon('users') }}</span></div>
   {% if pending %}
   <div class="review-list">
-    {% for r, may_decide, away in pending %}
+    {% for r, may_decide, away, remaining in pending %}
     {% set request_days = r.working_days() %}
     <article class="review-item">
       <div class="request-heading"><div><strong>{{ r.user.name }}</strong><p>{{ _(r.label_for(current_user)) }} · {{ leave_period(r) }}</p></div><span class="request-days">{{ request_days|days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span></div>
       {% if not may_decide %}<p class="muted small">{{ _('Só um administrador vê os detalhes e decide este pedido.') }}</p>{% else %}
       {% if r.reason %}<p class="request-note">{{ r.reason }}</p>{% endif %}
-      {% if r.kind == 'ferias' %}<p class="muted small">{{ _('Saldo disponível em {year}: {balance} dias, com este pedido já reservado.', year=r.start_date.year, balance=r.user.vacation_balance(r.start_date.year)|days) }}</p>{% endif %}
+      {% if r.kind == 'ferias' %}<p class="muted small">{{ _('Saldo disponível em {year}: {balance} dias, com este pedido já reservado.', year=r.start_date.year, balance=remaining|days) }}</p>{% endif %}
       {% if away and away.crowded %}<p class="away-warning" role="note">{{ icon('users') }}<span>{{ _('Com este pedido ficam mais de {limit} pessoas fora em {days}.', limit=away.limit, days=away.crowded[:5]|map('d')|join(', ') ~ (', …' if away.crowded|length > 5 else '')) }}</span></p>{% endif %}
       {% if away and away.names %}<p class="muted small">{{ _('Também ausentes nestas datas: {names}.', names=away.names|join(', ')) }}</p>{% endif %}
       <form method="post" action="{{ url_for('leave.review', leave_id=r.id) }}" class="review-form">
