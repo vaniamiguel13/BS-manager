@@ -100,17 +100,16 @@ def authenticate(email, password):
 
 def second_step(verified, typed):
     """Whether this code finishes the sign-in, and whether there were too many attempts."""
-    now, user = utc_now(), db.session.get(User, verified.user_id)
+    now = utc_now()
+    # Lock the account before its throttle row, matching admin.edit_user and choose_password.
+    user = db.session.get(User, verified.user_id, with_for_update=True, populate_existing=True)
     if user is None or not user.active or user.session_token != verified.stamp:
+        db.session.rollback()
         return False, False
     attempt, blocked = _attempts(_keys(user)[1], now)
     if blocked:
         db.session.commit()
         return False, True
-    db.session.refresh(user)
-    if not user.active or user.session_token != verified.stamp:
-        db.session.rollback()
-        return False, False
     valid = two_step.accepts(user, typed)
     _finish(attempt, valid, now)
     return valid, False

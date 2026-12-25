@@ -39,10 +39,17 @@ def can_invoice():
 
 
 def agreement(subscription_id, archived=False):
-    """A subscription, locked while this request changes it. Archived customers are for looking up only."""
+    """A subscription, locked after its organisation while this request changes it. Archived customers are for looking up only."""
     found = db.get_or_404(Subscription, subscription_id)
     if request.method == "POST":
-        found = db.session.get(Subscription, subscription_id, with_for_update=True, populate_existing=True) or abort(404)
+        org_id = found.organisation_id
+        for _attempt in range(2):
+            db.session.get(Organisation, org_id, with_for_update=True, populate_existing=True)
+            found = db.session.get(Subscription, subscription_id, with_for_update=True, populate_existing=True) or abort(404)
+            if found.organisation_id == org_id:
+                break
+            org_id = found.organisation_id
+            db.session.rollback()
     if found.organisation.archived_at and not archived:
         abort(409)
     return found

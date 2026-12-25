@@ -142,3 +142,53 @@ def test_profile_password_change_aborts_if_account_was_reset_or_deactivated(race
     fresh = race_app.test_client()
     assert fresh.post('/login', data={'email': 'employee@example.invalid', 'password': 'attacker-overwritten-123'}).status_code == 200
     assert fresh.post('/login', data={'email': 'employee@example.invalid', 'password': NEW_PASSWORD}).status_code == 302
+
+
+def test_postgres_second_step_and_admin_password_reset_do_not_deadlock(race_app):
+    import threading
+    from app.services import two_step
+
+    with race_app.app_context():
+        if db.engine.dialect.name != 'postgresql':
+            pytest.skip('Requires PostgreSQL row locking across concurrent connections.')
+        admin_user = User(name='Admin', email='admin@example.invalid', is_admin=True)
+        admin_user.set_password(PASSWORD)
+        db.session.add(admin_user)
+        user = User.query.filter_by(email='employee@example.invalid').one()
+        two_step.begin(user)
+        setup_code = two_step._code(two_step._secret(user), two_step._step() - 1)
+        assert two_step.confirm(user, setup_code) is not None
+        user.two_step_last = two_step._step() - 2
+        db.session.commit()
+        user_id = user.id
+        current_code = two_step._code(two_step._secret(user), two_step._step())
+
+    admin = race_app.test_client()
+    assert admin.post('/login', data={'email': 'admin@example.invalid', 'password': PASSWORD}).status_code == 302
+    worker = race_app.test_client()
+    assert worker.post('/login', data={'email': 'employee@example.invalid', 'password': PASSWORD}).status_code == 302
+    # Prime the second-step throttle row so both transactions contend on it.
+    assert worker.post('/login/codigo', data={'code': '000000'}).status_code == 400
+
+    barrier, statuses, errors = threading.Barrier(2), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: worker.post('/login/codigo', data={'code': current_code}).status_code,)),
+        threading.Thread(target=run, args=(lambda: admin.post(f'/admin/utilizadores/{user_id}', data={
+            'name': 'Employee', 'email': 'employee@example.invalid', 'active': '1', 'vacation_days': '22',
+            'daily_hours': '8', 'color': '#3b82f6', 'password': NEW_PASSWORD,
+            'schedule_present': '1', 'working_weekdays': ['0', '1', '2', '3', '4'],
+        }).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and 503 not in statuses and sorted(statuses) in ([302, 302], [302, 400])

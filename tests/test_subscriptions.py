@@ -541,3 +541,34 @@ def test_sync_charges_forgets_late_charge_notices_when_removing_obsolete_charges
         sub_service.sync_charges(sub, DAY)
         db.session.commit()
         assert Notification.query.filter(Notification.key.startswith(f"charge-late:{charge.id}:")).count() == 0
+
+
+def test_organisation_merge_and_trial_conversion_do_not_deadlock(shop):
+    app, _, plan_id, keep_id = shop
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+    clients = [login(app), login(app, "admin")]
+    other_id = create(clients[0], name="Lead Duplicado", kind="potencial")
+    sub_id = subscribe(clients[0], plan_id, other_id, starts_on="2026-03-01", trial_ends_on="2026-03-20")
+    keep_ver, other_ver = version(app, Organisation, keep_id), version(app, Organisation, other_id)
+    barrier, statuses, errors = threading.Barrier(2), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(
+            f"/organizacoes/{keep_id}/juntar", data={"other_id": other_id, "version": keep_ver, "other_version": other_ver}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/subscricoes/{sub_id}/converter", data={"effective_on": "2026-03-21", "plan_id": plan_id, "interval": "mensal", "quantity": "1", "version": "1"}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and sorted(statuses) in ([302, 302], [302, 409])

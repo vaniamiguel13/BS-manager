@@ -624,6 +624,13 @@ sooner.
 | Invoice voiding (`release_charges`) vs concurrent subscription edit deadlock on PostgreSQL 17 | Reproduced 6/6 deadlocks (`Invoice -> Charge -> Subscription` vs `Subscription -> Charge`) and eliminated them by adding `invoices.lock_invoice()` so `invoices.*` and `finance.match_line` always lock linked subscriptions in ascending ID order before the invoice. |
 | Schema parity, NUL-byte fuzzing, dark/no-JS/WebKit and WCAG 2.2 AA sweeps | Confirmed 0 Alembic-vs-model metadata diffs on PostgreSQL 17, 0 HTTP 5xx on PostgreSQL NUL-byte probes, 0 layout/leak issues in Chromium dark/no-JS and WebKit hidden-timer sweeps, and 0 contrast/ARIA/landmark failures across 114 light+dark `axe-core` page audits (only `label-content-name-mismatch` on language buttons). |
 
+### Round 31: Second-step auth and organisation-subscription PostgreSQL 17 deadlocks (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Second-step sign-in vs concurrent admin password reset deadlock on PostgreSQL 17 | Reproduced 7/8 deadlocks (`LoginThrottle -> User` vs `User -> LoginThrottle` causing HTTP `503`) and eliminated them by locking `User` before its `LoginThrottle` row in `authentication.second_step()`, matching `admin.edit_user` and `choose_password`. |
+| Organisation merge vs concurrent subscription trial conversion deadlock on PostgreSQL 17 | Reproduced 6/6 deadlocks (`Organisation -> Subscription` vs `Subscription -> Organisation`) and eliminated them by locking `Organisation` before `Subscription` in `subscriptions.agreement()`, also preventing edits racing with organisation archiving. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
