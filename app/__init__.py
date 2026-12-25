@@ -334,7 +334,7 @@ def _register_cli(app):
     def create_admin(name, email, password):
         """Cria (ou promove) um utilizador administrador."""
         from .forms import EMAIL
-        from .services import authentication, notices, people
+        from .services import authentication, notices, people, settings
 
         name, email = name.strip(), email.strip().lower()
         if not name or len(name) > 120 or len(email) > 255 or not EMAIL.fullmatch(email) or not 12 <= len(password) <= 1024:
@@ -345,7 +345,7 @@ def _register_cli(app):
         existed = user is not None
         was_active, was_admin = (user.active, user.is_admin) if existed else (True, True)
         if user is None:
-            user = User(name=name, email=email, vacation_days=app.config["DEFAULT_VACATION_DAYS"])
+            user = User(name=name, email=email, vacation_days=settings.get(settings.VACATION_DAYS), daily_minutes=settings.get(settings.DAILY_MINUTES))
             db.session.add(user)
         user.is_admin = True
         user.active, user.left_on = True, None

@@ -264,3 +264,19 @@ def test_retention_notice_settles_on_left_on_update_and_retention_increase(staff
     assert admin.post(PAGE, data=settings_form(admin, people_retention_years="10")).status_code == 302
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u2_id}", read_at=None).count() == 0
+
+
+def test_create_admin_uses_company_defaults_only_for_a_new_account(team):  # noqa: F811
+    app, ids = team
+    admin = login(app, "admin")
+    assert admin.post(PAGE, data=settings_form(admin, accounts_vacation_days="25", accounts_daily_minutes="7:30")).status_code == 302
+    runner = app.test_cli_runner()
+    for email in ("new-admin@example.invalid", "mate@example.invalid"):
+        result = runner.invoke(args=["create-admin", "--name", "Teste", "--email", email, "--password", "synthetic-password-123"])
+        assert result.exit_code == 0, result.output
+    with app.app_context():
+        created = User.query.filter_by(email="new-admin@example.invalid").one()
+        promoted = db.session.get(User, ids["mate"])
+        assert created.is_admin and promoted.is_admin
+        assert (promoted.vacation_days, promoted.daily_minutes) == (22, 480)
+        assert (created.vacation_days, created.daily_minutes) == (25, 450)

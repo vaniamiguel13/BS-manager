@@ -105,7 +105,9 @@ No email delivery or identity-provider integration is configured.
 
 If every administrator account is lost, a trusted console/host operator can run
 the documented interactive `create-admin` command. This grants administrator
-access and must be treated as an explicit recovery action. Keep console recovery
+access and must be treated as an explicit recovery action. A new account uses
+the company's current annual leave and daily hours defaults. Promoting or
+reactivating an existing account preserves both values. Keep console recovery
 and the independent host/SSH credential path available.
 
 ## Backup and rollback

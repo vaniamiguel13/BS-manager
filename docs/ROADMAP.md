@@ -832,6 +832,12 @@ sooner.
 | --- | --- |
 | Names containing commas | Erasing a person whose name includes a comma replaces their full name in project membership history. Notifications naming other people with the same prefix remain available. |
 
+### Round 61: Administrator account defaults (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| New administrator and promotion | `create-admin` applies the daily hours and annual leave chosen in Settings only to new accounts. Existing staff keep their individual values when promoted. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
