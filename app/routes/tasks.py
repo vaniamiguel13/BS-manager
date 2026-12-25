@@ -96,6 +96,8 @@ def edit(task_id=None):
             abort(403)
         if planned.project and planned.project.is_template:
             abort(409)
+    if planned and not todo.trackable(current_user, planned):
+        planned = None
     offered = projects.choices(*(item.project for item in (task, source, planned) if item))
     page = {"task": task, "source": source, "planned": planned, "projects": offered, "default_date": today(), "submitted": submitted,
             "users": User.query.order_by(User.name).all() if current_user.is_admin else []}
@@ -139,6 +141,8 @@ def edit(task_id=None):
             task.project = project
             if planned is not None:
                 task.task = planned if project and planned.project_id == project.id or not (project or planned.project_id) else None
+            elif task.task is not None and not (project and task.task.project_id == project.id or not (project or task.task.project_id)):
+                task.task = None
             task.description = description
             task.hours = hours
             db.session.commit()
@@ -188,9 +192,9 @@ def week():
     if not 1900 <= monday.year <= 9997:
         abort(400)
     if request.method == "GET":
-        return _week_page(person, monday, timesheet.lines(person, monday, previous=request.args.get("linhas") == "anteriores"))
+        return _week_page(person, monday, timesheet.lines(person, monday, previous=request.args.get("linhas") == "anteriores", viewer=current_user))
     lock_users(person.id)  # Two windows saving the same week wait for each other.
-    lines = timesheet.typed(request.form, person, monday, projects.choices())
+    lines = timesheet.typed(request.form, person, monday, projects.choices(), viewer=current_user)
     if any(line.error or any(cell.error for cell in line.cells) for line in lines):
         db.session.rollback()
         flash("Reveja os campos assinalados. Nada foi guardado.", "error")

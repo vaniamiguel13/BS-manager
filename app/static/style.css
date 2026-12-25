@@ -1167,7 +1167,7 @@ th.data-number, .revenue-table .data-number { text-align: right; }
 .section-tabs a[aria-current] { border-bottom-color: var(--primary); color: var(--text); }
 .section-tabs a:focus-visible { outline-offset: -3px; }
 .timer-strip { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; padding: 8px 8px 8px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 14px; }
-.timer-strip a { flex: 1; min-width: 0; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.timer-strip a, .timer-strip .timer-label { flex: 1; min-width: 0; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .timer-strip strong { font-variant-numeric: tabular-nums; }
 .timer-strip form { margin: 0; }
 .timer-strip .btn .icon, .page-header .btn .icon { width: 14px; height: 14px; }

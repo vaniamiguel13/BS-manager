@@ -373,3 +373,32 @@ def test_template_tasks_do_not_notify_or_spawn_repeats(work):  # noqa: F811
     assert client.post(f"/a-fazer/{task_id}/estado", data={"status": Task.DONE, "version": 1}).status_code == 302
     with app.app_context():
         assert Task.query.filter_by(project_id=template_id).count() == 1
+
+
+@pytest.mark.parametrize("reason", ["membership", "assignment", "template"])
+def test_a_timer_preserves_time_without_disclosing_a_task_that_is_no_longer_available(work, monkeypatch, reason):  # noqa: F811
+    app, ids = work
+    task_id = add_task(app, ids["worker"], project_id=None if reason == "assignment" else ids["portal"], assignee_id=ids["mate"])
+    client = login(app, "mate")
+    assert client.post(f"/a-fazer/{task_id}/temporizador", follow_redirects=True).status_code == 200
+    start = datetime(2026, 3, 10, 9, tzinfo=timezone.utc)
+    with app.app_context():
+        task = db.session.get(Task, task_id)
+        db.session.get(Timer, ids["mate"]).started_at = start
+        if reason == "membership":
+            task.project.members = [db.session.get(User, ids["worker"])]
+        elif reason == "assignment":
+            task.assignee_id = ids["worker"]
+        else:
+            task.project.status = Project.TEMPLATE
+        task.title = "Novo título reservado"
+        db.session.commit()
+    _clock(monkeypatch, start + timedelta(minutes=45))
+    page = client.get("/calendario/").text
+    response = client.post("/a-fazer/temporizador/parar", follow_redirects=True)
+    with app.app_context():
+        entry = TaskEntry.query.one()
+        assert "Parar" in page and "Temporizador ativo" in page
+        assert "Novo título reservado" not in page + response.text + entry.title
+        assert (entry.task_id, entry.project_id, entry.date, entry.hours) == (None, None, DAY, 0.75)
+        assert not Timer.query.count()

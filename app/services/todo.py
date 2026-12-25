@@ -5,6 +5,7 @@ import re
 from .. import db, history
 from ..attendance_time import local_to_utc, to_local, utc_now
 from ..holidays import is_working_day
+from ..i18n import gettext as _
 from ..models import ChecklistItem, Notification, Project, Task, TaskComment, TaskEntry, TaskMention, Timer, User
 from ..models.customers import search_key
 from . import notices, projects
@@ -40,6 +41,11 @@ def sees(user, task):
     if user.is_admin:
         return True
     return projects.sees(user, task.project) if task.project else user.id in (task.created_by_id, task.assignee_id)
+
+
+def trackable(user, task):
+    """Whether this person may open and log new hours against this task."""
+    return bool(task) and sees(user, task) and not (task.project and task.project.is_template)
 
 
 def may_delete(user, task):
@@ -194,17 +200,28 @@ def add_time(user_id, task, day, hours):
 
 
 def running(user):
-    return db.session.get(Timer, user.id, options=(db.joinedload(Timer.task),))
+    timer = db.session.get(Timer, user.id, options=(db.joinedload(Timer.task).joinedload(Task.project),))
+    if timer is not None:
+        timer.visible = trackable(user, timer.task)
+    return timer
 
 
 def stop(user):
     """Stop the timer. Returns the work log record, or None when less than a minute passed, and the hours counted."""
     lock_users(user.id)
-    timer = db.session.get(Timer, user.id, populate_existing=True)
+    timer = db.session.get(Timer, user.id, populate_existing=True, options=(db.joinedload(Timer.task).joinedload(Task.project),))
     if timer is None:
         raise TimerError("O temporizador já estava parado.")
     minutes = round((utc_now() - timer.started_at).total_seconds() / 60)
-    entry = add_time(user.id, timer.task, to_local(timer.started_at).date(), min(minutes / 60, 24)) if minutes > 0 else None
+    if minutes > 0:
+        day, hours = to_local(timer.started_at).date(), min(minutes / 60, 24)
+        if trackable(user, timer.task):
+            entry = add_time(user.id, timer.task, day, hours)
+        else:
+            entry = TaskEntry(user_id=user.id, date=day, title=_("Tempo registado"), hours=hours)
+            db.session.add(entry)
+    else:
+        entry = None
     db.session.delete(timer)
     db.session.flush()
     return entry, minutes / 60

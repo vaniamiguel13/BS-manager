@@ -32,7 +32,7 @@
     {% for line in lines %}
       <tr>
         <th scope="row"><input type="hidden" name="task-{{ loop.index0 }}" value="{{ line.task.id if line.task }}"><input type="hidden" name="project-{{ loop.index0 }}" value="{{ line.project.id if line.project }}"><input type="hidden" name="title-{{ loop.index0 }}" value="{{ line.title }}">
-          {% if line.task %}<a href="{{ url_for('todo.show', task_id=line.task.id) }}">{{ line.title }}</a>{% else %}{{ line.title or _('Linha nova') }}{% endif %}<span class="entry-note">{{ line.project.name if line.project else _('Sem projeto') }}</span>{% if line.error %}<span class="field-error">{{ _(line.error) }}</span>{% endif %}</th>
+          {% if line.task and line.linked %}<a href="{{ url_for('todo.show', task_id=line.task.id) }}">{{ line.title }}</a>{% else %}{{ line.title or _('Linha nova') }}{% endif %}<span class="entry-note">{{ line.project.name if line.project else _('Sem projeto') }}</span>{% if line.error %}<span class="field-error">{{ _(line.error) }}</span>{% endif %}</th>
         {{ cells(loop.index0, line, line.title) }}
         <td class="week-total" data-total data-label="{{ _('Total') }}">{{ line.hours|sum|hours }}</td>
       </tr>

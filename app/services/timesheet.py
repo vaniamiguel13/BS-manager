@@ -25,41 +25,50 @@ def entries(user_id, monday):
     return found
 
 
-def _line(task, project, title, days=None):
+def _line(task, project, title, days=None, linked=True):
     """A line of the grid. A day with several records shows their sum and is changed in the work log."""
     cells = []
     for items in days or [[] for _day in range(7)]:
         value = edit_hours(sum(item.hours for item in items)) if items else ""
         cells.append(SimpleNamespace(value=value, saved=value, several=len(items) > 1, error=None))
-    return SimpleNamespace(task=task, project=project, title=task.title if task else title, cells=cells, error=None,
+    return SimpleNamespace(task=task, project=project, title=task.title if task and linked else title, linked=bool(task) and linked, cells=cells, error=None,
                            hours=[sum(item.hours for item in items) for items in days or [[]] * 7])
 
 
-def lines(user, monday, previous=False):
+def lines(user, monday, previous=False, viewer=None):
     """What was recorded in the week, then tasks under way and, when asked, the lines of the week before."""
+    viewer = viewer or user
     found = entries(user.id, monday)
     known = {key: next(items[0] for items in days if items) for key, days in found.items()}
     if previous:
         for key, days in entries(user.id, monday - timedelta(days=7)).items():
-            known.setdefault(key, next(items[0] for items in days if items))
-    result = [_line(entry.task, entry.project, entry.title, found.get(key)) for key, entry in known.items()]
+            sample = next(items[0] for items in days if items)
+            if sample.task and not todo.trackable(viewer, sample.task):
+                continue
+            known.setdefault(key, sample)
+    result = [_line(entry.task, entry.project, entry.title, found.get(key), linked=todo.trackable(viewer, entry.task)) for key, entry in known.items()]
     doing = todo.query(user, person_id=user.id, states=(Task.DOING,)).all()
     result += [_line(task, task.project, task.title) for task in doing if (task.id, None, "") not in known]
     return sorted(result, key=lambda line: (line.project is None, line.project.name_key if line.project else "", line.title.casefold()))
 
 
-def typed(form, user, monday, offered):
+def typed(form, user, monday, offered, viewer=None):
     """The submitted lines, with an error on every cell that cannot be saved. offered are the projects the person may choose."""
+    viewer = viewer or user
     allowed, found, seen, result = {project.id: project for project in offered}, entries(user.id, monday), set(), []
     for index in range(min(form.get("linhas", 0, type=int), 200)):
         task = db.session.get(Task, form.get(f"task-{index}", 0, type=int))
         project_id, title = form.get(f"project-{index}", type=int), form.get(f"title-{index}", "").strip()
         days = found.get((task.id, None, "") if task else (None, project_id, title))
+        usable = todo.trackable(viewer, task)
         # A line without records yet needs the same access as a new record.
-        hidden = bool(task) and not days and (not todo.sees(user, task) or bool(task.project and task.project.is_template))
+        hidden = bool(task) and not days and not usable
         task = None if hidden else task
+        linked = bool(task) and usable
         project = next((item.project for items in days or () for item in items), None) if days else allowed.get(project_id)
-        line = _line(task, project, title, days)
+        if task and days and not linked:
+            title = next((item.title for items in days for item in items), title)
+        line = _line(task, project, title, days, linked=linked)
         if hidden or not days and (project_id and not task and project is None or len(title) > 200):
             line.error = "Escolha um projeto da lista e uma tarefa até 200 caracteres."
         key = (task.id, None, "") if task else (None, project.id if project else None, title)
@@ -75,6 +84,9 @@ def typed(form, user, monday, offered):
             if before != cell.saved:
                 cell.error = "Estas horas mudaram entretanto."
             cell.value = value
+            if value and task and not linked and not days[day]:
+                cell.error = "Já não tem acesso a esta tarefa."
+                continue
             try:
                 if value and parse_hours(value) > 24:
                     raise ValueError(value)

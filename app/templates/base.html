@@ -89,7 +89,7 @@
 <main class="container" id="main-content">
   {% if not current_user.is_authenticated %}<div class="guest-language">{{ language_switch() }}{{ theme_switch() }}</div>{% endif %}
   {% if timer %}
-  <div class="timer-strip"><span class="live-dot" aria-hidden="true"></span><a href="{{ url_for('todo.show', task_id=timer.task_id) }}">{{ timer.task.title }}</a><strong data-live="{{ timer.elapsed.total_seconds()|int }}" data-live-format="hms">{{ timer.elapsed|hours }}</strong>
+  <div class="timer-strip"><span class="live-dot" aria-hidden="true"></span>{% if timer.visible %}<a href="{{ url_for('todo.show', task_id=timer.task_id) }}">{{ timer.task.title }}</a>{% else %}<span class="timer-label">{{ _('Temporizador ativo') }}</span>{% endif %}<strong data-live="{{ timer.elapsed.total_seconds()|int }}" data-live-format="hms">{{ timer.elapsed|hours }}</strong>
     <form method="post" action="{{ url_for('todo.stop_timer') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ language_return_url() }}"><button class="btn btn-light btn-sm">{{ icon('stop') }}{{ _('Parar') }}<span class="visually-hidden"> {{ _('o temporizador') }}</span></button></form></div>
   {% endif %}
   {% with messages = get_flashed_messages(with_categories=true) %}

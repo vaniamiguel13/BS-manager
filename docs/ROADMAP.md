@@ -543,6 +543,26 @@ sooner.
 | --- | --- |
 | Reporting line or account changes | Move pending leave and correction notices to the current reviewer. Medical leave remains with administrators, and each recipient's notification settings still apply. |
 
+### Round 20: Confirmed months and holiday or schedule changes (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Schedule, hire date and company holiday changes | Reopen only confirmed months whose expected or worked hours actually changed, keep closed months frozen including their first counted day, and prevent closing if a confirmed month drifted. |
+| Pending attendance moves across months and midnight shifts | Block confirming or closing both the original and proposed months of a pending correction, and exclude zero-duration midnight boundaries when checking closed months. |
+
+### Round 21: Constant-query finance and budget views (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Finance overview and budgets as agreements and budgets grow | Aggregate approved and pending spend across budgets in one SQL query and eager-load subscription charges in expected cash-flow forecasts. |
+
+### Round 22: Timer and timesheet task visibility (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Running timer after losing access or converting a project to a template | Keep the stop control available without disclosing the task title or link, and save elapsed time as a standalone work-log entry. |
+| Weekly timesheet and work-log edits after losing task access | Display the recorded entry title instead of the updated task title, prevent copying or adding new days onto the inaccessible task, and omit it when pulling lines from the previous week. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

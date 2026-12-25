@@ -178,3 +178,37 @@ def test_template_tasks_and_duplicate_grid_lines_are_refused(work):  # noqa: F81
     dup = send(client, cells(0, project=ids["portal"], title="Reunião", d0="1"), cells(1, project=ids["portal"], title="Reunião", d0="2"))
     assert dup.status_code == 400 and "Esta tarefa aparece repetida na grelha." in dup.text
     assert recorded(app) == []
+
+
+def test_existing_hours_do_not_reveal_or_extend_a_task_after_removal(work):  # noqa: F811
+    from app.models import User
+
+    app, ids = work
+    task_id = add_task(app, ids["worker"], title="Original", project_id=ids["portal"])
+    client = login(app, "mate")
+    assert send(client, cells(0, task=task_id, d1="1")).status_code == 302
+    with app.app_context():
+        entry = TaskEntry.query.one()
+        key = entry.id
+        entry.task.project.members = [db.session.get(User, ids["worker"])]
+        entry.task.title = "Novo título reservado"
+        db.session.commit()
+    for path in (WEEK, f"/tarefas/{key}/editar", f"/tarefas/nova?de={key}"):
+        page = client.get(path)
+        assert page.status_code == 200 and "Original" in page.text and "Novo título reservado" not in page.text
+        assert f"/a-fazer/{task_id}" not in page.text
+    # Copying from an older entry must not link the new record to the inaccessible task.
+    assert client.post(f"/tarefas/nova?de={key}", data={"date": "2026-03-11", "hours": "1", "title": "Cópia"}).status_code == 302
+    with app.app_context():
+        copied = TaskEntry.query.filter_by(title="Cópia").one()
+        assert copied.task_id is None
+        db.session.delete(copied)
+        db.session.commit()
+    # Pulling lines from the previous week omits inaccessible tasks.
+    next_week = client.get("/tarefas/semana?semana=2026-03-16&linhas=anteriores").text
+    assert "Novo título reservado" not in next_week and "Original" not in next_week
+    # Existing hours remain editable, while adding hours on a new day is rejected.
+    assert send(client, cells(0, task=task_id, before={1: "1"}, d1="1:30")).status_code == 302
+    refused = send(client, cells(0, task=task_id, before={1: "1:30"}, d2="2"))
+    assert refused.status_code == 400 and "Já não tem acesso a esta tarefa." in refused.text and "Novo título reservado" not in refused.text
+    assert recorded(app) == [(ids["mate"], 10, "Original", ids["portal"], task_id, 1.5)]
