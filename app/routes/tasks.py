@@ -125,7 +125,8 @@ def edit(task_id=None):
             errors.append("Escolha um projeto da lista.")
         if len(title) > 200:
             errors.append("O título não pode exceder 200 caracteres.")
-        if not target_user_id or db.session.get(User, target_user_id) is None:
+        target_user = db.session.get(User, target_user_id) if target_user_id else None
+        if target_user is None or target_user.anonymised_at:
             errors.append("Escolha um colaborador válido.")
         if errors:
             for message in errors:
@@ -194,6 +195,8 @@ def week():
     if request.method == "GET":
         return _week_page(person, monday, timesheet.lines(person, monday, previous=request.args.get("linhas") == "anteriores", viewer=current_user))
     lock_users(person.id)  # Two windows saving the same week wait for each other.
+    if db.session.get(User, person.id, populate_existing=True).anonymised_at:
+        abort(404)
     lines = timesheet.typed(request.form, person, monday, projects.choices(), viewer=current_user)
     if any(line.error or any(cell.error for cell in line.cells) for line in lines):
         db.session.rollback()

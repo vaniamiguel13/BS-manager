@@ -564,3 +564,22 @@ def test_csv_formula_neutralization_covers_tabs_newlines_and_roundtrips():
     assert plain_text(csv_text("\nline")) == "line"
     assert plain_text(csv_text("'normal")) == "'normal"
     assert plain_text(csv_text("normal")) == "normal"
+
+
+def test_accountant_pack_clamps_post_2107_zip_timestamps(books):
+    import zipfile
+    from app.models import StoredFile
+    from app.services import finance as finance_service
+
+    app, ids, _first, _second = books
+    with app.app_context():
+        sf = StoredFile(name="future.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=ids["finance"])
+        db.session.add(sf)
+        db.session.flush()
+        db.session.add(Expense(kind=Expense.COMPANY, status=Expense.APPROVED, person_id=ids["finance"], description="Futuro",
+                               category="software", spent_on=date(2200, 1, 15), total_cents=1000, vat_rate="0", vat_cents=0, file_id=sf.id))
+        db.session.commit()
+        raw = b"".join(finance_service.accountant_pack(date(2200, 1, 1), date(2200, 1, 31), date(2200, 2, 1)))
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+        pdf = [info for info in archive.infolist() if info.filename.endswith(".pdf")]
+        assert len(pdf) == 1 and pdf[0].date_time[0] == 2107

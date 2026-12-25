@@ -354,6 +354,17 @@ def test_copy_deduplicates_shared_document_files_and_anonymisation_scrubs_histor
     assert hr.post(f"/equipa/{ids['mate']}/ficha", data={"phone": "911 000 000"}).status_code == 404
     assert hr.get(f"/equipa/{ids['mate']}/formacao/nova").status_code == 404
     assert hr.get(f"/equipa/{ids['mate']}/listas/entrada").status_code == 404
+    # Administrators also cannot write new leave, medical proofs, attendance or work-log entries onto an anonymised account.
+    assert admin.post("/ferias/pedir", data={"user_id": ids["mate"], "kind": "falta", "start_date": "2026-03-10"}).status_code == 404
+    with app.app_context():
+        med = LeaveRequest(user_id=ids["mate"], kind=LeaveRequest.MEDICAL, start_date=date(2025, 1, 10), end_date=date(2025, 1, 10), status=LeaveRequest.APPROVED, working_weekdays="0,1,2,3,4")
+        db.session.add(med)
+        db.session.commit()
+        med_id = med.id
+    assert admin.post(f"/ferias/{med_id}/comprovativos", data={"file": (io.BytesIO(b"%PDF-1.4\n"), "baixa.pdf")}, content_type="multipart/form-data").status_code == 404
+    assert admin.post("/picagens/nova", data={"user_id": ids["mate"], "start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "reason": "Teste"}).status_code == 404
+    assert admin.post("/tarefas/nova", data={"user_id": ids["mate"], "date": "2026-03-09", "title": "Trabalho", "hours": "1"}).status_code == 400
+    assert admin.post(f"/tarefas/semana?user={ids['mate']}&semana=2026-03-09", data={"title": ["Trabalho"], "project_id": [""], "d0": ["1"]}).status_code == 404
     # Operator recovery CLI commands also refuse to reactivate or set credentials on an anonymised account.
     runner, placeholder = app.test_cli_runner(), f"pessoa-{ids['mate']}@anonimo.invalid"
     assert runner.invoke(args=["reset-password", "--email", placeholder, "--password", "synthetic-password-123"]).exit_code == 1

@@ -136,6 +136,8 @@ def correct(actor_id, user_id, start, end, note, reason, session_id=None, versio
     if session_id and record is None:
         raise AttendanceError('Picagem inexistente.')
     lock_users(user_id, *([record.user_id] if record else []))
+    if db.session.get(User, user_id, populate_existing=True).anonymised_at or (record and db.session.get(User, record.user_id, populate_existing=True).anonymised_at):
+        raise AttendanceError('Colaborador inválido.', 404)
     if record:
         db.session.refresh(record, with_for_update=True)
         if record.voided_at or version != record.version:

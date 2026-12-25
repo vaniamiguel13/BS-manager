@@ -702,6 +702,13 @@ sooner.
 | Account deactivation and reactivation HR alert settlement | Settled active-only HR alerts (`contract:`, `probation:`, `lead:`, `certificate:`) immediately on user deactivation, and settled inactive-only alerts (`loan:`, direct-report `lead:`) immediately on reactivation. |
 | CRM organisation owner changes, merges, follow-up rescheduling and UTF-8 BOM CSV imports | Settled `file:` and `renewal:` notices for former owners when changing organisation ownership or merging organisations; settled superseded `step:<id>:<old_date>` notices when rescheduling overdue follow-ups; stripped leading UTF-8 BOM in `csv_files.read_rows()` so direct-text imports parse headers reliably. |
 
+### Round 42: Anonymised-account write guards, ZIP timestamp ceiling, leave-map eager load and 2FA session cleanup (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Writing new records onto anonymised accounts | Blocked creating new leave requests, uploading medical leave proofs, recording/editing attendance, and saving work-log or weekly timesheet entries onto anonymised accounts (`user.anonymised_at`). |
+| Accountant ZIP post-2107 timestamps, leave map queries and 2FA linking state | Clamped `ZipInfo` timestamps in `finance.accountant_pack()` to `1980..2107` so months after 2107 do not raise `struct.error`; eager-loaded `LeaveRequest.user`/`User.record` in `leave.team_map()`; cleared `session["linking"]` once two-step confirmation succeeds. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

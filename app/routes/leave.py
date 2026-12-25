@@ -158,6 +158,9 @@ def add_document(leave_id):
     record = _own_record(leave_id)
     if record.kind != LeaveRequest.MEDICAL:
         abort(404)
+    lock_users(record.user_id)
+    if db.session.get(User, record.user_id, populate_existing=True).anonymised_at:
+        abort(404)
     form = Form(submitted=submitted())
     stored = files.read_upload(form, 'file')
     if not form.accepted():
@@ -204,8 +207,9 @@ def team_map():
     first, following = date(year, 1, 1), date(year + 1, 1, 1)
     length = (following - first).days
     members = people.directory(department=department)
-    found = LeaveRequest.query.filter(LeaveRequest.user_id.in_([person.id for person in members]), LeaveRequest.status.in_(operations.ACTIVE), LeaveRequest.kind != LeaveRequest.REMOTE,
-                                      LeaveRequest.start_date < following, LeaveRequest.end_date >= first).order_by(LeaveRequest.start_date).all()
+    found = LeaveRequest.query.options(db.joinedload(LeaveRequest.user).joinedload(User.record)).filter(
+        LeaveRequest.user_id.in_([person.id for person in members]), LeaveRequest.status.in_(operations.ACTIVE), LeaveRequest.kind != LeaveRequest.REMOTE,
+        LeaveRequest.start_date < following, LeaveRequest.end_date >= first).order_by(LeaveRequest.start_date).all()
     rows = []
     for person in members:
         bars = []

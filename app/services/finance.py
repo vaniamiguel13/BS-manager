@@ -210,7 +210,7 @@ def accountant_pack(first, last, day):
             for name, data in contents:
                 archive.writestr(name, data)
                 yield chunks.take()
-            stamp = (max(first.year, 1980), first.month, first.day, 0, 0, 0)
+            stamp = (min(max(first.year, 1980), 2107), first.month, first.day, 0, 0, 0)
             for path, stored_id in documents:
                 # One document in memory at a time.
                 data = db.session.scalar(db.select(StoredFile.data).where(StoredFile.id == stored_id))

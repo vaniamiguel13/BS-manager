@@ -245,6 +245,7 @@ def two_step_page():
                 flash("O código não está certo. Confirme que a hora do telemóvel está certa e escreva o código que aparece agora.", "error")
                 status = 400
             else:
+                session.pop("linking", None)
                 history.record("alterou", current_user, {"two_step": [False, True]})
                 flash("Entrada em dois passos ativada.", "success")
         elif not current_user.check_password(request.form.get("current_password", "")):

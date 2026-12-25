@@ -87,7 +87,9 @@ def create(user_id, kind, start, end, reason, actor=None, half=None):
         raise LeaveError('Não tem permissão para registar ausências de outra pessoa.', 403)
     actor_id = actor.id if on_behalf else user_id
     lock_users(user_id, reviewer_id=actor_id if on_behalf else None)
-    user = db.session.get(User, user_id)
+    user = db.session.get(User, user_id, populate_existing=True)
+    if user is None or user.anonymised_at:
+        raise LeaveError('Colaborador inválido.', 404)
     record = draft(user, kind, start, end, reason, half)
     record.user = user
     db.session.add(record)
