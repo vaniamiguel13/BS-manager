@@ -880,6 +880,12 @@ sooner.
 | --- | --- |
 | A board with several comments and checklist items per task | Cards show the counts with two grouped queries. Only the six tasks shown on the home page are fetched for that list. Comments and checklist text remain available when opening a task. |
 
+### Round 69: Saving a long weekly timesheet (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A new line after 200 tasks | An invalid last line stops the entire save. Correcting it saves the first and last entries together. Tasks are loaded in batches and validation errors reuse the displayed names and IDs after releasing the lock. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

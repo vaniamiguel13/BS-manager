@@ -31,7 +31,10 @@ def _line(task, project, title, days=None, linked=True):
     for items in days or [[] for _day in range(7)]:
         value = edit_hours(sum(item.hours for item in items)) if items else ""
         cells.append(SimpleNamespace(value=value, saved=value, several=len(items) > 1, error=None))
-    return SimpleNamespace(task=task, project=project, title=task.title if task and linked else title, linked=bool(task) and linked, cells=cells, error=None,
+    # Validation releases the lock before rendering. Keep the display values across rollback.
+    return SimpleNamespace(task_id=task.id if task else None, task_project_id=task.project_id if task else None,
+                           project_id=project.id if project else None, project_name=project.name if project else "", project_key=project.name_key if project else "",
+                           title=task.title if task and linked else title, linked=bool(task) and linked, cells=cells, error=None,
                            hours=[sum(item.hours for item in items) for items in days or [[]] * 7])
 
 
@@ -51,15 +54,21 @@ def lines(user, monday, previous=False, viewer=None):
     result = [_line(entry.task, entry.project, entry.title, found.get(key), linked=todo.trackable(viewer, entry.task)) for key, entry in known.items()]
     doing = todo.query(user, person_id=user.id, states=(Task.DOING,)).all()
     result += [_line(task, task.project, task.title) for task in doing if (task.id, None, "") not in known]
-    return sorted(result, key=lambda line: (line.project is None, line.project.name_key if line.project else "", line.title.casefold()))
+    return sorted(result, key=lambda line: (line.project_id is None, line.project_key, line.title.casefold()))
 
 
 def typed(form, user, monday, offered, viewer=None):
     """The submitted lines, with an error on every cell that cannot be saved. offered are the projects the person may choose."""
     viewer = viewer or user
     allowed, found, seen, result = {project.id: project for project in offered}, entries(user.id, monday), set(), []
-    for index in range(min(form.get("linhas", 0, type=int), 200)):
-        task = db.session.get(Task, form.get(f"task-{index}", 0, type=int))
+    # Every rendered line has a title field. Bound the work by submitted fields, even if the hidden count is wrong.
+    count = min(form.get("linhas", 0, type=int), len(form))
+    rows = {index: form.get(f"task-{index}", type=int) for index in range(count) if f"title-{index}" in form or f"task-{index}" in form}
+    ids = {number for number in rows.values() if number}
+    tasks = {task.id: task for task in Task.query.filter(Task.id.in_(ids)).options(
+        db.joinedload(Task.project).selectinload(Project.members))} if ids else {}
+    for index, number in rows.items():
+        task = tasks.get(number)
         project_id, title = form.get(f"project-{index}", type=int), form.get(f"title-{index}", "").strip()
         days = found.get((task.id, None, "") if task else (None, project_id, title))
         usable = todo.trackable(viewer, task)
@@ -106,7 +115,7 @@ def save(user, monday, submitted):
     changed = 0
     found = entries(user.id, monday)
     for line in submitted:
-        days = found.get((line.task.id, None, "") if line.task else (None, line.project.id if line.project else None, line.title), [[] for _day in range(7)])
+        days = found.get((line.task_id, None, "") if line.task_id else (None, line.project_id, line.title), [[] for _day in range(7)])
         for day, cell in enumerate(line.cells):
             if cell.value == cell.saved:
                 continue
@@ -115,8 +124,8 @@ def save(user, monday, submitted):
                 continue
             changed += 1
             if entry is None:
-                project = line.task.project if line.task else line.project
-                db.session.add(TaskEntry(user_id=user.id, date=monday + timedelta(days=day), task=line.task, project_id=project.id if project else None, title=line.title, hours=hours))
+                project_id = line.task_project_id if line.task_id else line.project_id
+                db.session.add(TaskEntry(user_id=user.id, date=monday + timedelta(days=day), task_id=line.task_id, project_id=project_id, title=line.title, hours=hours))
             elif cell.value or entry.description:
                 entry.hours = hours
             else:

@@ -231,3 +231,42 @@ def test_previous_week_omits_standalone_lines_from_closed_or_inaccessible_projec
         project.members = [db.session.get(User, ids["worker"])]
         db.session.commit()
     assert "Análise semanal" not in client.get("/tarefas/semana?semana=2026-03-16&linhas=anteriores").text
+
+
+def test_week_validates_and_saves_the_last_line_after_two_hundred_tasks(work):  # noqa: F811
+    app, ids = work
+    worker = ids["worker"]
+    with app.app_context():
+        tasks = [Task(title=f"Rever {i:03}", status=Task.DOING, created_by_id=worker, assignee_id=worker) for i in range(200)]
+        db.session.add_all(tasks)
+        db.session.flush()
+        lines = [cells(i, task=task.id, title=task.title, d0="1" if not i else "") for i, task in enumerate(tasks)]
+        first = tasks[0].id
+        db.session.commit()
+    client = login(app)
+    page = client.get(WEEK).text
+    assert 'name="linhas" value="201"' in page and 'name="title-200"' in page
+
+    def invalid_week(rows):
+        from sqlalchemy import event
+
+        reads = []
+
+        def observe(_conn, _cursor, statement, *_args):
+            if statement.startswith("SELECT"):
+                reads.append(1)
+
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            response = send(client, *rows, cells(len(rows), title="Extra", d1="25"))
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        assert response.status_code == 400 and "Use 1:30 ou 1,5, até 24." in response.text
+        assert recorded(app) == []
+        return len(reads)
+
+    assert invalid_week(lines[:1]) == invalid_week(lines)
+    assert send(client, *lines, cells(200, title="Extra", d1="1:30")).status_code == 302
+    assert recorded(app) == [(worker, 9, "Rever 000", None, first, 1), (worker, 10, "Extra", None, None, 1.5)]
