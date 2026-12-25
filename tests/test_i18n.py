@@ -175,3 +175,12 @@ def test_english_leave_history_translates_system_values_and_preserves_notes(loca
     assert 'Formação' in response.text and 'Decisão original' in response.text
     switch(client, 'pt')
     assert 'Aprovado' in client.get(f'/ferias/{record_id}/historico').text
+
+
+def test_local_target_rejects_ascii_del_control_character(localized_app):
+    from app.i18n import local_target
+
+    with localized_app.test_request_context('/'):
+        assert local_target('/picagens/\x7fbad') == '/'
+        assert local_target('/picagens/%7fbad') == '/'
+        assert local_target('/picagens/') == '/picagens/'

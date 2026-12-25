@@ -333,19 +333,34 @@ def _register_cli(app):
     @click.password_option()
     def create_admin(name, email, password):
         """Cria (ou promove) um utilizador administrador."""
+        from .forms import EMAIL
+        from .services import authentication, notices, people
+
         name, email = name.strip(), email.strip().lower()
-        if not name or len(name) > 120 or '@' not in email or len(email) > 255 or not 12 <= len(password) <= 1024:
+        if not name or len(name) > 120 or len(email) > 255 or not EMAIL.fullmatch(email) or not 12 <= len(password) <= 1024:
             raise click.ClickException('Provide a valid name/email and a password of 12–1024 characters.')
         user = User.query.filter_by(email=email).first()
         if user and user.anonymised_at:
             raise click.ClickException('An anonymised account cannot be reactivated.')
+        existed = user is not None
+        was_active, was_admin = (user.active, user.is_admin) if existed else (True, True)
         if user is None:
             user = User(name=name, email=email, vacation_days=app.config["DEFAULT_VACATION_DAYS"])
             db.session.add(user)
         user.is_admin = True
         user.active, user.left_on = True, None
         user.set_password(password)
-        from .services import authentication
+        db.session.flush()
         authentication.allow_again(user)
+        if existed and (not was_admin or not was_active):
+            notices.start_over(user)
+        if existed and not was_active:
+            notices.settle(f"retention:{user.id}")
+            notices.reassign_reviews(user)
+            reports = people.team(user)
+            for member in reports:
+                notices.reassign_reviews(member)
+            loans = [f"loan:{loan.id}" for loan in people.holding(user)]
+            notices.settle(*loans, *(f"lead:{member.id}" for member in reports))
         db.session.commit()
         click.echo(f"Administrador {email} pronto.")

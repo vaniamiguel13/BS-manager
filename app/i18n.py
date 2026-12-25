@@ -56,7 +56,7 @@ def local_target(target, default='/'):
     raw = target or ''
     decoded = unquote(raw)
     if (not raw.startswith('/') or not decoded.startswith('/') or decoded.startswith('//') or '\\' in decoded
-            or any(ord(c) < 32 for c in decoded) or urlsplit(decoded).netloc):
+            or any(ord(c) < 32 or ord(c) == 127 for c in decoded) or urlsplit(decoded).netloc):
         return default
     try:
         # A form's POST-only address cannot be opened as a page.

@@ -488,3 +488,22 @@ def test_anonymised_records_cannot_be_voided_deleted_or_reviewed(team):  # noqa:
         assert proposals.waiting(admin_user) == []
         report = weekly.report(date(2026, 3, 9), admin_user, date(2026, 3, 10))
         assert report.now.leave == 0 and report.now.corrections == 0
+
+
+def test_create_admin_cli_validates_email_and_settles_retention_on_reactivation(team):  # noqa: F811
+    from app.models import Notification
+
+    app, ids = team
+    runner = app.test_cli_runner()
+    for bad in ("sem-dominio@localhost", "a@example.invalid,b@example.invalid", "a@example.invalid;b@example.invalid"):
+        assert runner.invoke(args=["create-admin", "--name", "Bad", "--email", bad, "--password", "synthetic-password-123"]).exit_code == 1
+    leave_company(app, ids["mate"])
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{ids['mate']}", read_at=None).count() == 1
+    assert runner.invoke(args=["create-admin", "--name", "Mate", "--email", "mate@example.invalid", "--password", "synthetic-password-123"]).exit_code == 0
+    with app.app_context():
+        user = db.session.get(User, ids["mate"])
+        assert user.active and user.is_admin and user.left_on is None
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{ids['mate']}", read_at=None).count() == 0

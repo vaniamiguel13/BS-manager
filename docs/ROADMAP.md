@@ -765,6 +765,13 @@ sooner.
 | --- | --- |
 | Dashboard query efficiency, 2FA QR URI encoding, completed follow-up notifications and subscription trial validation | Moved `finance.attention()` before dashboard ORM card queries in `dashboard.index()` so daily `bring_up_to_date()` commits do not expire already-loaded rows before template rendering; escaped `/` with `safe=""` in `two_step.picture()` `otpauth://totp/` URIs; suppressed `step-given:` notifications when reassigning already-completed follow-ups in `customers.edit_step()`; and reported the valid date range when `trial_ends_on` exceeds 3 years in `subscriptions.new()`. |
 
+### Round 51: CLI `create-admin` email/notice parity, redirect DEL filtering and Compose/backup re-verification (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| `create-admin` CLI validation & reactivation notice cleanup, and `local_target()` control-character hardening | Aligned `flask create-admin` email validation with `forms.EMAIL`, settled `retention:`/`loan:`/`lead:` notices and reset access notices/reviews when reactivating or promoting an existing account via CLI (matching `admin.edit_user()`), and rejected ASCII DEL (`0x7f` / `%7f`) in `i18n.local_target()`. |
+| Isolated Docker Compose integration (`scripts/check-compose.py`) and encrypted backup/restore (`scripts/check-backup.py`) | Re-verified fresh Compose init, restricted web DB role, CSRF/login, repeated migrations, replacement persistence, HTTPS-cookie overlay, daily backup schedule, verified second copy, retention, corrupt/wrong-key rejection and full isolated PG17 restore. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
