@@ -22,7 +22,7 @@ def clean_tax_number(value, country):
 
 def valid_portuguese_tax_number(value):
     """Nine digits, the last of which is the check digit of the other eight."""
-    if not re.fullmatch(r"(?:[1-35-9]\d|45)\d{7}", value):
+    if not re.fullmatch(r"(?:[1-35-9]\d|45)\d{7}", value, re.ASCII):
         return False
     remainder = sum(int(digit) * weight for digit, weight in zip(value, range(9, 1, -1))) % 11
     return int(value[8]) == (0 if remainder < 2 else 11 - remainder)

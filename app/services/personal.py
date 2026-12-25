@@ -5,6 +5,7 @@ import io
 import json
 import re
 import tempfile
+import unicodedata
 import zipfile
 
 from sqlalchemy import Text, cast, inspect
@@ -224,6 +225,15 @@ def _erase_audits(person):
         item.before, item.after = without(item.before, "reason", "review_note"), without(item.after, "reason", "review_note")
 
 
+def _mention_pattern(phrase):
+    base = "".join(c for c in unicodedata.normalize("NFD", phrase or "") if not unicodedata.combining(c))
+    words = base.split()
+    if not words:
+        return None
+    parts = ["".join(re.escape(ch) + r"[\u0300-\u036f]*" for ch in word) for word in words]
+    return re.compile(r"(?<!\w)@" + r"\s+".join(parts) + r"(?![\w\u0300-\u036f])", re.IGNORECASE)
+
+
 def anonymise(person):
     """Erase who this was. Hours, absences and expenses stay under a number, because totals and accounts depend on them."""
     lock_users(person.id)
@@ -261,7 +271,19 @@ def anonymise(person):
     db.session.flush()
     _erase_audits(person)
     _rename_in_history(name, after)
-    for item in TaskComment.query.filter(TaskComment.body.contains(f"@{name}", autoescape=True)):
-        item.body = re.sub(rf"@{re.escape(name)}(?!\w)", f"@{after}", item.body)
+    full_pattern = _mention_pattern(name)
+    first_word = name.split()[0] if name.split() else ""
+    first_pattern = _mention_pattern(first_word) if first_word and first_word != name else None
+    mentioned_ids = set(db.session.scalars(db.select(TaskMention.comment_id).where(TaskMention.user_id == person.id)))
+    for item in TaskComment.query.filter(TaskComment.body.contains("@", autoescape=True)):
+        patterns = [pattern for pattern in (full_pattern, first_pattern if item.id in mentioned_ids else None) if pattern is not None]
+        if not patterns:
+            continue
+        nfd = unicodedata.normalize("NFD", item.body)
+        scrubbed = nfd
+        for pattern in patterns:
+            scrubbed = pattern.sub(f"@{after}", scrubbed)
+        if scrubbed != nfd:
+            item.body = unicodedata.normalize("NFC", scrubbed)
     notices.forget(f"retention:{person.id}")
     history.record("anonimizou", person)

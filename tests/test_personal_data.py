@@ -425,3 +425,33 @@ def test_own_data_copy_redacts_inaccessible_organisations_grants_and_tasks(team)
     company, _files = tables(login(app, "admin").get(f"/gestao/dados-pessoais/copia?pessoa={ids['mate']}"))
     company_dump = json.dumps(company, ensure_ascii=False)
     assert "Hospital Confidencial" in company_dump and "Rubrica Reservada" in company_dump and "Tarefa Confidencial Renomeada" in company_dump
+
+
+def test_anonymisation_scrubs_case_accent_and_first_name_task_mentions(team):  # noqa: F811
+    from app.models import Project, Task, TaskComment, TaskMention
+    from app.services import personal as personal_service
+
+    app, ids = team
+    with app.app_context():
+        mate = db.session.get(User, ids["mate"])
+        mate.name = "João Silva"
+        mate.active, mate.left_on = False, date(2020, 1, 1)
+        worker = db.session.get(User, ids["worker"])
+        project = Project(name="Projeto Menções", status=Project.ACTIVE, lead_id=worker.id, members=[worker, mate])
+        db.session.add(project)
+        db.session.flush()
+        task = Task(project_id=project.id, title="Rever", created_by_id=worker.id, assignee_id=worker.id)
+        db.session.add(task)
+        db.session.flush()
+        c_full = TaskComment(task_id=task.id, author_id=worker.id, body="Ver @joao silva e @JOÃO SILVA amanhã.")
+        c_first = TaskComment(task_id=task.id, author_id=worker.id, body="Olha @joao, podes confirmar?", mentions=[TaskMention(user_id=mate.id)])
+        c_other = TaskComment(task_id=task.id, author_id=worker.id, body="Outro @joao não ligado fica.")
+        db.session.add_all([c_full, c_first, c_other])
+        db.session.commit()
+        c_ids = (c_full.id, c_first.id, c_other.id)
+        personal_service.anonymise(mate)
+        db.session.commit()
+        placeholder = f"@Pessoa {ids['mate']}"
+        assert db.session.get(TaskComment, c_ids[0]).body == f"Ver {placeholder} e {placeholder} amanhã."
+        assert db.session.get(TaskComment, c_ids[1]).body == f"Olha {placeholder}, podes confirmar?"
+        assert db.session.get(TaskComment, c_ids[2]).body == "Outro @joao não ligado fica."

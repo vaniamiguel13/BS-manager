@@ -728,3 +728,15 @@ def test_org_owner_change_merge_step_date_change_and_bom_csv(sales):
     assert worker.post("/organizacoes/importar", data={"confirmed": "1", "text": bom_csv}).status_code == 302
     with app.app_context():
         assert Organisation.query.filter_by(name="Hospital BOM").count() == 1
+
+
+def test_nif_rejects_non_ascii_digits_and_admin_email_rejects_separators(sales):
+    from app.countries import valid_portuguese_tax_number
+
+    assert valid_portuguese_tax_number("501442600") is True
+    assert valid_portuguese_tax_number("5\u0660\u0661\u0664\u0664\u0662\u0666\u0660\u0660") is False
+    app, _ids = sales
+    admin = login(app, "admin")
+    for bad in ("a@example.invalid,b@example.invalid", "a@example.invalid;b@example.invalid"):
+        res = admin.post("/admin/utilizadores/novo", data={"name": "Lista", "email": bad, "vacation_days": "22", "active": "1"})
+        assert res.status_code == 400

@@ -738,6 +738,13 @@ sooner.
 | Project template mentions, invalid `paid_on` on quick expense payment and `copy_plan()` upper bound | Suppressed `@mention` records and notifications on project template tasks in `todo.comment()`, excluded template tasks from `todo.unseen()` when a project is converted to a template, rejected invalid non-empty `paid_on` dates in `expenses.pay()` instead of falling back to today, and capped `copy_plan()` date shifts at `9998-12-31`. |
 | Full demo-upgrade rehearsal (`scripts/check-demo-update.py --from 88b81e5`), 36-run PG17 concurrency stress test, shellcheck and template/CSRF/i18n audits | Verified upgrading `0003_staff -> 0013_security` with 3 broken-release rollbacks, encrypted `age` backup verification and `sample-data` via the restricted web role; confirmed 0 deadlocks/errors across 6 multi-route PG17 concurrency scenarios, 0 `shellcheck` warnings, 84/84 POST forms CSRF-protected, 0 broken `url_for` endpoints and 0 missing EN catalog entries. |
 
+### Round 47: Anonymisation `@mention` scrubbing, ASCII NIF validation, email parity and 1,820-render browser + 7-role audits (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| GDPR anonymisation of task `@mentions`, Portuguese NIF ASCII validation and admin email regex parity | Updated `personal.anonymise()` to scrub case- and accent-insensitive full-name `@mentions` across comments plus first-name `@mentions` on `TaskMention`-linked comments (matching `todo.mentioned()`), added `re.ASCII` to `valid_portuguese_tax_number()`, and aligned `admin.edit_user()` email validation with `forms.EMAIL` (rejecting `,`/`;`). |
+| Full 144-route Linux Chromium + WebKit populated sweeps and 7-role non-admin audit | Verified 1,400 Chromium renders (PT/EN × light/dark × 320/768/1280px) and 420 WebKit renders (320/768/1280px) with 0 overflows, 0 console/page errors, 0 duplicate IDs and 0 broken images, plus 1,141 GET requests across 7 non-admin roles with 0 HTTP 5xx and 0 view-only POST forms exposed. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db, files, history
 from ..csv_files import csv_response
+from ..forms import EMAIL
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, Training, User, WorkSession
 from ..services import accounts, authentication, hours, leave, notices, people, personal, settings, two_step
 from ..utils import admin_required, full_url, parse_date, parse_hours, today
@@ -72,7 +73,7 @@ def edit_user(user_id=None):
         removed_years = set(request.form.getlist('remove_allowance', type=int))
         if override and override[0] in removed_years:
             errors.append('Escolha entre alterar e remover o direito do mesmo ano.')
-        if not name or len(name) > 120 or len(email) > 255 or not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        if not name or len(name) > 120 or len(email) > 255 or not EMAIL.fullmatch(email):
             errors.append('Indique um nome e email válidos.')
         if request.form.get('left_on') and (left_on is None or not 1900 <= left_on.year <= 9998):
             errors.append('Indique uma data válida.')
