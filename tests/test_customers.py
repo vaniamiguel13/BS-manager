@@ -633,3 +633,54 @@ def test_organisation_merge_and_concurrent_project_or_invoice_edit_do_not_deadlo
     for thread in threads:
         thread.join(timeout=20)
     assert errors == [] and statuses == [302, 302, 302]
+
+
+def test_commercial_dashboard_cards_org_detail_and_personal_expenses_stay_constant_queries(sales):
+    from datetime import date
+    from sqlalchemy import event
+    from app.models import Expense, FollowUp, OrganisationFile, Project, StoredFile
+
+    app, ids = sales
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200  # Warm daily notification check.
+
+    def seed(prefix, count, org_id):
+        with app.app_context():
+            u = db.session.get(User, ids["admin"])
+            for i in range(count):
+                other_org = Organisation(name=f"{prefix} Org {i}", owner_id=u.id)
+                proj = Project(name=f"{prefix} Proj {i}", status=Project.ACTIVE, lead_id=u.id, members=[u], organisation_id=org_id)
+                sf = StoredFile(name=f"{prefix}-{i}.pdf", content_type="application/pdf", size=5, data=b"%PDF-", uploaded_by_id=u.id)
+                db.session.add_all([other_org, proj, sf])
+                db.session.flush()
+                db.session.add(OrganisationFile(organisation_id=org_id, file_id=sf.id, kind="contrato", expires_on=date(2026, 3, 20)))
+                db.session.add(FollowUp(organisation_id=other_org.id, title=f"{prefix} Step {i}", due_on=date(2026, 3, 12), assignee_id=u.id))
+                db.session.add(FollowUp(organisation_id=org_id, title=f"{prefix} Own {i}", due_on=date(2026, 3, 12), assignee_id=u.id))
+                db.session.add(Expense(kind=Expense.CLAIM, status=Expense.PENDING, description=f"{prefix} Claim {i}", category="software",
+                                       spent_on=date(2026, 3, 5), total_cents=1000, vat_cents=0, vat_rate="0", person_id=u.id, project_id=proj.id))
+            db.session.commit()
+
+    with app.app_context():
+        main_org = Organisation(name="Main Eager Org", owner_id=ids["admin"])
+        db.session.add(main_org)
+        db.session.commit()
+        org_id = main_org.id
+
+    def measure(path):
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    seed("A", 1, org_id)
+    before = {path: measure(path) for path in ("/", f"/organizacoes/{org_id}", "/despesas/")}
+    seed("B", 5, org_id)
+    after = {path: measure(path) for path in before}
+    assert after == before

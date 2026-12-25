@@ -667,6 +667,13 @@ sooner.
 | Repeating task year-9998 overflow guard | Guarded `todo.next_date()` and `todo.move()` against `OverflowError`/`ValueError` past `9998-12-31`, skipping follow-up task creation instead of returning HTTP 500. |
 | Subscription renewal and late-charge notice settlement | Settled `charge-late:` in `subscriptions.sync_charges()` when extended `payment_days` moves `due_on >= today`, and settled `renewal:` in `subscriptions.edit()` when updated trial/term conditions move outside the 60-day alert window. |
 
+### Round 37: Constant-query CRM dashboard cards, organisation detail and personal expenses, plus PG17 migration roundtrip verification (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Commercial dashboard cards (`expiring_files`, `due_follow_ups`), `/organizacoes/<id>`, and `/despesas/` N+1 queries | Eager-loaded `OrganisationFile.organisation`/`file`, `FollowUp.organisation`, organisation detail collections (`owner`, `tag_rows`, `contacts`, `follow_ups.assignee`, `files.file`, `opportunities`, `pilots`, `subscriptions.changes.plan`, `projects.lead`), and `Expense.project` on personal claims. |
+| Full PostgreSQL 17 migration roundtrip (`base -> 0013_security -> base -> 0013_security`) | Verified clean upgrade, full downgrade to `base`, and re-upgrade on PostgreSQL 17. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

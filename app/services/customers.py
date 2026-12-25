@@ -147,7 +147,8 @@ def becomes_customer(organisation):
 
 def expiring_files(user):
     """Documents that need a decision soon: this person's organisations, or those without an owner."""
-    return OrganisationFile.query.join(Organisation).filter(
+    return OrganisationFile.query.join(Organisation).options(
+        db.contains_eager(OrganisationFile.organisation), db.joinedload(OrganisationFile.file)).filter(
         Organisation.archived_at.is_(None), or_(Organisation.owner_id == user.id, Organisation.owner_id.is_(None)),
         OrganisationFile.expires_on.between(today() - timedelta(days=EXPIRY_DAYS), today() + timedelta(days=EXPIRY_DAYS)),
     ).order_by(OrganisationFile.expires_on, OrganisationFile.id).all()
@@ -155,7 +156,7 @@ def expiring_files(user):
 
 def due_follow_ups(user, days=7):
     """This person's open steps that are late, for today or for the coming days."""
-    return FollowUp.query.join(Organisation).filter(
+    return FollowUp.query.join(Organisation).options(db.contains_eager(FollowUp.organisation)).filter(
         Organisation.archived_at.is_(None), FollowUp.assignee_id == user.id, FollowUp.done_at.is_(None),
         FollowUp.due_on <= today() + timedelta(days=days)).order_by(FollowUp.due_on, FollowUp.id).all()
 

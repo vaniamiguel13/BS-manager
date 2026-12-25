@@ -9,7 +9,7 @@ from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
 from ..csv_files import ImportFileError, csv, csv_response, decode, read_rows
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
-from ..models import (Activity, Contact, Event, FollowUp, Notification, Organisation, OrganisationFile, Pilot, Project, RecordChange, User)
+from ..models import (Activity, Contact, Event, FollowUp, Notification, Organisation, OrganisationFile, Pilot, Project, RecordChange, Subscription, SubscriptionChange, User)
 from ..services import customers, events as team_events, notices, projects, subscriptions
 from ..utils import area_required, now, today
 
@@ -132,7 +132,16 @@ def edit(organisation_id=None):
 @login_required
 @area_required("comercial")
 def show(organisation_id):
-    organisation = db.get_or_404(Organisation, organisation_id)
+    organisation = Organisation.query.options(
+        db.joinedload(Organisation.owner),
+        db.selectinload(Organisation.tag_rows),
+        db.selectinload(Organisation.contacts),
+        db.selectinload(Organisation.follow_ups).joinedload(FollowUp.assignee),
+        db.selectinload(Organisation.files).joinedload(OrganisationFile.file),
+        db.selectinload(Organisation.opportunities),
+        db.selectinload(Organisation.pilots),
+        db.selectinload(Organisation.subscriptions).selectinload(Subscription.changes).joinedload(SubscriptionChange.plan),
+    ).filter_by(id=organisation_id).first() or abort(404)
     if organisation.merged_into_id:
         return redirect(url_for("customers.show", organisation_id=organisation.merged_into_id))
     everything = "tudo" in request.args
@@ -158,7 +167,7 @@ def show(organisation_id):
         last_contact=customers.last_contacts([organisation.id]).get(organisation.id),
         subscriptions=[(item, subscriptions.state_on(item, today()), subscriptions.terms_on(item, today()) or item.changes[0]) for item in organisation.subscriptions],
         invoices=organisation.invoices if sees_invoices else [], can_invoice=current_user.can("financas", edit=True) and not organisation.archived_at,
-        projects=projects.visible(current_user).filter(Project.organisation_id == organisation.id, Project.status != Project.TEMPLATE).order_by(Project.id.desc()).all(),
+        projects=projects.visible(current_user).options(db.joinedload(Project.lead)).filter(Project.organisation_id == organisation.id, Project.status != Project.TEMPLATE).order_by(Project.id.desc()).all(),
         kinds=Organisation.KINDS, countries=COUNTRIES, activity_kinds=Activity.KINDS, activity_form=Form(_activity_defaults()))
 
 

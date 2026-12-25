@@ -97,7 +97,7 @@ def index():
     mine = Expense.query.filter(Expense.person_id == current_user.id, Expense.kind != Expense.COMPANY)
     waiting = expenses.total(mine.filter(Expense.status == Expense.PENDING))
     repay = expenses.total(mine.filter(Expense.status == Expense.APPROVED, Expense.paid_on.is_(None)))
-    page = mine.order_by(Expense.spent_on.desc(), Expense.id.desc()).paginate(per_page=PAGE, error_out=False)
+    page = mine.options(db.joinedload(Expense.project)).order_by(Expense.spent_on.desc(), Expense.id.desc()).paginate(per_page=PAGE, error_out=False)
     return render_template("expenses/index.html", page=page, waiting=waiting, repay=repay, day=today(), states=Expense.STATES, categories=ExpenseCategory.names(),
                            has_rates=TravelRate.query.filter(TravelRate.archived_at.is_(None)).first() is not None)
 
