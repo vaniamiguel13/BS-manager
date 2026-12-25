@@ -441,3 +441,32 @@ def test_detail_and_recurring_pages_stay_constant_queries(team):
     seed("B", 5, 10)
     after = {path: measure(path) for path in paths}
     assert after == before
+
+
+def test_training_expiry_date_change_settles_old_notice_and_realerts_new_date(team):
+    from app.models import Notification, Training
+
+    app, ids = team
+    mate, admin = login(app, "mate"), login(app, "admin")
+    with app.app_context():
+        first_exp, second_exp = date(2026, 3, 25), date(2026, 4, 5)
+        tr = Training(user_id=ids["mate"], title="Segurança", done_on=date(2025, 3, 25), expires_on=first_exp)
+        db.session.add(tr)
+        db.session.commit()
+        tr_id = tr.id
+    assert mate.get("/").status_code == 200 and admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["mate"], key=f"training:{tr_id}:{first_exp}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"certificate:{tr_id}:{first_exp}", read_at=None).count() == 1
+    assert mate.post("/notificacoes/lidas").status_code == 302
+    assert mate.post(f"/equipa/formacao/{tr_id}/editar", data={
+        "title": "Segurança", "provider": "", "done_on": "2025-03-25", "expires_on": second_exp.isoformat(), "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        # Changing expiry date settles the old certificate notice immediately.
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"certificate:{tr_id}:{first_exp}", read_at=None).count() == 0
+        db.session.get(User, ids["mate"]).notified_on = None
+        db.session.commit()
+    assert mate.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["mate"], key=f"training:{tr_id}:{second_exp}", read_at=None).count() == 1

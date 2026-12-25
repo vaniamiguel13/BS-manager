@@ -537,3 +537,26 @@ def test_project_merge_vs_expense_reassign_returns_conflict_not_500_and_history_
     for thread in threads:
         thread.join(timeout=20)
     assert errors == [] and all(code in (302, 400, 409) for code in statuses)
+
+
+def test_project_merge_keeps_zero_value_and_inherited_lead_milestone_notices(work):
+    from datetime import timedelta
+    from app.models import Milestone, Notification
+
+    app, ids = work
+    worker, admin = login(app), login(app, "admin")
+    with app.app_context():
+        keep = add_project("Projeto Zero", ids["worker"], value_cents=0, lead_id=None)
+        other = add_project("Projeto Origem", ids["worker"], value_cents=50000, lead_id=ids["worker"])
+        ms = Milestone(project_id=other.id, title="Entrega", due_on=DAY + timedelta(days=3))
+        db.session.add(ms)
+        db.session.commit()
+        keep_id, other_id, ms_id = keep.id, other.id, ms.id
+    assert worker.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"milestone:{ms_id}:")).count() == 1
+    assert admin.post(f"/projetos/{keep_id}/juntar", data={"other_id": other_id, "confirmed": "1", "version": 1}).status_code == 302
+    with app.app_context():
+        merged = db.session.get(Project, keep_id)
+        assert merged.value_cents == 0 and merged.lead_id == ids["worker"]
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"milestone:{ms_id}:")).count() == 1

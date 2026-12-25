@@ -7,7 +7,7 @@ from ..forms import Form
 from ..i18n import flash
 from ..models import User
 from ..models.finance import VAT_RATES
-from ..services import backups, personal, settings, two_step
+from ..services import backups, notices, personal, settings, two_step
 from ..utils import admin_required, edit_hours, today
 from .customers import submitted
 
@@ -48,8 +48,14 @@ def index():
             form.fail(_field(settings.TWO_STEP), "Ative primeiro os dois passos na sua conta, no seu perfil.")
         values[settings.TWO_STEP] = who
         if form.accepted(settings.version()):
+            before_retention = settings.get(settings.RETENTION_YEARS)
             for name, value in values.items():
                 settings.put(name, value)
+            if values[settings.RETENTION_YEARS] > before_retention:
+                day = today()
+                kept = [f"retention:{person.id}" for person in User.query.filter(User.active.is_(False), User.left_on.is_not(None), User.anonymised_at.is_(None))
+                        if (until := personal.kept_until(person)) is None or until >= day]
+                notices.settle(*kept)
             db.session.commit()
             flash("Definições guardadas.", "success")
             return redirect(url_for("settings.index"))

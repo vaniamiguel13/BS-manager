@@ -99,7 +99,12 @@ def index():
 def show(subscription_id):
     day = today()
     subscriptions.bring_up_to_date(day)
-    item = db.get_or_404(Subscription, subscription_id)
+    item = db.session.get(Subscription, subscription_id, options=(
+        db.joinedload(Subscription.organisation),
+        db.selectinload(Subscription.changes).joinedload(SubscriptionChange.plan),
+        db.selectinload(Subscription.changes).joinedload(SubscriptionChange.actor),
+        db.selectinload(Subscription.charges).joinedload(Charge.invoice),
+    ), populate_existing=True) or abort(404)
     state = subscriptions.state_on(item, day)
     changed = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter(db.or_(
         db.and_(RecordChange.kind == "subscription", RecordChange.record_id == item.id),
@@ -264,6 +269,8 @@ def undo(subscription_id):
     except subscriptions.SubscriptionError as error:
         flash(str(error), "error")
         return redirect(url_for("subscriptions.show", subscription_id=item.id))
+    if not subscriptions.renewals([item], today()):
+        notices.settle(f"renewal:{item.id}")
     return done("Última alteração desfeita.", item.id)
 
 

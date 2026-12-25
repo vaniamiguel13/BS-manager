@@ -602,3 +602,69 @@ def test_extending_trial_or_payment_days_settles_renewal_and_late_charge_notices
     }).status_code == 302
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"charge-late:{late_id}:")).count() == 0
+
+
+def test_subscription_detail_and_charges_stay_constant_queries_and_undo_settles_renewal(shop):
+    from sqlalchemy import event
+    from app.models import Invoice, Notification, User
+
+    app, ids, plan_id, org_id = shop
+    sales, admin = login(app), login(app, "admin")
+    # Undoing a conversion back to a trial outside the 60-day alert window settles renewal notice immediately.
+    sub_id = subscribe(sales, plan_id, org_id, starts_on="2026-03-01", trial_ends_on="2026-08-01", term_months="1")
+    assert sales.post(f"/subscricoes/{sub_id}/converter", data={
+        "effective_on": "2026-03-10", **terms(plan_id), "version": version(app, Subscription, sub_id),
+    }).status_code == 302
+    assert sales.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{sub_id}:")).count() == 1
+    assert sales.post(f"/subscricoes/{sub_id}/desfazer", data={"version": version(app, Subscription, sub_id)}).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{sub_id}:")).count() == 0
+
+    # /subscricoes/<id> and /subscricoes/pagamentos stay constant-query as changes and invoiced charges grow.
+    assert admin.get("/").status_code == 200
+    qsub_id = subscribe(sales, plan_id, org_id, starts_on="2026-01-01")
+
+    def seed(prefix, count, offset):
+        with app.app_context():
+            sub = db.session.get(Subscription, qsub_id)
+            for i in range(count):
+                actor = User(name=f"{prefix} Actor {i}", email=f"{prefix.lower()}sa{i}@example.invalid", password_hash="x")
+                plan = Plan(name=f"{prefix} Plan {i}", monthly_cents=10000 + i * 100)
+                db.session.add_all([actor, plan])
+                db.session.flush()
+                day_i = date(2026, 1, 2 + offset + i)
+                sub.changes.append(SubscriptionChange(
+                    action=SubscriptionChange.CHANGE, effective_on=day_i, plan_id=plan.id, interval="mensal",
+                    quantity=1, unit_cents=plan.monthly_cents, discount_points=0, amount_cents=plan.monthly_cents, actor_id=actor.id,
+                ))
+                inv = Invoice(number=f"FT-{prefix}-{i}", organisation_id=org_id, subscription_id=qsub_id, issued_on=date(2026, 3, 1),
+                              due_on=date(2026, 3, 30), net_cents=10000, vat_rate="0", vat_cents=0, total_cents=10000, paid_cents=0)
+                db.session.add(inv)
+                db.session.flush()
+                sub.charges.append(Charge(period_start=date(2026, 5, 1 + offset + i),
+                                          period_end=date(2026, 5, 2 + offset + i),
+                                          due_on=date(2026, 5, 15 + offset + i), amount_cents=10000, invoice_id=inv.id))
+            db.session.commit()
+
+    def measure(path):
+        seen = []
+        listener = lambda *_a: seen.append(1)  # noqa: E731
+        with app.app_context():
+            engine = db.engine
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(path).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    paths = (f"/subscricoes/{qsub_id}", "/subscricoes/pagamentos")
+    seed("A", 2, 0)
+    for path in paths:
+        assert admin.get(path).status_code == 200
+    before = {path: measure(path) for path in paths}
+    seed("B", 5, 4)
+    after = {path: measure(path) for path in paths}
+    assert after == before

@@ -36,7 +36,7 @@ def _found(user, day):
     for item in people.unread(user):
         yield f"document:{item.id}:{item.read_from}", "Para ler e confirmar: {title}", "documents.show", {"document_id": item.id}, {"title": item.title}
     for item in people.expiring_training(day, user):
-        yield f"training:{item.id}", "{title} é válido até {date}", "people.show", {"user_id": user.id, "_anchor": "formacao"}, {"title": item.title, "date": date(item.expires_on)}
+        yield f"training:{item.id}:{item.expires_on}", "{title} é válido até {date}", "people.show", {"user_id": user.id, "_anchor": "formacao"}, {"title": item.title, "date": date(item.expires_on)}
     for item in Milestone.query.join(Milestone.project).filter(Project.lead_id == user.id, Project.status.in_(Project.OPEN_STATES), Milestone.done_on.is_(None), Milestone.due_on <= day + timedelta(MILESTONE_DAYS)):
         yield f"milestone:{item.id}:{item.due_on}", "Marco de {project} em {date}: {title}", "projects.show", {"project_id": item.project_id}, {"project": item.project.name, "date": date(item.due_on), "title": item.title}
     if user.is_admin:

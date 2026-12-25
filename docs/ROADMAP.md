@@ -687,6 +687,14 @@ sooner.
 | --- | --- |
 | CSV neutralization, bank CSV edge formats, backup DST scheduling, and task/document detail queries | Fixed `csv_text()` and `plain_text()` so leading tabs/CR/LF are neutralized and roundtrip cleanly without stripping non-formula quotes; allowed Portuguese bank dash/em-dash/en-dash empty cells, accounting parentheses negatives, and UTF-8 BOM in `bank.read_statement()`; fixed `docker/backup/backup.sh` `due()` across Europe/Lisbon DST transitions by resolving yesterday's local date from local noon; eager-loaded task comments/mentions/authors on `/a-fazer/<id>` and document editions/files/authors on `/documentos/<id>`. |
 
+### Round 40: Project merge fidelity, dated training/retention/renewal notice settlements, and subscription query batching (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Project merge zero-value preservation and inherited-lead milestone notices | Preserved explicit €0.00 `value_cents` during `projects.merge()` instead of overwriting falsy zero, and resolved `keep.lead` before pruning `other.lead`'s milestone notices so an inherited lead keeps their alerts. |
+| Training expiry key versioning, retention notice settlement, and subscription undo settlement | Included `:{expires_on}` in `training:` date-alert keys so edited expiry dates re-notify after reading and settled prior expiry keys on edit; settled `retention:` notices immediately when `left_on`, reactivation, or higher `RETENTION_YEARS` postpones retention; settled `renewal:` notices when undoing a subscription change leaves the renewal window. |
+| Subscription detail and expected-payments N+1 queries | Eager-loaded `Subscription.organisation`, `changes.plan`/`actor`, and `charges.invoice` on `/subscricoes/<id>` and `Charge.invoice` in `subscriptions.expected_payments()` so both views stay constant-query as changes and invoiced charges grow. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

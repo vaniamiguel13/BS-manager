@@ -142,6 +142,7 @@ def bring_up_to_date(day):
 def expected_payments(day, state=""):
     """Payments of every customer. Those still to receive come first by date, the others newest first."""
     query = Charge.query.join(Subscription).join(Organisation).options(
+        db.joinedload(Charge.invoice),
         db.contains_eager(Charge.subscription).contains_eager(Subscription.organisation),
         db.contains_eager(Charge.subscription).selectinload(Subscription.changes).joinedload(SubscriptionChange.plan))
     waiting = db.and_(Charge.paid_on.is_(None), Charge.voided_on.is_(None))

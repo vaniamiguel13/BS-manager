@@ -237,3 +237,30 @@ def test_requiring_two_step_without_own_two_step_is_translated_in_english(staff)
     assert response.status_code == 400
     assert "First, turn on two-step sign-in in your profile." in response.text
     assert "Ative primeiro os dois passos" not in response.text
+
+
+def test_retention_notice_settles_on_left_on_update_and_retention_increase(staff):  # noqa: F811
+    from datetime import date
+    from app.models import Notification, User
+
+    app, ids = staff
+    admin = login(app, "admin")
+    with app.app_context():
+        u1 = User(name="Saiu Um", email="u1@example.invalid", password_hash="x", active=False, left_on=date(2020, 1, 1))
+        u2 = User(name="Saiu Dois", email="u2@example.invalid", password_hash="x", active=False, left_on=date(2020, 1, 1))
+        db.session.add_all([u1, u2])
+        db.session.commit()
+        u1_id, u2_id = u1.id, u2.id
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u1_id}", read_at=None).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u2_id}", read_at=None).count() == 1
+    assert admin.post(f"/admin/utilizadores/{u1_id}", data={
+        "name": "Saiu Um", "email": "u1@example.invalid", "vacation_days": "22", "left_on": "2025-01-01",
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u1_id}", read_at=None).count() == 0
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u2_id}", read_at=None).count() == 1
+    assert admin.post(PAGE, data=settings_form(admin, people_retention_years="10")).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{u2_id}", read_at=None).count() == 0

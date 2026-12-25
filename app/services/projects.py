@@ -168,10 +168,11 @@ def merge(keep, other):
     """Move everything from one project to the one that stays, which only gains missing details."""
     changes = {"merged": ["", other.name]}
     names = ("organisation", "lead", "budget_hours", "value_cents", "description", *(() if keep.starts_on or keep.ends_on else ("starts_on", "ends_on")))
-    changes |= history.change(keep, **{name: getattr(other, name) for name in names if not getattr(keep, name) and getattr(other, name)})
+    changes |= history.change(keep, **{name: getattr(other, name) for name in names if getattr(keep, name) in (None, "") and getattr(other, name) not in (None, "")})
     members, _freed = set_members(keep, sorted({*keep.members, *other.members}, key=lambda person: person.name))
     other_milestones = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=other.id)]
-    if other.lead_id and other.lead_id != keep.lead_id and other_milestones:
+    keep_lead_id = keep.lead.id if keep.lead else keep.lead_id
+    if other.lead_id and other.lead_id != keep_lead_id and other_milestones:
         notices.forget(*(f"milestone:{mid}" for mid in other_milestones), user_ids=[other.lead_id])
     for model in (Task, Milestone, TaskEntry, Expense, RecurringCost, Budget):
         db.session.execute(db.update(model).where(model.project_id == other.id).values(project_id=keep.id).execution_options(synchronize_session=False))
