@@ -19,6 +19,6 @@
     {% endfor %}
     </tbody>
   </table>
-  <p class="form-help">{{ _('As horas previstas que faltam em cada tarefa são repartidas pelos dias de trabalho até à data. Contam as horas por dia de cada pessoa, sem feriados nem ausências aprovadas.') }}</p>
+  <p class="form-help">{{ _('As horas que faltam em cada tarefa são distribuídas em proporção às horas disponíveis até à data de entrega. Um meio dia de ausência aprovada reduz a disponibilidade desse dia para metade. Os feriados não contam.') }}</p>
 </section>
 {% endblock %}

@@ -351,6 +351,27 @@ def test_workload_spreads_hours_over_the_days_each_person_works(work):
     assert "Other" in words(login(app, "admin").get("/projetos/carga").text)
 
 
+def test_workload_weights_a_half_day_by_the_hours_left_before_the_deadline(work):
+    app, ids = work
+    friday, monday = date(2026, 3, 13), date(2026, 3, 16)
+    with app.app_context():
+        mate = db.session.get(User, ids["mate"])
+        db.session.add(LeaveRequest(user_id=mate.id, kind="ferias", start_date=friday, end_date=friday, half="tarde", status="aprovado"))
+        db.session.add(Task(title="Entrega", due_on=monday, estimate_hours=12, assignee_id=mate.id, created_by_id=mate.id))
+        db.session.commit()
+        _, rows = projects.workload([mate], friday)
+        current, following = rows[0].cells[:2]
+        assert (current.hours, current.capacity, current.level) == (4, 4, "")
+        assert (following.hours, following.capacity, following.level) == (8, 40, "")
+        # When both halves are taken and the task is due today, it still needs attention.
+        db.session.add(LeaveRequest(user_id=mate.id, kind="ferias", start_date=friday, end_date=friday, half="manha", status="aprovado"))
+        Task.query.filter_by(assignee_id=mate.id).one().due_on = friday
+        db.session.commit()
+        _, rows = projects.workload([mate], friday)
+        current, following = rows[0].cells[:2]
+        assert (current.hours, current.capacity, current.level, following.hours) == (12, 0, "over", 0)
+
+
 def test_timeline_covers_short_long_and_open_projects(work):
     app, ids = work
     with app.app_context():

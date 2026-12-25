@@ -16,7 +16,7 @@
   "Apagar este evento e todas as suas repetições?": "Delete this event and all its repetitions?",
   "Apagar este feriado?": "Delete this holiday?",
   "Apagar todas as vezes": "Delete the whole series",
-  "As horas previstas que faltam em cada tarefa são repartidas pelos dias de trabalho até à data. Contam as horas por dia de cada pessoa, sem feriados nem ausências aprovadas.": "The remaining estimated hours of each task are spread over the working days until its date. Each person's hours per day count, without holidays or approved leave.",
+  "As horas que faltam em cada tarefa são distribuídas em proporção às horas disponíveis até à data de entrega. Um meio dia de ausência aprovada reduz a disponibilidade desse dia para metade. Os feriados não contam.": "The remaining hours for each task are split in proportion to the hours available through the due date. An approved half-day of leave halves that day's availability. Holidays are excluded.",
   "Cada convidado recebe o pedido de resposta na página inicial. O evento continua visível para todos.": "Each guest is asked to reply on their home page. The event stays visible to everyone.",
   "Cancelar só este dia": "Cancel this day only",
   "Com este pedido ficam mais de {limit} pessoas fora em {days}.": "With this request, more than {limit} people are away on {days}.",

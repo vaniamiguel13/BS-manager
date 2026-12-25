@@ -243,8 +243,8 @@ def _free_days(person, absences, day, until):
 
 
 def workload(people, day):
-    """Hours still to do per person and week. What is left of each estimate is spread over the working days until its
-    date; anything late counts today."""
+    """Hours still to do per person and week. Spread the remaining estimate in proportion to the hours available
+    through the due date. Work with no time left counts today."""
     monday = day - timedelta(days=day.weekday())
     weeks = [monday + timedelta(weeks=index) for index in range(WEEKS)]
     end, horizon = weeks[-1] + timedelta(days=6), day + timedelta(days=366)
@@ -270,11 +270,15 @@ def workload(people, day):
             if task.due_on is None:
                 undated += left
                 continue
-            days = [item for item in free if item <= task.due_on] or [day]
+            days = [item for item in free if item <= task.due_on]
+            available = sum(free[item] for item in days)
+            if not available:
+                planned[monday] += left
+                continue
             for item in days:
                 week = item - timedelta(days=item.weekday())
                 if week in planned:
-                    planned[week] += left / len(days)
+                    planned[week] += left * free[item] / available
         cells = []
         for week in weeks:
             capacity = sum(hours for item, hours in free.items() if week <= item < week + timedelta(7))

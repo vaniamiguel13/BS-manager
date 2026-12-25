@@ -868,6 +868,12 @@ sooner.
 | --- | --- |
 | Stopping or switching tasks | A timer left running for more than 12 hours opens the previous entry for review even when the next timer has started. If the daily entry would exceed 24 hours, the page explains the limit and asks for review instead of reporting the full elapsed time as logged. |
 
+### Round 67: Workload across half days (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A 12-hour task due on Monday with Friday afternoon off | The plan assigns four hours to Friday and eight to Monday, avoiding a false overload. When no time is available before the deadline, all remaining hours still appear this week. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
