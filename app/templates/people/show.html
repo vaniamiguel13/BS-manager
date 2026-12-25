@@ -16,17 +16,21 @@
     <details class="more-actions"><summary class="btn btn-light">{{ _('Mais ações') }}</summary><div class="more-list">
       {% if leads or current_user.is_admin %}<a href="{{ url_for('leave.index', user=person.id) }}">{{ _('Férias e ausências') }}</a><a href="{{ url_for('attendance.index', user=person.id) }}">{{ _('Picagens') }}</a>{% endif %}
       {% if can_edit %}<a href="{{ url_for('people.new_checklist', user_id=person.id, kind='entrada') }}">{{ _('Preparar a entrada') }}</a><a href="{{ url_for('people.new_checklist', user_id=person.id, kind='saida') }}">{{ _('Preparar a saída') }}</a>{% endif %}
-      {% if current_user.is_admin %}<a href="{{ url_for('admin.edit_user', user_id=person.id) }}">{{ _('Conta e acessos') }}</a>{% endif %}
+      {% if current_user.is_admin and not person.anonymised_at %}<a href="{{ url_for('admin.edit_user', user_id=person.id) }}">{{ _('Conta e acessos') }}</a>{% endif %}
     </div></details>
     {% endif %}
   </div>
 </div>
 
 <dl class="card fact-list">
-  <div class="fact-half"><dt>{{ _('Email') }}</dt><dd><a href="mailto:{{ person.email }}">{{ person.email }}</a></dd></div>
+  <div class="fact-half"><dt>{{ _('Email') }}</dt><dd>{% if person.anonymised_at %}{{ none_yet() }}{% else %}<a href="mailto:{{ person.email }}">{{ person.email }}</a>{% endif %}</dd></div>
   <div><dt>{{ _('Telefone') }}</dt><dd>{% if record and record.phone %}<a href="tel:{{ record.phone|replace(' ', '') }}">{{ record.phone }}</a>{% else %}{{ none_yet() }}{% endif %}</dd></div>
   <div><dt>{{ _('Departamento') }}</dt><dd>{{ record.department if record and record.department else none_yet() }}</dd></div>
-  <div class="fact-half"><dt>{{ _('Responde a') }}</dt><dd>{% if record and record.manager %}<a href="{{ url_for('people.show', user_id=record.manager_id) }}">{{ record.manager.name }}</a>{% else %}{{ none_yet() }}{% endif %}</dd></div>
+  <div class="fact-half"><dt>{{ _('Responde a') }}</dt><dd>
+    {% if not record or not record.manager %}{{ none_yet() }}
+    {% elif record.manager.active or current_user.can('pessoas') %}<a href="{{ url_for('people.show', user_id=record.manager_id) }}">{{ record.manager.name }}</a>
+    {% else %}{{ record.manager.name }}{% endif %}
+  </dd></div>
   {% if team %}<div class="fact-half"><dt>{{ _('Equipa direta') }}</dt><dd>{% for item in team %}<a href="{{ url_for('people.show', user_id=item.id) }}">{{ item.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd></div>{% endif %}
 </dl>
 

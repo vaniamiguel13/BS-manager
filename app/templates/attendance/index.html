@@ -9,7 +9,7 @@
 <div class="page-header">
   <h1>{{ _('Picagens') }}{% if user.id != current_user.id %} · {{ user.name }}{% endif %}</h1>
   <div class="actions report-actions">
-    {% if current_user.is_admin %}<a class="btn btn-light" href="{{ url_for('attendance.edit', user=user.id) }}">{{ _('+ Picagem manual') }}</a>
+    {% if current_user.is_admin and not user.anonymised_at %}<a class="btn btn-light" href="{{ url_for('attendance.edit', user=user.id) }}">{{ _('+ Picagem manual') }}</a>
     {% elif own %}<a class="btn btn-light" href="{{ url_for('attendance.propose') }}">{{ _('+ Picagem em falta') }}</a>{% endif %}
   </div>
 </div>
@@ -78,8 +78,10 @@
         <td class="cell-note">{{ s.session.note }}{% if s.session.edited_by %} <span class="muted" title="{{ _('Editado por {name}', name=s.session.edited_by.name) }}">✎</span>{% endif %}</td>
         {% if current_user.is_admin %}
         <td class="row-actions">
+          {% if not user.anonymised_at %}
           <a href="{{ url_for('attendance.edit', session_id=s.session.id) }}">{{ _('Editar') }}<span class="visually-hidden"> {{ _('picagem de {date}', date=day|d) }}</span></a>
           <a href="{{ url_for('attendance.delete', session_id=s.session.id) }}">{{ _('Anular') }}<span class="visually-hidden"> {{ _('picagem de {date}', date=day|d) }}</span></a>
+          {% endif %}
           <a href="{{ url_for('attendance.history', session_id=s.session.id) }}">{{ _('Histórico') }}<span class="visually-hidden"> {{ _('da picagem de {date}', date=day|d) }}</span></a>
         </td>
         {% elif own %}

@@ -300,6 +300,8 @@ def _submit(record, operation):
 @admin_required
 def edit(session_id=None):
     record = db.get_or_404(WorkSession, session_id) if session_id else None
+    if record and record.user.anonymised_at:
+        abort(404)
     if record and record.voided_at:
         abort(409)
     status, clock_change = 200, False

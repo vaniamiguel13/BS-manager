@@ -507,3 +507,60 @@ def test_create_admin_cli_validates_email_and_settles_retention_on_reactivation(
         user = db.session.get(User, ids["mate"])
         assert user.active and user.is_admin and user.left_on is None
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"retention:{ids['mate']}", read_at=None).count() == 0
+
+
+def test_anonymised_person_views_omit_dead_mutation_links_and_block_edit_gets(team):  # noqa: F811
+    from datetime import datetime, timezone
+
+    app, ids = team
+    admin = login(app, "admin")
+    with app.app_context():
+        closed_session = WorkSession(user_id=ids["mate"], start=datetime(2025, 1, 10, 9, tzinfo=timezone.utc),
+                                     end=datetime(2025, 1, 10, 17, tzinfo=timezone.utc))
+        open_session = WorkSession(user_id=ids["mate"], start=datetime(2025, 1, 11, 9, tzinfo=timezone.utc))
+        lv = LeaveRequest(user_id=ids["mate"], kind=LeaveRequest.MEDICAL, start_date=date(2025, 2, 10),
+                          end_date=date(2025, 2, 10), status=LeaveRequest.APPROVED, working_weekdays="0,1,2,3,4")
+        entry = TaskEntry(user_id=ids["mate"], date=date(2025, 1, 10), title="Retido", hours=2)
+        db.session.add_all([closed_session, open_session, lv, entry])
+        db.session.commit()
+        session_id, open_id, lv_id, entry_id = closed_session.id, open_session.id, lv.id, entry.id
+
+    leave_company(app, ids["mate"])
+    assert admin.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 302
+
+    # Edit/week GET endpoints refuse anonymised accounts consistently with POST.
+    assert admin.get(f"/picagens/{session_id}/editar").status_code == 404
+    assert admin.get(f"/tarefas/semana?user={ids['mate']}").status_code == 404
+
+    def history_page(path):
+        response = admin.get(path)
+        assert response.status_code == 200
+        return response.text
+
+    people_html = history_page(f"/equipa/{ids['mate']}")
+    assert f"mailto:pessoa-{ids['mate']}@anonimo.invalid" not in people_html
+    for dead in (f"/equipa/{ids['mate']}/ficha", f"/equipa/{ids['mate']}/listas/", f"/admin/utilizadores/{ids['mate']}",
+                 f"/equipa/{ids['mate']}/formacao/nova", f"/documentos/novo?pessoa={ids['mate']}"):
+        assert dead not in people_html
+
+    users_html = history_page("/admin/utilizadores")
+    assert f"/picagens/{open_id}/editar" not in users_html
+
+    att_html = history_page(f"/picagens/?mes=2025-01&user={ids['mate']}")
+    assert f"/picagens/{session_id}/historico" in att_html
+    assert f"/picagens/{session_id}/editar" not in att_html
+    assert f"/picagens/{session_id}/apagar" not in att_html
+    assert f"/picagens/nova?user={ids['mate']}" not in att_html
+
+    tasks_html = history_page(f"/tarefas/?mes=2025-01&user={ids['mate']}")
+    assert "Retido" in tasks_html
+    assert f"/tarefas/{entry_id}/editar" not in tasks_html
+    assert f"/tarefas/{entry_id}/apagar" not in tasks_html
+
+    leave_html = history_page(f"/ferias/?ano=2025&user={ids['mate']}")
+    assert f"/ferias/{lv_id}/historico" in leave_html
+    assert 'id="leave-request"' not in leave_html
+    assert f"/ferias/{lv_id}/cancelar" not in leave_html
+
+    leave_hist_html = history_page(f"/ferias/{lv_id}/historico")
+    assert f"/ferias/{lv_id}/comprovativos" not in leave_hist_html

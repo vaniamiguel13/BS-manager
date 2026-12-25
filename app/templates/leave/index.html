@@ -105,15 +105,15 @@
       {% set label = _(r.label_for(current_user)) %}
       <article class="request-item">
         <div class="request-heading"><div><strong>{{ label }}</strong><p>{{ leave_period(r) }}</p></div>{{ status_badge(r.status) }}</div>
-        <div class="request-meta"><span>{{ request_days|days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span>{% if may_register %}<div class="request-actions">
-          <a href="{{ url_for('leave.history', leave_id=r.id) }}">{{ _('Histórico e comprovativos') if r.kind == 'baixa' else _('Histórico') }}<span class="visually-hidden"> {{ _('de {kind} de {date}', kind=label, date=r.start_date|d) }}</span></a>
-          {% if r.status in ('pendente', 'aprovado') and (r.start_date > today or r.status == 'pendente' or current_user.is_admin) %}
+        <div class="request-meta"><span>{{ request_days|days }} {{ _('dia útil') if request_days == 1 else _('dias úteis') }}</span>{% if may_see_history %}<div class="request-actions">
+          <a href="{{ url_for('leave.history', leave_id=r.id) }}">{{ _('Histórico e comprovativos') if r.kind == 'baixa' and may_register else _('Histórico') }}<span class="visually-hidden"> {{ _('de {kind} de {date}', kind=label, date=r.start_date|d) }}</span></a>
+          {% if may_register and r.status in ('pendente', 'aprovado') and (r.start_date > today or r.status == 'pendente' or current_user.is_admin) %}
           <form method="post" action="{{ url_for('leave.cancel', leave_id=r.id) }}" data-confirm="{{ _('Cancelar este pedido?') }}">
             {{ csrf() }}<input type="hidden" name="version" value="{{ r.version }}"><button class="link danger">{{ _('Cancelar') }}<span class="visually-hidden"> {{ _('pedido de {date}', date=r.start_date|d) }}</span></button>
           </form>
           {% endif %}
         </div>{% endif %}</div>
-        {% if r.review_note and may_register %}<p class="request-note">{{ r.review_note }}</p>{% endif %}
+        {% if r.review_note and may_see_history %}<p class="request-note">{{ r.review_note }}</p>{% endif %}
       </article>
       {% endfor %}
     </div>

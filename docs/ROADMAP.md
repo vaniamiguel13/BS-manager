@@ -779,6 +779,14 @@ sooner.
 | Former-customer charge invoicing, batched attendance CSV export and concurrent merge test | Included `charge.subscription.organisation` in `invoices.edit()` so Finance can register an invoice for a former (archived) customer's remaining unpaid subscription charge, batched `WorkSession` queries in `attendance.export()` so `/picagens/exportar?todos=1` runs in constant queries instead of N+1, and tightened `test_organisation_merge_and_concurrent_project_or_invoice_edit_do_not_deadlock` to accept valid 400 rejection when the concurrent merge archives the source organisation first and verify the post-race DB invariants. |
 | Translation catalog, FK index, template security, DST overnight split and credit-note VAT audits | Verified 0 catalog conflicts, 0 placeholder mismatches, 0 missing EN strings across Python AST and Jinja templates, 0 unindexed foreign keys, 0 unsafe `target="_blank"`/`<img>`/`password` template attributes, exact DST overnight session splits (4h spring-forward, 6h fall-back) and exact partial credit-note VAT rounding in `finance.accountant_pack()`. |
 
+### Round 53: Read-only history and staff checklists (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Anonymised accounts | People, Users, Attendance, Work logs and Leave keep history accessible without offering edits to retained records or email links to placeholder addresses. Attendance edits and weekly timesheets return 404 for anonymised accounts. |
+| Inactive managers | Employees see the manager’s name. People viewers who can open the record still get the link. |
+| Completed steps | The profile fetches the people who completed the steps with the checklist. Adding five distinct completers no longer adds five queries. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

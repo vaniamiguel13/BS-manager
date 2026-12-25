@@ -72,9 +72,9 @@ def show(user_id):
         lists = lists if current_user.can("pessoas") else lists.filter_by(kind=StaffChecklist.JOINING)
         values = {"loans": people.holding(person), "training": Training.query.options(db.joinedload(Training.file)).filter_by(user_id=person.id).order_by(Training.done_on.desc(), Training.id.desc()).all(),
                   "documents": Document.query.filter(Document.user_id == person.id, Document.archived_at.is_(None)).order_by(Document.title).all(),
-                  "lists": lists.options(db.selectinload(StaffChecklist.steps)).all(), "history": [history.describe(item) for item in changes],
+                  "lists": lists.options(db.selectinload(StaffChecklist.steps).joinedload(StaffStep.done_by)).all(), "history": [history.describe(item) for item in changes],
                   "medical": LeaveRequest.query.options(db.selectinload(LeaveRequest.documents).joinedload(LeaveDocument.file)).filter(LeaveRequest.user_id == person.id, LeaveRequest.kind == LeaveRequest.MEDICAL, LeaveRequest.documents.any()).order_by(LeaveRequest.start_date.desc()).all()}
-    return render_template("people/show.html", person=person, record=person.record, private=private, own=person.id == current_user.id, can_edit=can_edit(), team=people.team(person),
+    return render_template("people/show.html", person=person, record=person.record, private=private, own=person.id == current_user.id, can_edit=can_edit() and not person.anonymised_at, team=people.team(person),
                            leads=current_user.leads(person), day=today(), soon=today() + timedelta(people.TRAINING_DAYS), contracts=StaffRecord.CONTRACTS, list_kinds=StaffChecklist.KINDS, **values)
 
 

@@ -7,7 +7,7 @@
 {% block content %}
 <div class="page-intro audit-intro"><div><h1>{{ _('Histórico do pedido') }}</h1><p class="muted">{{ record.user.name }} · {{ _(record.label_for(current_user)) }} · {{ leave_period(record) }}</p></div>
   <a class="btn btn-light" href="{{ url_for('leave.index', ano=record.start_date.year, user=record.user_id) }}">{{ icon('back') }} {{ _('Voltar aos pedidos') }}</a></div>
-{% if record.kind == record.MEDICAL %}
+{% if record.kind == record.MEDICAL and not record.user.anonymised_at %}
 <section class="card" aria-labelledby="proof-title">
   <div class="card-header"><h2 id="proof-title">{{ _('Comprovativos') }}</h2></div>
   <p class="form-help">{{ _('Só a pessoa, os administradores e quem trata de Pessoas abrem estes ficheiros.') }}</p>

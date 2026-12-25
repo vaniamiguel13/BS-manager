@@ -36,8 +36,9 @@ def page(status=200, user=None):
         LeaveRequest.start_date <= parse_date(f'{year}-12-31'), LeaveRequest.end_date >= parse_date(f'{year}-01-01')).order_by(LeaveRequest.start_date.desc()).all()
     chosen = people.reviewable(current_user)
     pending = operations.reviews(current_user) if chosen else []
+    may_see_history = current_user.is_admin or user.id == current_user.id
     return render_template('leave/index.html', year=year, user=user,
-        users=chosen, may_register=current_user.is_admin or user.id == current_user.id,
+        users=chosen, may_register=may_see_history and not user.anonymised_at, may_see_history=may_see_history,
         requests=requests_, pending=pending, used_approved=user.vacation_used(year, False), carried=user.carryover(year), available=user.vacation_balance(year),
         used_total=user.vacation_used(year), kinds=LeaveRequest.KINDS, halves=LeaveRequest.HALVES), status
 

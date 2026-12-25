@@ -22,7 +22,8 @@ bp = Blueprint('admin', __name__, url_prefix='/admin')
 @admin_required
 def users():
     year = today().year
-    working = {record.user_id: record for record in WorkSession.query.filter_by(end=None, voided_at=None)}
+    working = {record.user_id: record for record in WorkSession.query.join(User, WorkSession.user_id == User.id)
+               .filter(WorkSession.end.is_(None), WorkSession.voided_at.is_(None), User.anonymised_at.is_(None))}
     found = User.query.order_by(User.active.desc(), User.name).all()
     return render_template('admin/users.html', working=working, users=found, year=year, balances=leave.balances(found, year),
                            waiting=sum(user.active and not user.has_password for user in found))

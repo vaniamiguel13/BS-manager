@@ -193,6 +193,8 @@ def week():
     person = current_user
     if current_user.is_admin and (user_id := request.args.get("user", type=int)):
         person = db.get_or_404(User, user_id)
+    if person.anonymised_at:
+        abort(404)
     monday = timesheet.monday_of(parse_date(request.args.get("semana"), today()))
     if not 1900 <= monday.year <= 9997:
         abort(400)

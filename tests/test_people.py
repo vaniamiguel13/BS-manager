@@ -370,7 +370,7 @@ def test_two_lists_started_at_once_are_one(concurrent):
 
 
 def test_detail_and_recurring_pages_stay_constant_queries(team):
-    from datetime import datetime
+    from datetime import datetime, timezone
     from sqlalchemy import event
     from app.models import (Document, DocumentEdition, Equipment, EquipmentLoan, Event, EventGuest, Invoice, LeaveDocument, LeaveRequest,
                             Organisation, Payment, Project, RecurringCost, StaffStep, StoredFile, Training)
@@ -409,7 +409,7 @@ def test_detail_and_recurring_pages_stay_constant_queries(team):
                                              starts_on=date(2026, 1, 1), total_cents=1000, vat_cents=0, vat_rate="0", created_by_id=ids["admin"]))
                 db.session.add(Training(user_id=ids["mate"], title=f"{prefix} Cert {i}", done_on=date(2026, 1, 1), file_id=f1.id))
                 cl = StaffChecklist(user_id=ids["mate"], kind=StaffChecklist.JOINING, due_on=date(2026, 3, 20), created_by_id=ids["admin"],
-                                    steps=[StaffStep(title=f"Step {i}")])
+                                    steps=[StaffStep(title=f"Step {i}", done_at=datetime(2026, 3, 10, 12, tzinfo=timezone.utc), done_by_id=guest_user.id)])
                 day = date(2026, 4, 1 + offset + i)
                 lr = LeaveRequest(user_id=ids["mate"], kind=LeaveRequest.MEDICAL, start_date=day, end_date=day, status=LeaveRequest.APPROVED, working_weekdays="0,1,2,3,4")
                 db.session.add_all([cl, lr])
@@ -556,3 +556,18 @@ def test_rescheduling_in_window_contract_or_probation_settles_old_notice(team):
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"contract:{ids['mate']}:{old_contract}", read_at=None).count() == 0
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"probation:{ids['mate']}:{old_probation}", read_at=None).count() == 0
+
+
+def test_inactive_manager_is_plain_text_for_employee_and_linked_for_people_viewer(team):
+    app, ids = team
+    employee, reader = login(app, "mate"), login(app, "reader")
+    with app.app_context():
+        db.session.get(User, ids["worker"]).active = False
+        db.session.commit()
+    profile = f"/equipa/{ids['mate']}"
+    manager = f"/equipa/{ids['worker']}"
+    assert employee.get(manager).status_code == 404
+    assert reader.get(manager).status_code == 200
+    html = employee.get(profile).text
+    assert "Worker" in html and f'href="{manager}"' not in html
+    assert f'href="{manager}"' in reader.get(profile).text
