@@ -117,7 +117,7 @@
 </section>{% endif %}
 {% if assigned %}<section class="card">
   <div class="card-header"><h2>{{ _('As minhas tarefas') }}</h2><a class="btn btn-light btn-sm" href="{{ url_for('todo.index') }}">{{ _('Ver todas') }}</a></div>
-  <ul class="plain step-list">{% for task in assigned[:6] %}{{ task_item(task, day, url_for('dashboard.index')) }}{% endfor %}</ul>
+  <ul class="plain step-list">{% for task in assigned %}{{ task_item(task, day, url_for('dashboard.index')) }}{% endfor %}</ul>
 </section>{% endif %}
 {% if mentions %}<section class="card">
   <div class="card-header"><h2>{{ _('Comentários para si') }}</h2><span class="section-icon">{{ icon('message') }}</span></div>

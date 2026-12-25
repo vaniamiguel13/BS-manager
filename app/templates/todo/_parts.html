@@ -12,8 +12,8 @@
 
 {% macro marks(task) %}
 {%- if task.priority in ('urgente', 'alta') %}<span class="badge badge-priority-{{ task.priority }}">{{ _(priorities[task.priority]) }}</span>{% endif -%}
-{%- if task.checklist %}<span class="task-mark">{{ icon('check') }}<span class="visually-hidden">{{ _('Lista de pontos:') }} </span>{{ task.checklist|selectattr('done')|list|length }}/{{ task.checklist|length }}</span>{% endif -%}
-{%- if task.comments %}<span class="task-mark">{{ icon('message') }}<span class="visually-hidden">{{ _('Comentários:') }} </span>{{ task.comments|length }}</span>{% endif -%}
+{%- if task.check_count %}<span class="task-mark">{{ icon('check') }}<span class="visually-hidden">{{ _('Lista de pontos:') }} </span>{{ task.checks_done }}/{{ task.check_count }}</span>{% endif -%}
+{%- if task.comment_count %}<span class="task-mark">{{ icon('message') }}<span class="visually-hidden">{{ _('Comentários:') }} </span>{{ task.comment_count }}</span>{% endif -%}
 {%- if task.repeats %}<span class="task-mark">{{ icon('repeat') }}<span class="visually-hidden">{{ _('Repete-se') }}</span></span>{% endif -%}
 {% endmacro %}
 

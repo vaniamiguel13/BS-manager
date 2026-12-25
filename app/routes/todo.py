@@ -66,10 +66,9 @@ def index():
     finished = request.args.get("estado") == Task.DONE
     found = todo.query(current_user, person_id, project_id, priority if priority in Task.PRIORITIES else "", states=(Task.DONE,) if finished else None)
     if finished:
-        tasks = found.order_by(None).order_by(Task.done_at.desc(), Task.id.desc()).limit(100).all()
-        sections = [("Feitas", tasks)] if tasks else []
-    else:
-        sections = todo.groups(found.all(), day)
+        found = found.order_by(None).order_by(Task.done_at.desc(), Task.id.desc()).limit(100)
+    tasks = todo.with_counts(found.all())
+    sections = [("Feitas", tasks)] if finished and tasks else todo.groups(tasks, day)
     return render_template("todo/index.html", sections=sections, day=day, people=people, person_id=person_id, everyone=person == "todas", project_id=project_id, priority=priority,
                            finished=finished, projects=projects.choices(), priorities=Task.PRIORITIES, states=Task.STATES, unseen=todo.unseen(current_user))
 

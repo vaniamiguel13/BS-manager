@@ -508,3 +508,25 @@ def test_stopping_a_timer_asks_to_review_a_capped_or_forgotten_entry(work, monke
         with app.app_context():
             assert TaskEntry.query.one().hours == 8
             assert db.session.get(Timer, ids["worker"]).task_id == second
+
+
+def test_task_cards_count_comments_and_checks_without_loading_their_text(work):  # noqa: F811
+    app, ids = work
+    with app.app_context():
+        for number in range(8):
+            db.session.add(Task(title=f"Entrega {number}", project_id=ids["portal"], assignee_id=ids["worker"], created_by_id=ids["worker"], due_on=DAY,
+                                checklist=[ChecklistItem(title="Conferir", done=True), ChecklistItem(title="Rever")],
+                                comments=[TaskComment(author_id=ids["worker"], body=f"Nota interna {i}") for i in range(3)]))
+        db.session.commit()
+    with app.app_context():
+        user = db.session.get(User, ids["worker"])
+        due = todo.due(user, DAY)
+        assert all("comments" not in vars(task) and "checklist" not in vars(task) for task in due)
+        assert [task.title for task in due] == [f"Entrega {n}" for n in range(6)]
+        first = due[0].id
+    client = login(app)
+    for path, count in (("/", 6), ("/a-fazer/", 8), (f"/projetos/{ids['portal']}", 8)):
+        page = words(client.get(path).text)
+        assert page.count("Lista de pontos: 1/2") == page.count("Comentários: 3") == count
+        assert "Nota interna" not in page
+    assert "Nota interna 2" in client.get(f"/a-fazer/{first}").text

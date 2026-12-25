@@ -63,7 +63,7 @@ def readers(task):
 
 def query(user, person_id=None, project_id=None, priority="", states=None):
     """Tasks that match every filter given: the closest date first, then the most urgent."""
-    found = visible(user).options(db.joinedload(Task.project), db.joinedload(Task.assignee), db.selectinload(Task.checklist), db.selectinload(Task.comments)) \
+    found = visible(user).options(db.joinedload(Task.project), db.joinedload(Task.assignee)) \
         .filter(~Task.project.has(Project.status == Project.TEMPLATE))
     if person_id:
         found = found.filter(Task.assignee_id == person_id)
@@ -77,19 +77,36 @@ def query(user, person_id=None, project_id=None, priority="", states=None):
 ORDER = (Task.due_on.is_(None), Task.due_on, URGENCY, Task.id)
 
 
+def with_counts(tasks):
+    """Add the numbers shown on task cards without loading comments or checklist text."""
+    if not tasks:
+        return tasks
+    ids = [task.id for task in tasks]
+    comments = dict(db.session.query(TaskComment.task_id, db.func.count(TaskComment.id)).filter(
+        TaskComment.task_id.in_(ids)).group_by(TaskComment.task_id).all())
+    done = db.func.sum(db.case((ChecklistItem.done, 1), else_=0))
+    checks = {task_id: (n, total) for task_id, n, total in db.session.query(ChecklistItem.task_id, done, db.func.count(ChecklistItem.id)).filter(
+        ChecklistItem.task_id.in_(ids)).group_by(ChecklistItem.task_id)}
+    for task in tasks:
+        task.comment_count = comments.get(task.id, 0)
+        task.checks_done, task.check_count = checks.get(task.id, (0, 0))
+    return tasks
+
+
 def due(user, day, days=7):
     """This person's tasks that are late, under way or due in the coming days, for the home page."""
-    return query(user, person_id=user.id).filter(db.or_(Task.due_on <= day + timedelta(days=days), Task.status == Task.DOING)).all()
+    found = query(user, person_id=user.id).filter(db.or_(Task.due_on <= day + timedelta(days=days), Task.status == Task.DOING))
+    return with_counts(found.limit(6).all())
 
 
 def columns(user, project, person_id, day, recent):
     """The board of a project: (status, label, tasks). Finished tasks leave it after some days."""
     since = local_to_utc(datetime.combine(day - timedelta(days=recent), time.min), fold=0)
     found = Task.query.filter(Task.project_id == project.id, db.or_(Task.done_at.is_(None), Task.done_at >= since)) \
-        .options(db.joinedload(Task.assignee), db.selectinload(Task.checklist), db.selectinload(Task.comments))
+        .options(db.joinedload(Task.assignee))
     if person_id:
         found = found.filter(Task.assignee_id == person_id)
-    tasks = found.order_by(*ORDER).all()
+    tasks = with_counts(found.order_by(*ORDER).all())
     done = sorted((task for task in tasks if not task.is_open), key=lambda task: task.done_at, reverse=True)
     return [(status, label, done if status == Task.DONE else [task for task in tasks if task.status == status]) for status, label in Task.STATES.items()]
 

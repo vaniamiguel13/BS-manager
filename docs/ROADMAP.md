@@ -874,6 +874,12 @@ sooner.
 | --- | --- |
 | A 12-hour task due on Monday with Friday afternoon off | The plan assigns four hours to Friday and eight to Monday, avoiding a false overload. When no time is available before the deadline, all remaining hours still appear this week. |
 
+### Round 68: Task card counts (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A board with several comments and checklist items per task | Cards show the counts with two grouped queries. Only the six tasks shown on the home page are fetched for that list. Comments and checklist text remain available when opening a task. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
