@@ -81,6 +81,24 @@ def prepare_database():
     _prepared["postgresql"] = statements
 
 
+def daily_check_statements(app, check, day):
+    """SQL operations issued by one daily check, without recording parameter values."""
+    from app import db
+
+    seen = []
+
+    def observe(_conn, _cursor, statement, *_args):
+        seen.append(statement.split()[0])
+
+    with app.app_context():
+        event.listen(db.engine, "before_cursor_execute", observe)
+        try:
+            check(day)
+        finally:
+            event.remove(db.engine, "before_cursor_execute", observe)
+    return seen
+
+
 def add_project(name, *people, **values):
     """A project with these people, added to the current session. Users or their ids."""
     from app import db

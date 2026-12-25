@@ -510,3 +510,34 @@ def test_expense_pay_distinguishes_old_and_future_dates(money):
     assert "A data não pode ser no futuro." in future.text
     with app.app_context():
         assert db.session.get(Expense, item_id).paid_on is None
+
+
+def test_daily_check_batches_recurring_costs_with_the_same_dates(money):
+    from conftest import daily_check_statements
+    from app.services import expenses
+
+    app, _ids = money
+    client = login(app, "finance")
+
+    assert client.post("/financas/recorrentes/nova", data=recurring_form()).status_code == 302
+    before = daily_check_statements(app, expenses.bring_up_to_date, date(2026, 3, 11))
+    for number in range(4):
+        assert client.post("/financas/recorrentes/nova", data=recurring_form(description=f"Renda {number}")).status_code == 302
+    after = daily_check_statements(app, expenses.bring_up_to_date, date(2026, 3, 12))
+    with app.app_context():
+        assert {item.filled_until for item in RecurringCost.query} == {date(2026, 4, 12)}
+        assert {item.version for item in RecurringCost.query} == {1}
+        # Two April expenses already exist beyond the last fill, for example after a schedule edit.
+        april = date(2026, 4, 28)
+        first, second = RecurringCost.query.order_by(RecurringCost.id).limit(2)
+        for cost, state in ((first, Expense.APPROVED), (second, Expense.CANCELLED)):
+            db.session.add(Expense(kind=Expense.COMPANY, person_id=cost.created_by_id, recurring_id=cost.id, spent_on=april,
+                                   description=cost.description, total_cents=10000, vat_rate="0", vat_cents=0,
+                                   status=state, paid_on=april if state == Expense.APPROVED else None))
+        db.session.commit()
+        expenses.bring_up_to_date(april)
+        rows = Expense.query.filter_by(spent_on=april).order_by(Expense.recurring_id).all()
+        assert [row.total_cents for row in rows] == [10000, 10000, 61500, 61500, 61500]
+        assert rows[0].paid_on == april and rows[1].status == Expense.CANCELLED
+    assert len(after) == len(before) == 3
+    assert after.count("UPDATE") == 1

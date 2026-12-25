@@ -105,17 +105,22 @@ def occurrences(cost, after, until):
         day = add_months(day, MONTHS[cost.interval], cost.starts_on.day)
 
 
-def _fill(cost, day):
-    existing = {spent_on for spent_on, in db.session.query(Expense.spent_on).filter_by(recurring_id=cost.id)}
-    for spent_on in occurrences(cost, cost.filled_until, day + AHEAD):
-        if spent_on not in existing:
-            db.session.add(Expense(
-                kind=Expense.COMPANY, status=Expense.APPROVED, recurring_id=cost.id, spent_on=spent_on, person_id=cost.created_by_id,
-                due_on=spent_on + timedelta(days=cost.payment_days), **{name: getattr(cost, name) for name in (
-                    "description", "supplier", "category", "project_id", "total_cents", "vat_rate", "vat_cents")}))
+def _fill(costs, day):
+    ids, until = [cost.id for cost in costs], day + AHEAD
+    # A paid, cancelled or documented expense may already occupy a future date.
+    existing = set(db.session.query(Expense.recurring_id, Expense.spent_on).join(RecurringCost, Expense.recurring_id == RecurringCost.id).filter(
+        Expense.recurring_id.in_(ids), Expense.spent_on <= until,
+        db.or_(RecurringCost.filled_until.is_(None), Expense.spent_on > RecurringCost.filled_until)))
+    for cost in costs:
+        for spent_on in occurrences(cost, cost.filled_until, until):
+            if (cost.id, spent_on) not in existing:
+                db.session.add(Expense(
+                    kind=Expense.COMPANY, status=Expense.APPROVED, recurring_id=cost.id, spent_on=spent_on, person_id=cost.created_by_id,
+                    due_on=spent_on + timedelta(days=cost.payment_days), **{name: getattr(cost, name) for name in (
+                        "description", "supplier", "category", "project_id", "total_cents", "vat_rate", "vat_cents")}))
     db.session.flush()
     # Not a change anybody made, so it must not invalidate a form that is open.
-    db.session.execute(db.update(RecurringCost).where(RecurringCost.id == cost.id).values(filled_until=day + AHEAD, version=RecurringCost.version)
+    db.session.execute(db.update(RecurringCost).where(RecurringCost.id.in_(ids)).values(filled_until=until, version=RecurringCost.version)
                        .execution_options(synchronize_session=False))
 
 
@@ -123,9 +128,8 @@ def bring_up_to_date(day, *, wait=False):
     """Add the costs of the coming month. Safe to run at the same time twice."""
     behind = RecurringCost.query.filter(db.or_(RecurringCost.filled_until.is_(None), RecurringCost.filled_until < day + AHEAD)) \
         .order_by(RecurringCost.id).with_for_update(skip_locked=not wait).populate_existing().all()
-    for cost in behind:
-        _fill(cost, day)
     if behind:
+        _fill(behind, day)
         db.session.commit()
 
 
@@ -140,7 +144,7 @@ def refill(cost, day):
     if cost.filled_until is not None:
         cost.filled_until = min(cost.filled_until, day)
         db.session.flush()
-    _fill(cost, day)
+    _fill([cost], day)
 
 
 # ── Budgets ──

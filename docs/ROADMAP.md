@@ -856,6 +856,12 @@ sooner.
 | --- | --- |
 | A day with no new periods | The daily check loads changes and charges in batches and updates the checked date together. One and five agreements take the same number of statements. Unchanged due dates leave notifications alone, and open forms keep their versions. |
 
+### Round 65: Recurring cost checks (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Several costs on the same day | One lookup checks dates already occupied for each cost, including cancelled entries. A single update advances the checked dates. A day without new expenses takes three statements for one or five costs. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
