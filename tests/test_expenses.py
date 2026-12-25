@@ -481,3 +481,17 @@ def test_expense_csv_export_neutralises_formula_like_custom_category(money):
     cost(client, category="formula", description="Serviço")
     csv_body = client.get("/despesas/empresa/exportar").text
     assert "'=SUM(1,1)" in csv_body and ";=SUM(1,1);" not in csv_body
+
+
+def test_travel_claim_rejects_total_above_maximum(money):
+    app, _ids = money
+    with app.app_context():
+        rate = TravelRate(name="Voo charter", unit="dia", cents=50_000_000_00)
+        db.session.add(rate)
+        db.session.commit()
+        rate_id = rate.id
+    client = login(app)
+    res = client.post("/despesas/deslocacao", data={"description": "Deslocação", "rate_id": rate_id, "units": "1000", "spent_on": "2026-03-10"})
+    assert res.status_code == 400 and "O valor é demasiado alto." in res.text
+    with app.app_context():
+        assert Expense.query.count() == 0

@@ -31,8 +31,8 @@ def people(*current):
 
 def active(organisation_id):
     """An organisation that can still change, locked while this request changes it."""
-    lock = request.method == "POST"
-    organisation = db.session.get(Organisation, organisation_id, with_for_update=True if lock else None, populate_existing=True)
+    lock = {"key_share": True} if request.method == "POST" else None
+    organisation = db.session.get(Organisation, organisation_id, with_for_update=lock, populate_existing=True)
     if organisation is None:
         abort(404)
     if organisation.archived_at:
@@ -166,7 +166,7 @@ def show(organisation_id):
 @login_required
 @area_required("comercial", edit=True)
 def archive(organisation_id):
-    organisation = db.session.get(Organisation, organisation_id, with_for_update=True, populate_existing=True) or abort(404)
+    organisation = db.session.get(Organisation, organisation_id, with_for_update={"key_share": True}, populate_existing=True) or abort(404)
     if request.form.get("version", type=int) != organisation.version or organisation.merged_into_id:
         abort(409)
     restore = organisation.archived_at is not None
@@ -186,9 +186,9 @@ def archive(organisation_id):
 @area_required("comercial", edit=True)
 def merge(organisation_id):
     if request.method == "POST":
-        # Both rows are locked in the same order, so two merges cannot wait for each other.
+        # Both rows are locked in the same order without blocking foreign-key checks from child edits.
         ids = [organisation_id, request.form.get("other_id", type=int)]
-        rows = {item.id: item for item in Organisation.query.filter(Organisation.id.in_(ids)).order_by(Organisation.id).with_for_update().populate_existing()}
+        rows = {item.id: item for item in Organisation.query.filter(Organisation.id.in_(ids)).order_by(Organisation.id).with_for_update(key_share=True).populate_existing()}
         if len(rows) != 2 or any(rows[key].archived_at for key in ids) or \
                 [request.form.get("version", type=int), request.form.get("other_version", type=int)] != [rows[key].version for key in ids]:
             abort(409)

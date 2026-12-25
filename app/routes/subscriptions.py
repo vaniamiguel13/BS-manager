@@ -44,7 +44,7 @@ def agreement(subscription_id, archived=False):
     if request.method == "POST":
         org_id = found.organisation_id
         for _attempt in range(2):
-            db.session.get(Organisation, org_id, with_for_update=True, populate_existing=True)
+            db.session.get(Organisation, org_id, with_for_update={"key_share": True}, populate_existing=True)
             found = db.session.get(Subscription, subscription_id, with_for_update=True, populate_existing=True) or abort(404)
             if found.organisation_id == org_id:
                 break

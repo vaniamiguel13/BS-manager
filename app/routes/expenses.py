@@ -10,7 +10,7 @@ from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import BankLine, Expense, Grant, GrantLine, Project, RecordChange, TravelRate
 from ..models.finance import VAT_RATES, ExpenseCategory
-from ..money import edit_money, format_money, vat_within
+from ..money import MAXIMUM, edit_money, format_money, vat_within
 from ..services import bank, expenses, notices, projects, settings
 from ..utils import area_required, parse_date, today
 from .customers import submitted
@@ -168,10 +168,13 @@ def travel(expense_id=None):
         rate, units = form.record("rate_id", rates, required=True), form.quantity("units")
         values = {"description": form.text("description", 200, required=True), "project": form.record("project_id", offered), "category": ExpenseCategory.TRAVEL,
                   "spent_on": form.day("spent_on", today() - PAST, today()), "vat_rate": "0", "vat_cents": 0}
+        cents = (expense.travel_cents if expense and expense.travel_rate_id == rate.id else rate.cents) if rate else None
+        total = max(1, (units * cents + 50) // 100) if None not in (units, cents) else None
+        if total is not None and total > MAXIMUM:
+            form.fail("units", "O valor é demasiado alto.")
         stored = files.read_upload(form, "file", required=False)
         if form.accepted(expense and expense.version):
-            cents = expense.travel_cents if expense and expense.travel_rate_id == rate.id else rate.cents
-            values |= {"travel_rate": rate, "travel_units": units, "travel_cents": cents, "total_cents": max(1, (units * cents + 50) // 100)}
+            values |= {"travel_rate": rate, "travel_units": units, "travel_cents": cents, "total_cents": total}
             return _save_claim(form, expense, Expense.TRAVEL, values, stored)
     return _claim_page(form, expense, _("Editar deslocação") if expense else _("Nova deslocação"), travel=True, projects=offered,
                        rates={str(rate.id): f"{rate.name} · {format_money(rate.cents)} / {_('km') if rate.unit == 'km' else _('dia')}" for rate in rates})

@@ -631,6 +631,13 @@ sooner.
 | Second-step sign-in vs concurrent admin password reset deadlock on PostgreSQL 17 | Reproduced 7/8 deadlocks (`LoginThrottle -> User` vs `User -> LoginThrottle` causing HTTP `503`) and eliminated them by locking `User` before its `LoginThrottle` row in `authentication.second_step()`, matching `admin.edit_user` and `choose_password`. |
 | Organisation merge vs concurrent subscription trial conversion deadlock on PostgreSQL 17 | Reproduced 6/6 deadlocks (`Organisation -> Subscription` vs `Subscription -> Organisation`) and eliminated them by locking `Organisation` before `Subscription` in `subscriptions.agreement()`, also preventing edits racing with organisation archiving. |
 
+### Round 32: Non-key organisation locking on PostgreSQL 17 and travel claim total cap (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Organisation merge vs concurrent project/invoice edit deadlocks on PostgreSQL 17 | Reproduced 6/6 deadlocks each (`FOR UPDATE` on `organisation` blocking `FOR KEY SHARE` from `record_change.organisation_id` FK checks while merge updated child rows) and eliminated them by locking `Organisation` with `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`) in `customers.py` and `subscriptions.py`. |
+| Travel expense claim total overflow check | Enforce `MAXIMUM` on computed `units * cents` in `expenses.travel()` before saving, matching invoices and subscriptions. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

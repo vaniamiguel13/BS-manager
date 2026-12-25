@@ -588,3 +588,48 @@ def test_csv_import_deduplicates_same_tax_number_within_one_file(sales):
         created, contacts = customer_service.save_import(items, db.session.get(User, ids["worker"]))
         db.session.commit()
         assert (created, contacts) == (1, 2) and Organisation.query.filter_by(tax_number="501442600").count() == 1
+
+
+def test_organisation_merge_and_concurrent_project_or_invoice_edit_do_not_deadlock(sales):
+    from datetime import date
+    from app.models import Invoice, Project
+
+    app, ids = sales
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        admin = db.session.get(User, ids["admin"])
+        keep, other = Organisation(name="Keep Lock"), Organisation(name="Other Lock")
+        db.session.add_all([keep, other])
+        db.session.flush()
+        proj = Project(name="Projeto Lock", status=Project.ACTIVE, lead_id=admin.id, members=[admin], organisation_id=other.id)
+        inv = Invoice(number="FT-LOCK/1", organisation_id=other.id, issued_on=date(2026, 3, 1), due_on=date(2026, 3, 20),
+                      net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300)
+        db.session.add_all([proj, inv])
+        db.session.commit()
+        keep_id, other_id, proj_id, inv_id = keep.id, other.id, proj.id, inv.id
+
+    clients, barrier, statuses, errors = [login(app, "admin"), login(app, "admin"), login(app, "admin")], threading.Barrier(3), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(
+            f"/organizacoes/{keep_id}/juntar", data={"other_id": other_id, "version": 1, "other_version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/projetos/{proj_id}/editar", data={"name": "Projeto Lock 2", "status": "ativo", "lead_id": ids["admin"],
+                                                 "members": [ids["admin"]], "organisation_id": other_id, "version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[2].post(
+            f"/faturas/{inv_id}/editar", data={"number": "FT-LOCK/1", "organisation_id": other_id, "issued_on": "2026-03-01",
+                                               "due_on": "2026-03-25", "net": "100", "vat_rate": "23", "version": 1}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and statuses == [302, 302, 302]
