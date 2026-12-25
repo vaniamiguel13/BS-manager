@@ -87,7 +87,7 @@ def between_many(people, first, following):
                 else:
                     # Older months only recorded durations. Expected hours always contributed to the balance.
                     counts = bool(expected) or counts
-            elif begins is None or day < begins:
+            elif begins is None or day < begins or (user.left_on and day > user.left_on):
                 expected = NONE
             found.append(SimpleNamespace(day=day, expected=expected, worked=worked, intervals=intervals.get(day, []), leaves=away, holiday=holiday, counts=counts))
             day += timedelta(days=1)

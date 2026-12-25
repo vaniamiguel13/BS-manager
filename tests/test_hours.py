@@ -562,3 +562,33 @@ def test_anonymised_months_remain_read_only_including_bulk_closure(february, sta
     sheet = admin.get(f"/picagens/folha?mes=2026-02&user={person}")
     assert sheet.status_code == 200 and f"Pessoa {person}" in sheet.text
     assert action not in sheet.text
+
+
+def test_expected_hours_end_on_the_last_day_but_worked_and_closed_hours_stay(team):  # noqa: F811
+    from test_reports import account
+
+    app, ids = team
+    person = ids["mate"]
+    admin, mate = login(app, "admin"), login(app, "mate")
+    january = date(2026, 1, 1)
+    work(app, person, date(2026, 1, 30), date(2026, 2, 2), date(2026, 2, 3))
+    work(app, person, date(2026, 2, 4), length=1)
+    assert admin.post("/picagens/folha/fechar", data=month_form(january, user=person)).status_code == 302
+    assert mate.post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    address = f"/admin/utilizadores/{person}"
+    assert admin.post(address, data=account(active="", left_on="2026-02-28")).status_code == 302
+    assert closing(app, person)[0] == MonthClosure.CONFIRMED
+    assert admin.post(address, data=account(active="", left_on="2026-02-03")).status_code == 302
+    rows = admin.get("/picagens/equipa/exportar?mes=2026-02").text
+    row = next(row for row in rows.splitlines() if row.startswith("Mate;"))
+    assert row.startswith("Mate;17,00;16,00;1,00;")
+    assert closing(app, person)[0] == MonthClosure.OPEN
+    with app.app_context():
+        user = db.session.get(User, person)
+        assert hours.total(hours.between(user, MARCH, date(2026, 3, 10))).expected == timedelta()
+        assert hours.year(user, 2026)[-1].accumulated == timedelta(hours=1)
+    assert admin.post(address, data=account(active="", left_on="2026-01-15")).status_code == 302
+    with app.app_context():
+        user = db.session.get(User, person)
+        assert hours.total(hours.between(user, january, FEBRUARY)).expected == timedelta(hours=8)
+        assert hours.total(hours.between(user, FEBRUARY, MARCH)).expected == timedelta()

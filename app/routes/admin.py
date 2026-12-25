@@ -177,7 +177,7 @@ def edit_user(user_id=None):
                     until = personal.kept_until(user)
                     if until is None or until >= today():
                         notices.settle(f'retention:{user.id}')
-                if before and ('daily_minutes' in changed or 'working_weekdays' in changed):
+                if before and changed.keys() & {'daily_minutes', 'working_weekdays', 'left_on'}:
                     hours.recheck_confirmed(user)
                 still_open = None if active else user.open_session()
                 db.session.commit()

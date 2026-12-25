@@ -251,7 +251,8 @@ map and holidays under Férias, and office days under Mais.
   usually go. Requesting remote work still works and is never needed for a normal day.
 - Expected hours are the person's daily hours on their working weekdays, without holidays or
   approved leave. Half a day off halves them. Counting starts at the first clock-in or the
-  start date on the staff record, whichever is later, and stops yesterday.
+  start date on the staff record, whichever is later. Expected hours stop after the recorded
+  last day at the company. The balance counts completed days through yesterday.
 - Overtime is counted per day and separately for working days and days of rest. It is a
   count for information, not a calculation of what the law or a contract pays.
 - The person confirms a finished month, and then an administrator closes it. An administrator
@@ -805,6 +806,12 @@ sooner.
 | Check | Result |
 | --- | --- |
 | Attendance and leave history | Audit CSVs keep the original record numbers without loading each shift or request a second time. Adding three shifts and three absences now takes the same number of queries. |
+
+### Round 57: Hours after leaving the company (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Last day and month confirmation | The last day counts. Later shifts still appear as worked time without adding scheduled hours. Editing the last day reopens a confirmation only if its hours change. Closed months keep their saved figures. |
 
 ## Defaults
 
