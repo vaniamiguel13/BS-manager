@@ -94,8 +94,13 @@ How it behaves:
   from earlier days are copied too. Without a second place it still makes the archive.
 - After a good backup it removes old archives in both places. It keeps all from the last seven
   days that have one, then the newest from each of four weeks and three months. Change this
-  with `BACKUP_KEEP_DAYS`, `BACKUP_KEEP_WEEKS` and `BACKUP_KEEP_MONTHS`. Only files named by
-  this script are removed; rename an archive to keep it for longer.
+  with `BACKUP_KEEP_DAYS`, `BACKUP_KEEP_WEEKS` and `BACKUP_KEEP_MONTHS`. Automatic retention,
+  scheduling and freshness recognise only nonempty regular files named
+  `bs-manager-YYYY-MM-DDTHH-MM-SSZ-<16 lowercase hex digits>.age`. Renaming an archive
+  outside that pattern preserves it and keeps it from delaying the next scheduled run.
+  The second location still receives manual archives named `bs-manager-*.age`.
+  Interrupted dumps and copies are cleaned up after 24 hours. Reserve the temporary names
+  `.bs-manager-backup.XXXXXXXX`, its `.partial` variant and `.bs-manager-*.age.partial` for the tool.
 - Definições shows the last complete backup. Administrators are told in the app when an attempt
   fails, when 36 hours pass without a good one, or when there is no second copy.
 - `docker compose ps` shows the container as unhealthy when the newest archive is older than 36
@@ -135,7 +140,7 @@ The image has a lightweight check intended for a scheduler or monitor:
 docker compose run --rm backup --check-freshness 36
 ```
 
-What it does: checks that the newest encrypted archive's filesystem
+What it does: checks that the newest matching archive's filesystem
 modification time is no more than 36 hours old. It does not decrypt, validate
 the dump, or prove recoverability. Preserve file timestamps when copying or
 restoring backup files if monitoring relies on this check. The freshness check

@@ -93,12 +93,23 @@ def check_schedule(image, network, uid, base, source, application, recipients, p
     second.mkdir(mode=0o700)
     today = datetime.now().date()
     old = [f"bs-manager-{today - timedelta(days=days)}T02-30-{number:02d}Z-{'0' * 16}.age" for days in range(2, 120) for number in range(2 if days < 5 else 1)]
-    others = ["notes.txt", "bs-manager-before-update.age"]
+    protected = "bs-manager-2020-01-01T02-30-00Z-preserved-abcdef.age"
+    empty = "bs-manager-2020-01-02T02-30-00Z-0123456789abcdef.age"
+    hidden = ".bs-manager-backup.2020.age"
+    others = ["notes.txt", "bs-manager-before-update.age", protected, empty, hidden]
+    partials = [".bs-manager-backup.12345678", ".bs-manager-backup.87654321.partial", "." + old[0] + ".partial"]
     mark = second / "bs-manager-second-place"
     mark.touch()
-    for name in old + others:
+    for name in old + others + partials:
         (first / name).write_text("synthetic")
         os.utime(first / name, (time.time() - 2 * 86400,) * 2)
+
+    # A renamed archive must neither suppress the missed run nor qualify for automatic deletion.
+    os.utime(first / protected, None)
+    (first / empty).write_bytes(b"")
+    stale = docker("run", "--rm", "--volume", str(first) + ":/backups:ro", image, "--check-freshness", "36", check=False)
+    if stale.returncode != 1 or "exceeds freshness limit" not in stale.stderr:
+        raise CheckFailure("A renamed or empty file hid the missing daily backup")
 
     def command(*options, places=(first, second), keys=recipients, readonly_copy=False):
         return ["run", *options, "--network", network, "--user", uid, "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
@@ -114,10 +125,14 @@ def check_schedule(image, network, uid, base, source, application, recipients, p
         for _ in range(60):
             names = {path.name for path in first.iterdir()}
             new = names - set(old) - set(others)
+            if not (first / hidden).exists():
+                raise CheckFailure("Interrupted backup cleanup removed a preserved file")
+            if not (first / protected).exists():
+                raise CheckFailure("Retention removed a renamed archive")
             if (known() == (True, True, True, False) and len(new) == 1
                     and next(iter(new)).startswith("bs-manager-")
                     and names == kept(set(old) | new) | set(others)
-                    and {path.name for path in second.iterdir()} == names - {"notes.txt"} | {mark.name}):
+                    and {path.name for path in second.iterdir()} == names - {"notes.txt", hidden} | {mark.name}):
                 break
             time.sleep(1)
         names = {path.name for path in first.iterdir()}
@@ -126,7 +141,7 @@ def check_schedule(image, network, uid, base, source, application, recipients, p
             raise CheckFailure("The daily backup did not run at once after days without one")
         if names != kept(set(old) | new) | set(others):
             raise CheckFailure("The daily backup kept the wrong archives")
-        if {path.name for path in second.iterdir()} != names - {"notes.txt"} | {mark.name}:
+        if {path.name for path in second.iterdir()} != names - {"notes.txt", hidden} | {mark.name}:
             raise CheckFailure("The second place does not hold the same archives")
         if len({hashlib.sha256((place / next(iter(new))).read_bytes()).hexdigest() for place in (first, second)}) != 1:
             raise CheckFailure("The copy in the second place differs")
@@ -152,10 +167,15 @@ def check_schedule(image, network, uid, base, source, application, recipients, p
         raise CheckFailure("A missing copy was not told to the application")
     mark.unlink()
     before = set(second.iterdir())
-    if docker(*command("--rm"), check=False).returncode != 2 or known() != (True, False, True, True) or set(second.iterdir()) != before:
-        raise CheckFailure("A second place that is not mounted was used")
+    unmounted = docker(*command("--rm"), check=False)
+    if set(second.iterdir()) != before:
+        raise CheckFailure("The second place changed without the mount marker")
+    if unmounted.returncode != 2 or "bs-manager-second-place" not in unmounted.stderr:
+        raise CheckFailure(f"Expected a missing mount marker error, got exit {unmounted.returncode}")
+    if known() != (True, False, True, True):
+        raise CheckFailure("The missing mount marker was not reported to the application")
     docker(*command("--rm", places=(first, "/dev/null")))
-    if known() != (True, False, True, True) or list(first.glob(".*")) or list(second.glob(".*")):
+    if known() != (True, False, True, True) or set(first.glob(".*")) != {first / hidden} or list(second.glob(".*")):
         raise CheckFailure("A backup without a second place did not finish as expected")
 
 

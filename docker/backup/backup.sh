@@ -19,10 +19,23 @@ fail() {
     exit 1
 }
 
+# Only names produced by create_archive count for scheduling, freshness and retention.
+managed_archive() {
+    [ -f "$1" ] && [ ! -L "$1" ] && [ -s "$1" ] || return 1
+    case "${1##*/}" in
+        bs-manager-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]-[0-9][0-9]-[0-9][0-9]Z-????????????????.age) ;;
+        *) return 1 ;;
+    esac
+    suffix=${1##*/}
+    suffix=${suffix#*Z-}
+    case "${suffix%.age}" in *[!0-9a-f]*) return 1 ;; esac
+    return 0
+}
+
 newest_archive() {
     newest=
     for candidate in "$BACKUP_DIR"/bs-manager-*.age; do
-        [ -f "$candidate" ] || continue
+        managed_archive "$candidate" || continue
         [ -z "$newest" ] && newest=$candidate && continue
         [ "$candidate" -nt "$newest" ] && newest=$candidate
     done
@@ -131,14 +144,13 @@ copy_archives() (
 # Keep every archive of the last days that have one, then the newest of each of the last weeks and months.
 # Only files named by this script are considered.
 remove_old() {
-    find "$1" -maxdepth 1 -type f -name '.bs-manager-*' -mmin +1440 -exec rm -f -- {} +  # Left by an interrupted attempt.
+    # Only the temporary files used by create_archive and copy_archives.
+    temp='.bs-manager-backup.[a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9][a-zA-Z0-9]'
+    find "$1" -maxdepth 1 -type f -mmin +1440 \( \
+        -name "$temp" -o -name "$temp.partial" -o -name '.bs-manager-*.age.partial' \) -exec rm -f -- {} +
     for archive in "$1"/bs-manager-*.age; do
         name=${archive##*/}
-        case "$name" in
-            bs-manager-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]-[0-9][0-9]-[0-9][0-9]Z-*.age) ;;
-            *) continue ;;
-        esac
-        [ -f "$archive" ] || continue
+        managed_archive "$archive" || continue
         day=${name#bs-manager-}
         day=${day%%T*}
         week=$(date -u -d "$day 12:00" +%G-%V 2>/dev/null) || continue

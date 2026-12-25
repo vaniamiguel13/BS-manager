@@ -794,6 +794,12 @@ sooner.
 | Individual and bulk actions | An anonymised person's sheet remains readable. Close and reopen actions return 404, and the team button counts and closes only eligible confirmations. |
 | Holiday changes | A person who can no longer confirm a month keeps the hours already confirmed. Changing a holiday no longer resets that confirmation or changes its totals. |
 
+### Round 55: Backup retention and freshness (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Renamed and empty files | A manually preserved archive survives retention in both locations. A fresh manual file or empty archive cannot mask an overdue backup or skip the catch-up run. Cleanup removes stale temporary files while preserving unrelated hidden archives. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
