@@ -141,7 +141,7 @@ def copy_plan(source, project, author):
             target = date(1900, 1, 1)
         elif target > date(9998, 12, 31):
             target = date(9998, 12, 31)
-        return _next_working_day(target)
+        return min(_next_working_day(target), date(9998, 12, 31))
 
     milestones = {}
     for item in source.milestones:

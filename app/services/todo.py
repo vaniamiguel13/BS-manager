@@ -184,7 +184,7 @@ def mentioned(body, people):
 
 def comment(task, body, author):
     """Add a comment and call the people it mentions."""
-    called = [person for person in mentioned(body, readers(task)) if person.id != author.id]
+    called = [] if task.project and task.project.is_template else [person for person in mentioned(body, readers(task)) if person.id != author.id]
     item = TaskComment(task=task, author_id=author.id, body=body, mentions=[TaskMention(user_id=person.id) for person in called])
     db.session.add(item)
     db.session.flush()
@@ -198,7 +198,7 @@ def unseen(user):
         db.contains_eager(TaskMention.comment).joinedload(TaskComment.author),
         db.contains_eager(TaskMention.comment).joinedload(TaskComment.task).joinedload(Task.project).selectinload(Project.members),
     ).order_by(TaskComment.id.desc())
-    return [item.comment for item in found if sees(user, item.comment.task)]
+    return [item.comment for item in found if trackable(user, item.comment.task)]
 
 
 def mark_seen(user, task):

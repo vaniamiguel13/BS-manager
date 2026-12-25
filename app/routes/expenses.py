@@ -252,9 +252,10 @@ def pay(expense_id):
             return redirect(url_for("expenses.show", expense_id=expense.id))
         history.save(expense, paid_on=None)
         return done("Pagamento retirado.", expense)
-    paid_on = parse_date(request.form.get("paid_on"), today())
-    if not today() - PAST <= paid_on <= today():
-        flash("A data não pode ser no futuro.", "error")
+    raw_paid = request.form.get("paid_on")
+    paid_on = parse_date(raw_paid) if raw_paid else today()
+    if paid_on is None or not today() - PAST <= paid_on <= today():
+        flash("Indique uma data válida." if paid_on is None else "A data não pode ser no futuro.", "error")
         return redirect(url_for("expenses.show", expense_id=expense.id))
     history.save(expense, paid_on=paid_on)
     expenses.repaid(expense)

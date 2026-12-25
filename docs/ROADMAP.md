@@ -731,6 +731,13 @@ sooner.
 | Rescheduled subscription renewals, overdue charges and merges into closed projects | Settled superseded dated `renewal:` and `charge-late:` notices when subscription edits, undos or `payment_days` changes move the date while remaining in the alert window, and settled merged `milestone:` notices when an open project is merged into an already-closed project. |
 | Anonymised-account guards in leave preview and work-log/attendance forms | Refused leave previews and work-log entry edits/reassignments on anonymised accounts (`404`), and omitted anonymised accounts from the admin user selectors on `/tarefas/nova` and `/picagens/nova`. |
 
+### Round 46: Template-task mention suppression, expense payment date validation and full demo-upgrade rehearsal (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Project template mentions, invalid `paid_on` on quick expense payment and `copy_plan()` upper bound | Suppressed `@mention` records and notifications on project template tasks in `todo.comment()`, excluded template tasks from `todo.unseen()` when a project is converted to a template, rejected invalid non-empty `paid_on` dates in `expenses.pay()` instead of falling back to today, and capped `copy_plan()` date shifts at `9998-12-31`. |
+| Full demo-upgrade rehearsal (`scripts/check-demo-update.py --from 88b81e5`), 36-run PG17 concurrency stress test, shellcheck and template/CSRF/i18n audits | Verified upgrading `0003_staff -> 0013_security` with 3 broken-release rollbacks, encrypted `age` backup verification and `sample-data` via the restricted web role; confirmed 0 deadlocks/errors across 6 multi-route PG17 concurrency scenarios, 0 `shellcheck` warnings, 84/84 POST forms CSRF-protected, 0 broken `url_for` endpoints and 0 missing EN catalog entries. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

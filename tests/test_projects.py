@@ -665,3 +665,33 @@ def test_closing_project_and_rescheduling_milestone_or_task_settle_stale_notices
     assert admin.post(f"/projetos/{p1_id}/juntar", data={"other_id": str(p3_id), "confirmed": "1", "version": str(p1_ver)}).status_code == 302
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms3_id}:{ms3_due}", read_at=None).count() == 0
+
+
+def test_template_task_mentions_are_suppressed_and_hidden_on_conversion(work):
+    from app.models import Notification, Task, TaskMention
+    from app.services import todo as todo_service
+
+    app, ids = work
+    worker, admin = login(app), login(app, "admin")
+    with app.app_context():
+        project = add_project("Projeto Modelo Menções", ids["worker"], ids["mate"], lead_id=ids["worker"])
+        task = Task(project_id=project.id, title="Passo Modelo", assignee_id=ids["worker"], created_by_id=ids["worker"], status=Task.TODO, priority="normal")
+        db.session.add(task)
+        db.session.commit()
+        project_id, task_id = project.id, task.id
+    # Mentioning mate while active creates an unseen mention; converting the project to a template hides it.
+    assert worker.post(f"/a-fazer/{task_id}/comentarios", data={"body": "Olha @Mate antes do modelo"}).status_code == 302
+    with app.app_context():
+        mate_user = db.session.get(User, ids["mate"])
+        assert len(todo_service.unseen(mate_user)) == 1
+    assert admin.post(f"/projetos/{project_id}/editar", data={
+        "name": "Projeto Modelo Menções", "status": Project.TEMPLATE, "lead_id": str(ids["worker"]), "members": [str(ids["worker"]), str(ids["mate"])], "version": "1",
+    }).status_code == 302
+    with app.app_context():
+        mate_user = db.session.get(User, ids["mate"])
+        assert todo_service.unseen(mate_user) == []
+    # Commenting with @Mate after conversion creates neither a TaskMention nor a mention notification.
+    assert worker.post(f"/a-fazer/{task_id}/comentarios", data={"body": "Novo @Mate no modelo"}).status_code == 302
+    with app.app_context():
+        assert TaskMention.query.filter_by(user_id=ids["mate"]).count() == 1
+        assert Notification.query.filter_by(user_id=ids["mate"]).filter(Notification.key.startswith(f"mention:{task_id}:")).count() == 0

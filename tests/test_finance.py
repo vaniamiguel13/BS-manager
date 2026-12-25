@@ -626,3 +626,21 @@ def test_rescheduling_in_window_bill_deadline_and_late_invoice_settles_old_notic
         assert Notification.query.filter_by(user_id=ids["finance"], key=f"bill:{bill_id}:{bill_due}", read_at=None).count() == 0
         assert Notification.query.filter_by(user_id=ids["finance"], key=f"deadline:{dl_id}:{dl_due}", read_at=None).count() == 0
         assert Notification.query.filter_by(user_id=ids["finance"], key=f"invoice-late:{inv_id}:{inv_due}", read_at=None).count() == 0
+
+
+def test_expense_pay_rejects_invalid_paid_on_date_instead_of_paying_today(books):
+    from app.utils import today
+
+    app, ids, _first, _second = books
+    fin = login(app, "finance")
+    day = today()
+    with app.app_context():
+        exp = Expense(kind=Expense.COMPANY, status=Expense.APPROVED, person_id=ids["finance"], description="Conta Data Inválida",
+                      category="software", spent_on=day, due_on=day, total_cents=1000, vat_rate="0", vat_cents=0)
+        db.session.add(exp)
+        db.session.commit()
+        exp_id = exp.id
+    res = fin.post(f"/despesas/{exp_id}/pagamento", data={"paid_on": "2026-02-30", "version": "1"}, follow_redirects=True)
+    assert res.status_code == 200 and "Indique uma data válida." in res.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(Expense, exp_id).paid_on is None
