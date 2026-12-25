@@ -609,30 +609,35 @@ def test_organisation_merge_and_concurrent_project_or_invoice_edit_do_not_deadlo
         db.session.commit()
         keep_id, other_id, proj_id, inv_id = keep.id, other.id, proj.id, inv.id
 
-    clients, barrier, statuses, errors = [login(app, "admin"), login(app, "admin"), login(app, "admin")], threading.Barrier(3), [], []
+    clients, barrier, results, errors = [login(app, "admin"), login(app, "admin"), login(app, "admin")], threading.Barrier(3), {}, []
 
-    def run(fn):
+    def run(name, fn):
         try:
             barrier.wait(timeout=10)
-            statuses.append(fn())
+            results[name] = fn()
         except Exception as exc:  # pragma: no cover
             errors.append(exc)
 
     threads = [
-        threading.Thread(target=run, args=(lambda: clients[0].post(
-            f"/organizacoes/{keep_id}/juntar", data={"other_id": other_id, "version": 1, "other_version": 1}).status_code,)),
-        threading.Thread(target=run, args=(lambda: clients[1].post(
+        threading.Thread(target=run, args=("merge", lambda: clients[0].post(
+            f"/organizacoes/{keep_id}/juntar", data={"other_id": other_id, "version": 1, "other_version": 1}).status_code)),
+        threading.Thread(target=run, args=("project", lambda: clients[1].post(
             f"/projetos/{proj_id}/editar", data={"name": "Projeto Lock 2", "status": "ativo", "lead_id": ids["admin"],
-                                                 "members": [ids["admin"]], "organisation_id": other_id, "version": 1}).status_code,)),
-        threading.Thread(target=run, args=(lambda: clients[2].post(
+                                                 "members": [ids["admin"]], "organisation_id": other_id, "version": 1}).status_code)),
+        threading.Thread(target=run, args=("invoice", lambda: clients[2].post(
             f"/faturas/{inv_id}/editar", data={"number": "FT-LOCK/1", "organisation_id": other_id, "issued_on": "2026-03-01",
-                                               "due_on": "2026-03-25", "net": "100", "vat_rate": "23", "version": 1}).status_code,)),
+                                               "due_on": "2026-03-25", "net": "100", "vat_rate": "23", "version": 1}).status_code)),
     ]
     for thread in threads:
         thread.start()
     for thread in threads:
         thread.join(timeout=20)
-    assert errors == [] and statuses == [302, 302, 302]
+    assert errors == [] and results.get("merge") == 302
+    assert results.get("project") in (302, 400) and results.get("invoice") in (302, 400)
+    with app.app_context():
+        assert db.session.get(Organisation, other_id).archived_at is not None
+        assert db.session.get(Project, proj_id).organisation_id == keep_id
+        assert db.session.get(Invoice, inv_id).organisation_id == keep_id
 
 
 def test_commercial_dashboard_cards_org_detail_and_personal_expenses_stay_constant_queries(sales):

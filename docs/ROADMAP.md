@@ -772,6 +772,13 @@ sooner.
 | `create-admin` CLI validation & reactivation notice cleanup, and `local_target()` control-character hardening | Aligned `flask create-admin` email validation with `forms.EMAIL`, settled `retention:`/`loan:`/`lead:` notices and reset access notices/reviews when reactivating or promoting an existing account via CLI (matching `admin.edit_user()`), and rejected ASCII DEL (`0x7f` / `%7f`) in `i18n.local_target()`. |
 | Isolated Docker Compose integration (`scripts/check-compose.py`) and encrypted backup/restore (`scripts/check-backup.py`) | Re-verified fresh Compose init, restricted web DB role, CSRF/login, repeated migrations, replacement persistence, HTTPS-cookie overlay, daily backup schedule, verified second copy, retention, corrupt/wrong-key rejection and full isolated PG17 restore. |
 
+### Round 52: Invoicing archived-customer subscription charges, batched team attendance export and static/invariant audits (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Former-customer charge invoicing, batched attendance CSV export and concurrent merge test | Included `charge.subscription.organisation` in `invoices.edit()` so Finance can register an invoice for a former (archived) customer's remaining unpaid subscription charge, batched `WorkSession` queries in `attendance.export()` so `/picagens/exportar?todos=1` runs in constant queries instead of N+1, and tightened `test_organisation_merge_and_concurrent_project_or_invoice_edit_do_not_deadlock` to accept valid 400 rejection when the concurrent merge archives the source organisation first and verify the post-race DB invariants. |
+| Translation catalog, FK index, template security, DST overnight split and credit-note VAT audits | Verified 0 catalog conflicts, 0 placeholder mismatches, 0 missing EN strings across Python AST and Jinja templates, 0 unindexed foreign keys, 0 unsafe `target="_blank"`/`<img>`/`password` template attributes, exact DST overnight session splits (4h spring-forward, 6h fall-back) and exact partial credit-note VAT rounding in `finance.accountant_pack()`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

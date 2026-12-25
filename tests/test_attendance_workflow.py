@@ -290,3 +290,39 @@ def test_manual_attendance_rejects_dates_outside_readable_reports(workflow, valu
     assert response.status_code == 400
     with app.app_context():
         assert WorkSession.query.count() == AttendanceAudit.query.count() == 0
+
+
+def test_export_all_users_batches_sessions_into_constant_queries(workflow):
+    from sqlalchemy import event as sa_event
+
+    app, ids = workflow
+    client = login(app, 'admin@example.invalid', ADMIN_PASSWORD)
+
+    def measure():
+        queries = []
+        listener = lambda *args: queries.append(args[2])  # noqa: E731
+        with app.app_context():
+            sa_event.listen(db.engine, 'before_cursor_execute', listener)
+        try:
+            res = client.get('/picagens/exportar?mes=2026-01&todos=1')
+            assert res.status_code == 200
+            return sum('FROM work_session' in sql for sql in queries), res.data.decode('utf-8-sig')
+        finally:
+            with app.app_context():
+                sa_event.remove(db.engine, 'before_cursor_execute', listener)
+
+    with app.app_context():
+        add_session(ids['worker'], datetime(2026, 1, 10, 9, tzinfo=UTC), datetime(2026, 1, 10, 11, tzinfo=UTC), 'W1')
+        add_session(ids['other'], datetime(2026, 1, 10, 10, tzinfo=UTC), datetime(2026, 1, 10, 12, tzinfo=UTC), 'O1')
+    assert client.get('/picagens/exportar?mes=2026-01&todos=1').status_code == 200  # Warm daily coming.look() once.
+    count_small, _csv_small = measure()
+    with app.app_context():
+        for i in range(4):
+            extra = User(name=f'Extra {i}', email=f'extra{i}@example.invalid')
+            extra.set_password(WORKER_PASSWORD)
+            db.session.add(extra)
+            db.session.flush()
+            add_session(extra.id, datetime(2026, 1, 11, 9, tzinfo=UTC), datetime(2026, 1, 11, 11, tzinfo=UTC), f'E{i}')
+    count_large, csv_large = measure()
+    assert count_small == count_large == 1
+    assert 'W1' in csv_large and 'O1' in csv_large and 'E3' in csv_large

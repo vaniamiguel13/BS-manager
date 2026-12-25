@@ -84,9 +84,10 @@ def edit(invoice_id=None):
     if charge_id and charge is None:
         abort(409)
     organisations = customers.search().with_entities(Organisation.id, Organisation.name).all()
+    linked = invoice.organisation if invoice else (charge.subscription.organisation if charge else None)
+    if linked and all(item.id != linked.id for item in organisations):
+        organisations.append(linked)
     if invoice:
-        if all(item.id != invoice.organisation_id for item in organisations):
-            organisations.append(invoice.organisation)
         initial = {name: getattr(invoice, name) for name in ("number", "organisation_id", "issued_on", "due_on", "vat_rate", "note")}
         initial |= {"net": edit_money(invoice.net_cents), "vat": edit_money(invoice.vat_cents) if invoice.vat_rate == "outra" else ""}
     else:

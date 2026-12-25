@@ -303,3 +303,39 @@ def test_customer_page_shows_invoices_only_to_finance(books):
     with app.app_context():
         assert db.session.get(Invoice, invoice_id).organisation_id == second
         assert User.query.count() == 6
+
+
+def test_finance_can_invoice_open_charge_of_archived_former_customer(books):
+    from datetime import datetime, timezone
+    from app.models import Plan, Subscription, SubscriptionChange
+
+    app, ids, first, _second = books
+    with app.app_context():
+        plan = Plan(name="Plano Antigo", monthly_cents=10000)
+        sub = Subscription(organisation_id=first, term_months=12, notice_days=30, payment_days=30, charged_until=date(2026, 4, 15))
+        db.session.add_all([plan, sub])
+        db.session.flush()
+        db.session.add_all([
+            SubscriptionChange(subscription_id=sub.id, action=SubscriptionChange.START, effective_on=date(2026, 1, 1),
+                               plan_id=plan.id, quantity=1, unit_cents=10000, discount_points=0, interval="mensal",
+                               amount_cents=10000, actor_id=ids["admin"]),
+            SubscriptionChange(subscription_id=sub.id, action=SubscriptionChange.CANCEL, effective_on=date(2026, 2, 1),
+                               plan_id=plan.id, quantity=1, unit_cents=10000, discount_points=0, interval="mensal",
+                               amount_cents=0, actor_id=ids["admin"]),
+        ])
+        charge = Charge(subscription_id=sub.id, period_start=date(2026, 1, 1), period_end=date(2026, 1, 31), due_on=date(2026, 1, 31), amount_cents=10000)
+        db.session.add(charge)
+        db.session.get(Organisation, first).archived_at = datetime(2026, 2, 15, tzinfo=timezone.utc)
+        db.session.commit()
+        charge_id = charge.id
+    client = login(app, "finance")
+    page = client.get(f"/faturas/nova?pagamento={charge_id}")
+    assert page.status_code == 200 and f'value="{first}"' in page.text
+    res = client.post(f"/faturas/nova?pagamento={charge_id}", data={
+        "number": "FT-ANTIGO/1", "organisation_id": first, "issued_on": "2026-03-01", "due_on": "2026-03-31",
+        "net": "100", "vat_rate": "23", "note": "",
+    })
+    assert res.status_code == 302, res.text
+    with app.app_context():
+        inv = Invoice.query.filter_by(number="FT-ANTIGO/1").one()
+        assert inv.organisation_id == first and db.session.get(Charge, charge_id).invoice_id == inv.id

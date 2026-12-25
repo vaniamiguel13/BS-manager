@@ -11,7 +11,7 @@ from .. import db, history as changes
 from ..csv_files import csv_response, csv_text
 from ..models import AttendanceAudit, AttendanceRequest, MonthClosure, RecordChange, User, WorkSession
 from ..attendance_time import (AmbiguousLocalTime, NonexistentLocalTime, local_to_utc, period_bounds,
-                               to_local, utc_now)
+                               split_sessions, to_local, utc_now)
 from ..services import attendance as operations, attendance_requests as proposals, hours, people
 from ..services.attendance import sessions_between, slices_between
 from ..utils import admin_required, parse_month, today
@@ -98,11 +98,20 @@ def export():
     first, following = parse_month(request.args.get('mes'))
     users = User.query.order_by(User.name).all() if current_user.is_admin and request.args.get('todos') else [_selected_user()]
     at = utc_now()
+    start, end = period_bounds(first, following)
+    ids = [user.id for user in users]
+    sessions = WorkSession.query.filter(
+        WorkSession.user_id.in_(ids), WorkSession.start < end,
+        db.or_(WorkSession.end.is_(None), WorkSession.end > start), WorkSession.voided_at.is_(None),
+    ).order_by(WorkSession.start).all() if ids else []
+    by_user = {}
+    for row in split_sessions(sessions, first, following, at=at):
+        by_user.setdefault(row.session.user_id, []).append(row)
     header = [_(label) for label in ['Colaborador', 'Data', 'Entrada', 'Saída', 'Horas', 'Nota']]
     return csv_response(f'picagens-{first:%Y-%m}', header, (
         [csv_text(user.name), row.day.isoformat(), to_local(row.start).isoformat(), to_local(row.end).isoformat(),
          f'{row.hours:.6f}'.replace('.', ','), csv_text(row.session.note)]
-        for user in users for row in slices_between(user.id, first, following, at=at)))
+        for user in users for row in by_user.get(user.id, ())))
 
 
 # ── Hours of a month ──
