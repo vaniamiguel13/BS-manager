@@ -58,6 +58,7 @@ def claimed(expense):
 
 
 def repaid(expense):
+    notices.settle(f"bill:{expense.id}")
     if expense.is_claim and expense.person_id != current_user.id:
         _answer(expense, "A sua despesa foi reembolsada: {title}")
 

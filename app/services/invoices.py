@@ -1,7 +1,7 @@
 """Rules for the invoice register: balances and the subscription payments they settle."""
 from .. import db, history
 from ..models import Charge, Invoice, Organisation, Payment, Subscription
-from . import subscriptions
+from . import notices, subscriptions
 
 
 class InvoiceError(ValueError):
@@ -15,6 +15,8 @@ def settle(invoice, day):
     done_on = None if invoice.balance_cents or not invoice.payments else max(item.paid_on for item in invoice.payments)
     for charge in invoice.charges:
         history.save(charge, paid_on=done_on)
+    if invoice.balance_cents == 0:
+        notices.settle(f"invoice-late:{invoice.id}", *(f"charge-late:{charge.id}" for charge in invoice.charges))
     db.session.flush()
 
 
@@ -42,6 +44,7 @@ def remove_payment(payment, day):
 def link_charge(invoice, charge):
     """From now on, what is received for this period is recorded on the invoice."""
     charge.invoice = invoice
+    notices.settle(f"charge-late:{charge.id}")
     db.session.flush()
 
 

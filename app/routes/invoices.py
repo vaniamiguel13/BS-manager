@@ -11,7 +11,7 @@ from ..i18n import flash, gettext as _, local_target
 from ..models import Invoice, Organisation, Payment, RecordChange
 from ..models.finance import VAT_RATES
 from ..money import MAXIMUM, edit_money, vat_added
-from ..services import customers, invoices, settings
+from ..services import customers, invoices, notices, settings
 from ..utils import area_required, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -209,6 +209,7 @@ def void(invoice_id):
     restore = invoice.voided_on is not None
     if not restore:
         invoices.release_charges(invoice, day)
+        notices.settle(f"invoice-late:{invoice.id}")
     history.save(invoice, voided_on=None if restore else day)
     return done("Fatura reposta." if restore else "Fatura anulada.", invoice)
 
@@ -226,6 +227,7 @@ def delete(invoice_id):
     invoices.release_charges(invoice, day)
     stored = invoice.file
     history.record("apagou", invoice)
+    notices.forget(f"invoice-late:{invoice.id}")
     db.session.delete(invoice)
     if stored:
         db.session.flush()

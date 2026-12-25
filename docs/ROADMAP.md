@@ -571,6 +571,14 @@ sooner.
 | Self-service personal data export across restricted records | Redact organisation links without Comercial access, grant/recurring links without Finance access, and inaccessible or renamed task references in a user's own data copy while keeping full administrator exports intact. |
 | Calendar feed last-used timestamp updates | Update `CalendarFeed.last_used_at` via a conditional SQL update matching `token_hash` so concurrent feed rotation or revocation never causes ORM conflicts. |
 
+### Round 24: Settling date and reminder notifications across business and people workflows (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| CRM files and archived organisations | Forget expiring file notices on deletion and settle open follow-up and file notices when an organisation is archived. |
+| Subscriptions, invoices, bills and grant deadlines | Settle or forget renewal, late-charge, overdue-invoice, supplier-bill and grant-deadline notices when confirmed, paid, linked, cancelled, voided, archived or deleted. |
+| Training certificates, staff checklists and equipment returns | Forget training/certificate and checklist notices on deletion, and settle checklist and equipment-return alerts as soon as the last step is ticked or the item is returned. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

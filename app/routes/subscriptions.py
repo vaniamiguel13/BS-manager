@@ -13,7 +13,7 @@ from ..i18n import flash, gettext as _, local_target
 from ..models import Charge, Invoice, Organisation, Plan, RecordChange, Subscription, SubscriptionChange
 from ..models.subscriptions import INTERVALS
 from ..money import MAXIMUM, edit_money, format_money
-from ..services import customers, settings, subscriptions
+from ..services import customers, notices, settings, subscriptions
 from ..utils import area_required, today
 from .customers import active, can_edit, submitted
 
@@ -234,6 +234,8 @@ def change(subscription_id, step):
         reason = form.text("reason", 500, required=action in (SubscriptionChange.CHANGE, SubscriptionChange.PAUSE, SubscriptionChange.CANCEL))
         if form.accepted(item.version):
             subscriptions.add_change(item, action, effective_on, terms, reason)
+            if action in (SubscriptionChange.CONVERT, SubscriptionChange.PAUSE, SubscriptionChange.CANCEL):
+                notices.settle(f"renewal:{item.id}")
             message = _(STEP_DONE[step]) + (customers.becomes_customer(item.organisation) if action == SubscriptionChange.CONVERT else "")
             return done(message, item.id)
     return render_template("subscriptions/change.html", form=form, subscription=item, step=step, heading=_(heading), button=_(button), last=last,
@@ -266,6 +268,7 @@ def confirm_renewal(subscription_id):
     if renewal is None:
         abort(409)
     history.save(item, renewal_confirmed_on=renewal)
+    notices.settle(f"renewal:{item.id}")
     return done(_("Renovação de {date} confirmada.", date=renewal.strftime("%d/%m/%Y")), item.id)
 
 
@@ -280,6 +283,7 @@ def delete(subscription_id):
         flash("Já há faturas ou pagamentos ligados a esta subscrição. Cancele-a em vez de a apagar.", "error")
         return redirect(url_for("subscriptions.show", subscription_id=item.id))
     history.record("apagou", item)
+    notices.forget(f"renewal:{item.id}", *(f"charge-late:{charge.id}" for charge in item.charges))
     db.session.delete(item)
     db.session.commit()
     flash("Subscrição apagada.", "success")
@@ -322,6 +326,8 @@ def payment(charge_id):
 
 def _paid(message, item):
     db.session.flush()
+    if item.settled:
+        notices.settle(f"charge-late:{item.id}")
     subscriptions.sync_charges(item.subscription, today())
     return done(message, item.subscription_id, "pagamentos")
 

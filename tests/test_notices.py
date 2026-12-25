@@ -393,3 +393,68 @@ def test_removing_project_access_template_conversion_and_milestones_clear_stale_
     assert any("Solo reservado" in text for _kind, text in told(app, ids["mate"], unread=False))
     assert worker.post(f"/a-fazer/{solo_id}/editar", data={"title": "Solo reservado", "status": Task.TODO, "priority": "normal", "assignee_id": ids["other"], "version": 1}).status_code == 302
     assert not any("Solo reservado" in text for _kind, text in told(app, ids["mate"], unread=False))
+
+
+def test_settling_or_removing_business_and_people_records_clears_their_date_notices(team):  # noqa: F811
+    from app.models import (Charge, Equipment, EquipmentLoan, Expense, FollowUp, Grant, GrantDeadline, Invoice,
+                            Organisation, OrganisationFile, Plan, StaffChecklist, StaffStep, StoredFile, Subscription,
+                            SubscriptionChange, Training)
+
+    app, ids = team
+    admin, hr = login(app, "admin"), login(app, "hr")
+    with app.app_context():
+        org = Organisation(name="Hospital Norte", kind="cliente")
+        plan = Plan(name="Plano Base", monthly_cents=10000)
+        grant = Grant(name="Bolsa Norte", funder="FCT", starts_on=date(2026, 1, 1), ends_on=date(2026, 12, 31))
+        equip = Equipment(kind="portatil", name="Portátil X", serial="SN-X")
+        db.session.add_all([org, plan, grant, equip])
+        db.session.flush()
+        stored = StoredFile(name="contrato.pdf", content_type="application/pdf", data=b"%PDF-1.4\n", size=9, uploaded_by_id=ids["admin"])
+        db.session.add(stored)
+        db.session.flush()
+        org_file = OrganisationFile(organisation_id=org.id, kind="contrato", file_id=stored.id, expires_on=date(2026, 3, 20))
+        step = FollowUp(organisation_id=org.id, title="Confirmar proposta", due_on=date(2026, 3, 10), assignee_id=ids["admin"])
+        sub = Subscription(organisation_id=org.id, term_months=12, notice_days=30, payment_days=15, charged_until=date(2026, 3, 10))
+        db.session.add_all([org_file, step, sub])
+        db.session.flush()
+        db.session.add(SubscriptionChange(subscription_id=sub.id, action=SubscriptionChange.START, effective_on=date(2025, 4, 1),
+                                          plan_id=plan.id, quantity=1, unit_cents=10000, discount_points=0, interval="mensal",
+                                          amount_cents=10000, actor_id=ids["admin"]))
+        charge = Charge(subscription_id=sub.id, period_start=date(2026, 2, 1), period_end=date(2026, 2, 28), due_on=date(2026, 2, 16), amount_cents=10000)
+        inv = Invoice(number="FT 2026/1", organisation_id=org.id, issued_on=date(2026, 2, 1), due_on=date(2026, 2, 20),
+                      net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300)
+        bill = Expense(kind=Expense.COMPANY, person_id=ids["admin"], description="Alojamento", category="software",
+                       spent_on=date(2026, 3, 1), due_on=date(2026, 3, 12), total_cents=5000, vat_rate="23", vat_cents=935, status=Expense.APPROVED)
+        deadline = GrantDeadline(grant_id=grant.id, title="Relatório intercalar", due_on=date(2026, 3, 15))
+        training = Training(user_id=ids["mate"], title="Segurança Clínica", provider="IPQ", done_on=date(2025, 3, 1), expires_on=date(2026, 4, 1))
+        checklist = StaffChecklist(user_id=ids["mate"], kind=StaffChecklist.JOINING, due_on=date(2026, 3, 1), created_by_id=ids["hr"],
+                                   steps=[StaffStep(title="Entregar chave")])
+        db.session.get(User, ids["other"]).active = False
+        loan = EquipmentLoan(equipment_id=equip.id, user_id=ids["other"], from_on=date(2026, 1, 1))
+        db.session.add_all([charge, inv, bill, deadline, training, checklist, loan])
+        db.session.commit()
+        ids |= {"org": org.id, "file": org_file.id, "sub": sub.id, "charge": charge.id, "inv": inv.id, "bill": bill.id,
+                "deadline": deadline.id, "training": training.id, "step": checklist.steps[0].id, "equip": equip.id, "loan": loan.id}
+    assert admin.get("/").status_code == 200 and hr.get("/").status_code == 200 and login(app, "mate").get("/").status_code == 200
+
+    def unread(name, fragment):
+        return any(fragment in text for _kind, text in told(app, ids[name]))
+
+    assert unread("admin", "contrato.pdf") and unread("admin", "renova em") and unread("admin", "subscrição de Hospital Norte")
+    assert unread("admin", "FT 2026/1") and unread("admin", "Alojamento") and unread("admin", "Relatório intercalar")
+    assert unread("mate", "Segurança Clínica") and unread("hr", "Segurança Clínica") and unread("hr", "Lista de entrada") and unread("hr", "Portátil X")
+
+    assert admin.post(f"/organizacoes/ficheiros/{ids['file']}/apagar").status_code == 302
+    assert admin.post(f"/subscricoes/{ids['sub']}/renovacao", data={"version": 1}).status_code == 302
+    assert admin.post(f"/subscricoes/pagamentos/{ids['charge']}/recebido", data={"version": 1}).status_code == 302
+    assert admin.post(f"/faturas/{ids['inv']}/anular", data={"version": 1}).status_code == 302
+    assert admin.post(f"/despesas/{ids['bill']}/pagamento", data={"version": 1, "paid_on": "2026-03-10"}).status_code == 302
+    assert admin.post(f"/financas/prazos/{ids['deadline']}/concluir", data={"version": 1}).status_code == 302
+    assert hr.post(f"/equipa/formacao/{ids['training']}/apagar", data={"version": 1}).status_code == 302
+    assert hr.post(f"/equipa/passos/{ids['step']}", data={"done": "1"}).status_code == 302
+    assert hr.post(f"/equipamento/{ids['equip']}/receber", data={"loan_id": ids["loan"], "until_on": "2026-03-10"}).status_code == 302
+
+    for who, fragment in (("admin", "contrato.pdf"), ("admin", "renova em"), ("admin", "subscrição de Hospital Norte"),
+                          ("admin", "FT 2026/1"), ("admin", "Alojamento"), ("admin", "Relatório intercalar"),
+                          ("mate", "Segurança Clínica"), ("hr", "Segurança Clínica"), ("hr", "Lista de entrada"), ("hr", "Portátil X")):
+        assert not unread(who, fragment), (who, fragment)

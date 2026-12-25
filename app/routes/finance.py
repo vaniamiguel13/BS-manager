@@ -14,7 +14,7 @@ from ..models.customers import search_key
 from ..models.finance import VAT_RATES, ExpenseCategory
 from ..models.subscriptions import INTERVALS
 from ..money import edit_money
-from ..services import bank, expenses, finance, invoices, settings, subscriptions
+from ..services import bank, expenses, finance, invoices, notices, settings, subscriptions
 from ..utils import area_required, parse_month, today
 from .customers import submitted
 from .expenses import can_manage, project_choices, read_amounts, shown_amounts
@@ -311,6 +311,8 @@ def archive_grant(grant_id):
     restore = found.archived_at is not None
     found.archived_at = None if restore else utc_now()
     history.record("reativou" if restore else "arquivou", found)
+    if not restore:
+        notices.settle(*(f"deadline:{item.id}" for item in found.deadlines))
     return done("Financiamento reativado." if restore else "Financiamento arquivado.", "finance.grant", grant_id=found.id)
 
 
@@ -365,6 +367,8 @@ def finish_deadline(deadline_id):
     same_version(deadline)
     reopening = deadline.done_on is not None
     history.save(deadline, done_on=None if reopening else today())
+    if not reopening:
+        notices.settle(f"deadline:{deadline.id}")
     return done("Prazo reaberto." if reopening else "Prazo cumprido.", "finance.grant", grant_id=deadline.grant_id)
 
 

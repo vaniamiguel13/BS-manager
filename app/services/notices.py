@@ -100,6 +100,8 @@ def _about(keys):
 
 def settle(*keys, user_ids=None):
     """These were dealt with, for everyone or for some people, so they no longer wait to be read."""
+    if not keys:
+        return
     _read(_about(keys), *([] if user_ids is None else [Notification.user_id.in_(user_ids)]))
 
 

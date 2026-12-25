@@ -217,6 +217,7 @@ def delete_training(training_id):
     same_version(item)
     person, stored = item.user, item.file
     history.record("apagou", item)
+    notices.forget(f"training:{item.id}", f"certificate:{item.id}")
     db.session.delete(item)
     db.session.flush()
     if stored:
@@ -273,6 +274,8 @@ def tick(step_id):
     step = db.session.get(StaffStep, step_id, populate_existing=True) or abort(404)
     # The page says which state it wants, so two people ticking the same step agree.
     people.set_step(step, request.form.get("done") == "1", current_user)
+    if all(item.done_at is not None for item in step.checklist.steps):
+        notices.settle(f"checklist:{step.checklist_id}")
     return done("Lista atualizada.", step.checklist.user, "listas")
 
 
@@ -284,6 +287,7 @@ def delete_checklist(checklist_id):
     lock_users(item.user_id)
     item = db.session.get(StaffChecklist, checklist_id, populate_existing=True) or abort(404)
     person = item.user
+    notices.forget(f"checklist:{item.id}")
     db.session.delete(item)
     return done("Lista apagada.", person, "listas")
 
@@ -331,6 +335,7 @@ def delete_announcement(item_id):
     item = _announcement(item_id)
     same_version(item)
     history.record("apagou", item)
+    notices.forget(f"training:{item.id}", f"certificate:{item.id}")
     db.session.delete(item)
     db.session.commit()
     flash("Aviso apagado.", "success")

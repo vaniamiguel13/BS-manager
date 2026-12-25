@@ -9,6 +9,7 @@ from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import Equipment, EquipmentLoan, RecordChange, User
 from ..models.customers import search_key
+from ..services import notices
 from ..utils import area_required, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -119,6 +120,7 @@ def take_back(equipment_id):
     loan.until_on = until_on
     loan.note = " · ".join(filter(None, (loan.note, note)))[:500]
     history.record("recolheu", item, {"holder": [loan.user.name, ""]})
+    notices.settle(f"loan:{loan.id}")
     return done("Equipamento recebido.", item)
 
 

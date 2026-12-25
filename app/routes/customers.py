@@ -175,6 +175,9 @@ def archive(organisation_id):
         return redirect(url_for("customers.show", organisation_id=organisation.id, _anchor="subscricoes"))
     organisation.archived_at = None if restore else utc_now()
     history.record("reativou" if restore else "arquivou", organisation)
+    if not restore:
+        notices.settle(*(key for step in organisation.follow_ups for key in (f"step:{step.id}", f"step-given:{step.id}")),
+                       *(f"file:{item.id}" for item in organisation.files))
     return done("Organização reativada." if restore else "Organização arquivada. Continua disponível no filtro Arquivadas.", organisation.id)
 
 
@@ -384,6 +387,7 @@ def delete_file(item_id):
     item = child(OrganisationFile, item_id)
     stored = item.file
     history.record("apagou", item, {"kind": [item.kind, None]})
+    notices.forget(f"file:{item.id}")
     db.session.delete(item)
     db.session.flush()
     db.session.delete(stored)

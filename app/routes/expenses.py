@@ -207,7 +207,7 @@ def cancel(expense_id):
         flash("Esta despesa está ligada a um movimento do banco. Desligue-o primeiro.", "error")
         return redirect(url_for("expenses.show", expense_id=expense.id))
     history.save(expense, status=Expense.CANCELLED, paid_on=None)
-    notices.settle(f"expense:{expense.id}")
+    notices.settle(f"expense:{expense.id}", f"bill:{expense.id}")
     return done("Despesa cancelada.", expense)
 
 
