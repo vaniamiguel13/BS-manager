@@ -638,6 +638,13 @@ sooner.
 | Organisation merge vs concurrent project/invoice edit deadlocks on PostgreSQL 17 | Reproduced 6/6 deadlocks each (`FOR UPDATE` on `organisation` blocking `FOR KEY SHARE` from `record_change.organisation_id` FK checks while merge updated child rows) and eliminated them by locking `Organisation` with `FOR NO KEY UPDATE` (`with_for_update(key_share=True)`) in `customers.py` and `subscriptions.py`. |
 | Travel expense claim total overflow check | Enforce `MAXIMUM` on computed `units * cents` in `expenses.travel()` before saving, matching invoices and subscriptions. |
 
+### Round 33: Concurrent unique/foreign-key conflict handling and detail-history eager loading (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Project merge vs concurrent expense reassignment (`ForeignKeyViolation`) and duplicate unique-key races | Added an `IntegrityError` handler in `app/__init__.py` that rolls back and returns `409 Conflict` for concurrent unique (`23505`) and foreign-key (`23503`) violations while still propagating `NOT NULL`/`CHECK` bugs. |
+| Record history queries on detail pages | Eager-loaded `RecordChange.actor` across all 10 remaining detail/history routes (`projects`, `todo`, `invoices`, `expenses`, `subscriptions`, `equipment`, `documents`, `people`, `attendance`, `leave`). |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -55,7 +55,7 @@ def show(document_id):
     item = document_or_404(document_id)
     manages = current_user.can("pessoas")
     concerned = item.user_id in (None, current_user.id)
-    changes = RecordChange.query.filter_by(kind="document", record_id=item.id).order_by(RecordChange.id.desc()) if manages else []
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="document", record_id=item.id).order_by(RecordChange.id.desc()) if manages else []
     confirmed = max((reading for reading in item.readings if reading.user_id == current_user.id and reading.edition >= item.read_from), key=lambda reading: reading.edition, default=None)
     return render_template("documents/show.html", item=item, edition=item.current, confirmed=confirmed, asks=item.needs_reading and concerned and not confirmed and not item.archived_at,
                            readers=people.readers(item) if manages and item.needs_reading else [], manages=manages, can_edit=current_user.can("pessoas", edit=True),

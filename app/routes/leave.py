@@ -328,7 +328,7 @@ def carryover():
             return redirect(url_for('leave.carryover', ano=year))
     previous = operations.balances(members, year - 1)
     rows = [(person, previous[person.id].entitlement, previous[person.id].used, previous[person.id].balance) for person in members]
-    trail = RecordChange.query.filter_by(kind='leave_carryover').order_by(RecordChange.id.desc()).limit(50)
+    trail = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind='leave_carryover').order_by(RecordChange.id.desc()).limit(50)
     return render_template('leave/carryover.html', year=year, rows=rows, form=form, history=[changes.describe(item) for item in trail]), form.status
 
 

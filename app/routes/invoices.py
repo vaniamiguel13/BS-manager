@@ -148,7 +148,7 @@ def show(invoice_id):
 
 def _page(invoice, form):
     day = today()
-    changes = RecordChange.query.filter_by(kind="invoice", record_id=invoice.id).order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="invoice", record_id=invoice.id).order_by(RecordChange.id.desc())
     if form.submitted is None and invoice.balance_cents:
         form.initial["amount"] = edit_money(invoice.balance_cents)
     return render_template("invoices/show.html", invoice=invoice, state=invoice.state(day), states=Invoice.STATES, kinds=Payment.KINDS, vat_rates=VAT_RATES, day=day,

@@ -101,7 +101,7 @@ def show(subscription_id):
     subscriptions.bring_up_to_date(day)
     item = db.get_or_404(Subscription, subscription_id)
     state = subscriptions.state_on(item, day)
-    changed = RecordChange.query.filter(db.or_(
+    changed = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter(db.or_(
         db.and_(RecordChange.kind == "subscription", RecordChange.record_id == item.id),
         db.and_(RecordChange.kind == "charge", RecordChange.record_id.in_([charge.id for charge in item.charges])))).order_by(RecordChange.id.desc())
     renewal = subscriptions.next_renewal(item, day) if state != "teste" else None

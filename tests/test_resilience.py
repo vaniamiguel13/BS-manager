@@ -349,3 +349,30 @@ def test_rejected_calendar_dialog_shows_the_message_beside_the_form(staff):
     assert response.status_code == 400
     assert "O fim tem de ser posterior ao início." in response.text and 'value="Kept title"' in response.text
     assert 'id="event-dialog"' not in response.text
+
+
+def test_concurrent_unique_and_foreign_key_integrity_errors_return_conflict_not_500(staff):
+    from sqlalchemy.exc import IntegrityError
+
+    app, _ids = staff
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+
+    class _FakeOrig(Exception):
+        def __init__(self, sqlstate, message=""):
+            super().__init__(message)
+            self.sqlstate = sqlstate
+
+    @app.route("/_test_conflict/<kind>")
+    def _test_conflict(kind):
+        if kind == "unique":
+            raise IntegrityError("INSERT", {}, _FakeOrig("23505", "duplicate key"))
+        if kind == "fk":
+            raise IntegrityError("UPDATE", {}, _FakeOrig("23503", "foreign key violation"))
+        raise IntegrityError("INSERT", {}, _FakeOrig("23514", "check constraint violated"))
+
+    client = login(app)
+    for kind in ("unique", "fk"):
+        res = client.get(f"/_test_conflict/{kind}")
+        assert res.status_code == 409 and "alterado entretanto" in res.text
+    res = client.get("/_test_conflict/check")
+    assert res.status_code == 500

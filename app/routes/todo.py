@@ -152,7 +152,7 @@ def show(task_id):
     todo.mark_seen(current_user, task)
     manages = task.project and projects.may_manage(current_user, task.project) or current_user.is_admin
     entries = TaskEntry.query.filter_by(task_id=task.id).options(db.joinedload(TaskEntry.user)).order_by(TaskEntry.date.desc(), TaskEntry.id.desc()).all()
-    changes = RecordChange.query.filter_by(kind="task", record_id=task.id).order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="task", record_id=task.id).order_by(RecordChange.id.desc())
     return render_template("todo/show.html", task=task, day=today(), states=Task.STATES, priorities=Task.PRIORITIES, repeats=Task.REPEATS, worked=sum(item.hours for item in entries),
                            # What each colleague worked is for whoever leads the project.
                            entries=[item for item in entries if manages or item.user_id == current_user.id], readers=[person for person in todo.readers(task) if person.id != current_user.id],

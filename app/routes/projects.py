@@ -129,7 +129,7 @@ def show(project_id):
     project, day = project_or_404(project_id), today()
     manages, sees_value = projects.may_manage(current_user, project), projects.sees_value(current_user)
     person_id = request.args.get("pessoa", type=int)
-    changes = RecordChange.query.filter_by(kind="project", record_id=project.id).order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="project", record_id=project.id).order_by(RecordChange.id.desc())
     hidden = [name for name, seen in (("value_cents", sees_value), ("organisation", current_user.can("comercial"))) if not seen]
     by_person = projects.hours_by_person(project)
     done_tasks, total = projects.progress().get(project.id, (0, 0))

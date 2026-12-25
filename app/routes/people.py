@@ -66,7 +66,7 @@ def show(user_id):
     private = people.sees_private(current_user, person)
     values = {}
     if private:
-        changes = RecordChange.query.filter_by(kind="staff_record", record_id=person.record.id).order_by(RecordChange.id.desc()) if person.record else []
+        changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="staff_record", record_id=person.record.id).order_by(RecordChange.id.desc()) if person.record else []
         # Someone sees their own list for joining, but not that a list for leaving was started.
         lists = StaffChecklist.query.filter_by(user_id=person.id).order_by(StaffChecklist.id.desc())
         lists = lists if current_user.can("pessoas") else lists.filter_by(kind=StaffChecklist.JOINING)

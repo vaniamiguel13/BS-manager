@@ -190,7 +190,7 @@ def _register_error_handlers(app):
     from flask import render_template
     from flask_login import AnonymousUserMixin, current_user
     from flask_wtf.csrf import CSRFError
-    from sqlalchemy.exc import DataError, OperationalError
+    from sqlalchemy.exc import DataError, IntegrityError, OperationalError
     from sqlalchemy.orm.exc import StaleDataError
     from werkzeug.exceptions import BadRequest, Conflict, HTTPException
 
@@ -240,6 +240,18 @@ def _register_error_handlers(app):
         db.session.rollback()
         return render_error(Conflict())
 
+    def integrity_conflict(error):
+        # A concurrent duplicate key or deleted/merged parent row is a conflict, not a server error.
+        # NOT NULL and CHECK failures still propagate as bugs.
+        orig = getattr(error, "orig", None)
+        sqlstate = getattr(orig, "sqlstate", None)
+        message = str(orig or "")
+        if sqlstate in ("23505", "23503") or message.startswith(("UNIQUE constraint failed", "FOREIGN KEY constraint failed")):
+            db.session.rollback()
+            app.logger.warning("Concurrent conflict at %s: %s", request.endpoint, type(orig or error).__name__)
+            return render_error(Conflict())
+        raise error
+
     def expired_form(error):
         if request.endpoint == "auth.login":
             flash(gettext("A página de início de sessão expirou. Tente novamente."), "error")
@@ -252,6 +264,7 @@ def _register_error_handlers(app):
     app.register_error_handler(HTTPException, render_error)
     app.register_error_handler(CSRFError, expired_form)
     app.register_error_handler(StaleDataError, lost_race)
+    app.register_error_handler(IntegrityError, integrity_conflict)
     app.register_error_handler(DataError, reject_value)
     app.register_error_handler(OverflowError, reject_value)
 

@@ -58,7 +58,7 @@ def show(equipment_id):
 
 def _page(item, form):
     people = User.query.filter(User.active).order_by(User.name).all()
-    changes = RecordChange.query.filter_by(kind="equipment", record_id=item.id).order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="equipment", record_id=item.id).order_by(RecordChange.id.desc())
     return render_template("equipment/show.html", item=item, form=form, kinds=Equipment.KINDS, people=people, can_edit=current_user.can("pessoas", edit=True),
                            history=[history.describe(change) for change in changes]), form.status
 

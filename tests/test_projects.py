@@ -470,3 +470,70 @@ def test_project_member_removal_and_task_assignment_do_not_deadlock(work):
     for thread in threads:
         thread.join(timeout=20)
     assert errors == [] and sorted(statuses) in ([302, 302], [302, 409])
+
+
+def test_project_merge_vs_expense_reassign_returns_conflict_not_500_and_history_eager_loads_actors(work):
+    from sqlalchemy import event as sa_event
+    from app.models import Expense, RecordChange, User
+
+    app, ids = work
+    admin = login(app, "admin")
+    # 1. Eager-loaded RecordChange.actor keeps /projetos/<id> queries constant as more distinct actors appear.
+    with app.app_context():
+        engine = db.engine
+        db.session.add(RecordChange(kind="project", record_id=ids["portal"], title="Portal", action="alterou", changes={"name": ["A", "Portal"]}, actor_id=ids["admin"]))
+        db.session.commit()
+    assert admin.get(f"/projetos/{ids['portal']}").status_code == 200
+
+    def count_queries():
+        seen = []
+        listener = lambda *a: seen.append(a[2])  # noqa: E731
+        sa_event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get(f"/projetos/{ids['portal']}").status_code == 200
+        finally:
+            sa_event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    before = count_queries()
+    with app.app_context():
+        for i in range(4):
+            actor = User(name=f"Hist Actor {i}", email=f"hactor{i}@example.invalid")
+            actor.set_password("synthetic-password-123")
+            db.session.add(actor)
+            db.session.flush()
+            db.session.add(RecordChange(kind="project", record_id=ids["portal"], title="Portal", action="alterou", changes={"name": ["A", "Portal"]}, actor_id=actor.id))
+        db.session.commit()
+    assert count_queries() == before
+
+    # 2. On PostgreSQL, reassigning an expense to a project being concurrently merged away returns 302 or 409, never 500.
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            return
+        other = add_project("Projeto Duplicado", ids["admin"])
+        exp = Expense(kind=Expense.COMPANY, person_id=ids["admin"], description="Despesa Race", category="software",
+                      project_id=ids["portal"], spent_on=date(2026, 3, 1), due_on=date(2026, 3, 20), total_cents=1000, vat_rate="0", vat_cents=0, status=Expense.APPROVED)
+        db.session.add(exp)
+        db.session.commit()
+        other_id, exp_id = other.id, exp.id
+    clients, barrier, statuses, errors = [login(app, "admin"), login(app, "admin")], threading.Barrier(2), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(
+            f"/projetos/{ids['portal']}/juntar", data={"other_id": other_id, "confirmed": "1", "version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/despesas/empresa/{exp_id}/editar", data={"description": "Despesa Race", "category": "software", "project_id": other_id,
+                                                        "total": "10", "vat_rate": "0", "spent_on": "2026-03-01", "due_on": "2026-03-20", "version": 1}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and all(code in (302, 400, 409) for code in statuses)

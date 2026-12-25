@@ -184,7 +184,7 @@ def travel(expense_id=None):
 @login_required
 def show(expense_id):
     expense, day = expense_or_404(expense_id), today()
-    changes = RecordChange.query.filter_by(kind="expense", record_id=expense.id).order_by(RecordChange.id.desc())
+    changes = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind="expense", record_id=expense.id).order_by(RecordChange.id.desc())
     return render_template(
         "expenses/show.html", expense=expense, state=expense.state(day), states=Expense.STATES, kinds=Expense.KINDS, categories=ExpenseCategory.names(), vat_rates=VAT_RATES,
         history=[history.describe(item) for item in changes], can_edit=expenses.may_edit(current_user, expense), can_decide=expenses.may_decide(current_user, expense),

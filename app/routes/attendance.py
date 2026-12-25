@@ -122,7 +122,7 @@ def _sheet(user, first, status=200):
     following = hours.next_month(first)
     days = hours.between(user, first, following)
     closure = hours.closure(user, first)
-    trail = RecordChange.query.filter_by(kind='month_closure', record_id=closure.id).order_by(RecordChange.id.desc()) if closure else []
+    trail = RecordChange.query.options(db.joinedload(RecordChange.actor)).filter_by(kind='month_closure', record_id=closure.id).order_by(RecordChange.id.desc()) if closure else []
     return render_template('attendance/sheet.html', user=user, users=people.reviewable(current_user), first=first, following=following,
         prev_month=(first-timedelta(days=1)).strftime('%Y-%m'), next_month=following.strftime('%Y-%m'), weeks=hours.weeks(days), breaks=hours.break_time, totals=hours.total(days),
         closure=closure, points=[] if closure and closure.is_closed else hours.open_points(user, first), history=[changes.describe(item) for item in trail]), status
