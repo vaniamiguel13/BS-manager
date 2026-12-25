@@ -169,7 +169,7 @@ COLUMNS = ("Organização", "Tipo", "NIF", "País", "Morada", "Etiquetas", "Cont
 def export_rows(organisations):
     """One row for each contact, and one for each organisation without contacts."""
     for organisation in organisations:
-        base = [csv_text(organisation.name), _(Organisation.KINDS[organisation.kind]), organisation.tax_number,
+        base = [csv_text(organisation.name), _(Organisation.KINDS[organisation.kind]), csv_text(organisation.tax_number),
                 organisation.country, csv_text(organisation.address), csv_text(", ".join(organisation.tags))]
         for contact in organisation.contacts or [None]:
             yield base + ([csv_text(contact.name), csv_text(contact.role), csv_text(contact.email), csv_text(contact.phone),

@@ -405,3 +405,48 @@ def test_finance_queries_do_not_grow_per_agreement_or_budget(books):
     with app.app_context():
         assert [row.received for row in finance.expected(date(2026, 3, 10))] == [52300] * 3
     assert {path: queries(path) for path in before} == before
+
+
+def test_bank_reconciliation_queries_stay_constant_as_movements_grow(books):
+    from sqlalchemy import event
+
+    app, ids, first, _second = books
+    client = login(app, "finance")
+    with app.app_context():
+        engine = db.engine
+        for index in range(1, 3):
+            db.session.add(Invoice(number=f"FT 2026/{index}", organisation_id=first, issued_on=date(2026, 3, index), due_on=date(2026, 3, 20),
+                                   net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300))
+            db.session.add(Expense(kind=Expense.COMPANY, person_id=ids["finance"], description=f"Servidor {index}", category="software",
+                                   spent_on=date(2026, 3, index), total_cents=5000 + index * 100, vat_rate="23", vat_cents=935, status=Expense.APPROVED))
+            db.session.add(BankLine(booked_on=date(2026, 3, index), description=f"TRF FT 2026/{index}", amount_cents=12300,
+                                    fingerprint=f"pos-{index}", imported_by_id=ids["finance"]))
+            db.session.add(BankLine(booked_on=date(2026, 3, index), description=f"COMPRA {index}", amount_cents=-(5000 + index * 100),
+                                    fingerprint=f"neg-{index}", imported_by_id=ids["finance"]))
+        db.session.commit()
+
+    def measure(path):
+        seen = []
+        listener = lambda *args: seen.append(args[2])  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            res = client.get(path)
+            assert res.status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    assert client.get("/financas/banco").status_code == 200
+    before = measure("/financas/banco")
+    with app.app_context():
+        for index in range(3, 11):
+            db.session.add(BankLine(booked_on=date(2026, 3, min(index, 10)), description=f"TRF FT 2026/1 #{index}", amount_cents=12300,
+                                    fingerprint=f"pos-{index}", imported_by_id=ids["finance"]))
+            db.session.add(BankLine(booked_on=date(2026, 3, min(index, 10)), description=f"COMPRA #{index}", amount_cents=-5100,
+                                    fingerprint=f"neg-{index}", imported_by_id=ids["finance"]))
+        db.session.commit()
+        all_lines = BankLine.query.order_by(BankLine.id).all()
+        batched = bank.suggestions_for(all_lines)
+        for line in all_lines:
+            assert [(k, r.id) for k, r in batched[line.id]] == [(k, r.id) for k, r in bank.suggestions(line)]
+    assert measure("/financas/banco") == before

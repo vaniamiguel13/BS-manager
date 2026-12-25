@@ -305,7 +305,7 @@ def company():
 @area_required("financas")
 def export():
     day, names = today(), ExpenseCategory.names()
-    rows = ([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), csv_text(item.description), csv_text(item.supplier), _(names[item.category]), csv_text(item.project.name if item.project else ""),
+    rows = ([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), csv_text(item.description), csv_text(item.supplier), csv_text(_(names[item.category])), csv_text(item.project.name if item.project else ""),
              edit_money(item.total_cents), edit_money(item.vat_cents), _(Expense.STATES[item.state(day)]), item.due_on.isoformat() if item.due_on else "",
              item.paid_on.isoformat() if item.paid_on else "", csv_text(item.person.name)] for item in expenses.query(day=day, **_company_filters()))
     return csv_response(f"despesas-{day}", [_(name) for name in EXPORT_COLUMNS], rows)

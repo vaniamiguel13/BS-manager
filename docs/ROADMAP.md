@@ -579,6 +579,13 @@ sooner.
 | Subscriptions, invoices, bills and grant deadlines | Settle or forget renewal, late-charge, overdue-invoice, supplier-bill and grant-deadline notices when confirmed, paid, linked, cancelled, voided, archived or deleted. |
 | Training certificates, staff checklists and equipment returns | Forget training/certificate and checklist notices on deletion, and settle checklist and equipment-return alerts as soon as the last step is ticked or the item is returned. |
 
+### Round 25: Bank reconciliation query batching and CSV formula safety (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Bank statement reconciliation queries as unmatched and matched movements grow | Batch expense, payment and open-invoice suggestions across the page into at most three SQL queries and eager-load matched payment/invoice/expense relations on `/financas/banco`. |
+| Spreadsheet safety on custom expense categories and customer tax numbers | Neutralise formula prefixes on admin-defined expense category names in `/despesas/empresa/exportar` and on customer tax numbers in `/organizacoes/exportar`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

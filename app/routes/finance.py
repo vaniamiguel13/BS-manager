@@ -383,9 +383,11 @@ def bank_lines():
     ignored, matched = BankLine.ignored_reason.is_not(None), db.or_(BankLine.payment_id.is_not(None), BankLine.expense_id.is_not(None))
     conditions = {"ignorado": ignored, "conferido": matched, "porconferir": db.not_(db.or_(ignored, matched))}
     found = BankLine.query.filter(conditions[state]).order_by(BankLine.booked_on.desc(), BankLine.id.desc())
+    if state == "conferido":
+        found = found.options(db.joinedload(BankLine.payment).joinedload(Payment.invoice).joinedload(Invoice.organisation), db.joinedload(BankLine.expense))
     page = found.paginate(per_page=20 if state == "porconferir" else PAGE, error_out=False)
     return render_template("finance/bank.html", page=page, state=state, states=BankLine.STATES, any_items=BankLine.query.first() is not None, newest=bank.last_balance(),
-                           suggestions={line.id: bank.suggestions(line) for line in page.items} if state == "porconferir" and can_manage() else {}, can_manage=can_manage())
+                           suggestions=bank.suggestions_for(page.items) if state == "porconferir" and can_manage() else {}, can_manage=can_manage())
 
 
 @bp.route("/banco/importar", methods=["GET", "POST"])

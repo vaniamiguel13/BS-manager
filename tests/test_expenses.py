@@ -468,3 +468,16 @@ def test_the_database_refuses_impossible_expenses(money):
             db.session.add(Expense(**{**good, **wrong}))
             db.session.commit()
     assert add(app, Expense(**good))
+
+
+def test_expense_csv_export_neutralises_formula_like_custom_category(money):
+    from app.models.finance import ExpenseCategory
+
+    app, _ids = money
+    with app.app_context():
+        db.session.add(ExpenseCategory(code="formula", name="=SUM(1,1)"))
+        db.session.commit()
+    client = login(app, "finance")
+    cost(client, category="formula", description="Serviço")
+    csv_body = client.get("/despesas/empresa/exportar").text
+    assert "'=SUM(1,1)" in csv_body and ";=SUM(1,1);" not in csv_body

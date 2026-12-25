@@ -148,24 +148,49 @@ def last_balance():
 
 # ── What a movement was ──
 
+def suggestions_for(lines):
+    """Likely records for every unmatched movement on the page, using at most three queries."""
+    lines = list(lines)
+    result = {line.id: [] for line in lines}
+    neg = [line for line in lines if line.amount_cents < 0]
+    pos = [line for line in lines if line.amount_cents > 0]
+    if neg:
+        amounts = {-line.amount_cents for line in neg}
+        earliest, latest = min(line.booked_on for line in neg) - NEARBY, max(line.booked_on for line in neg) + NEARBY
+        by_amount = {}
+        for item in Expense.query.filter(Expense.status == Expense.APPROVED, Expense.total_cents.in_(amounts), ~Expense.bank_line.has(),
+                                         db.or_(Expense.paid_on.is_(None), Expense.paid_on.between(earliest, latest))).order_by(Expense.id):
+            by_amount.setdefault(item.total_cents, []).append(item)
+        for line in neg:
+            near = (line.booked_on - NEARBY, line.booked_on + NEARBY)
+            found = [item for item in by_amount.get(-line.amount_cents, ()) if item.paid_on is None or near[0] <= item.paid_on <= near[1]][:50]
+            result[line.id] = [("expense", item) for item in sorted(found, key=lambda item: abs((item.paid_on or item.due_on or item.spent_on) - line.booked_on))[:5]]
+    if pos:
+        amounts = {line.amount_cents for line in pos}
+        earliest, latest = min(line.booked_on for line in pos) - NEARBY, max(line.booked_on for line in pos) + NEARBY
+        paid_by_amount = {}
+        for item in Payment.query.options(db.joinedload(Payment.invoice).joinedload(Invoice.organisation)).filter(
+                Payment.kind == Payment.RECEIVED, Payment.amount_cents.in_(amounts), ~Payment.bank_line.has(),
+                Payment.paid_on.between(earliest, latest)).order_by(Payment.id):
+            paid_by_amount.setdefault(item.amount_cents, []).append(item)
+        waiting = Invoice.query.join(Organisation).options(db.contains_eager(Invoice.organisation)).filter(
+            Invoice.voided_on.is_(None), Invoice.total_cents - Invoice.paid_cents >= min(amounts)).order_by(Invoice.due_on).limit(500).all()
+        for line in pos:
+            near = (line.booked_on - NEARBY, line.booked_on + NEARBY)
+            paid = [("payment", item) for item in paid_by_amount.get(line.amount_cents, ()) if near[0] <= item.paid_on <= near[1]][:5]
+            text = search_key(line.description)
+
+            def score(invoice):
+                return ((search_key(invoice.number) in text) * 4 + (invoice.balance_cents == line.amount_cents) * 2 + (invoice.organisation.name_key in text))
+
+            best = sorted((item for item in waiting if item.balance_cents >= line.amount_cents and score(item)), key=lambda item: (-score(item), item.due_on))
+            result[line.id] = (paid + [("invoice", item) for item in best])[:5]
+    return result
+
+
 def suggestions(line):
     """Likely records for a movement: (kind, record), best first."""
-    near = (line.booked_on - NEARBY, line.booked_on + NEARBY)
-    if line.amount_cents < 0:
-        found = Expense.query.filter(Expense.status == Expense.APPROVED, Expense.total_cents == -line.amount_cents, ~Expense.bank_line.has(),
-                                     db.or_(Expense.paid_on.is_(None), Expense.paid_on.between(*near)))
-        return [("expense", item) for item in sorted(found.limit(50), key=lambda item: abs((item.paid_on or item.due_on or item.spent_on) - line.booked_on))[:5]]
-    paid = Payment.query.filter(Payment.kind == Payment.RECEIVED, Payment.amount_cents == line.amount_cents, ~Payment.bank_line.has(), Payment.paid_on.between(*near))
-    result = [("payment", item) for item in paid.order_by(Payment.id).limit(5)]
-    text = search_key(line.description)
-    waiting = Invoice.query.join(Organisation).options(db.contains_eager(Invoice.organisation)).filter(
-        Invoice.voided_on.is_(None), Invoice.total_cents - Invoice.paid_cents >= line.amount_cents).order_by(Invoice.due_on).limit(500).all()
-
-    def score(invoice):
-        return ((search_key(invoice.number) in text) * 4 + (invoice.balance_cents == line.amount_cents) * 2 + (invoice.organisation.name_key in text))
-
-    best = sorted((item for item in waiting if score(item)), key=lambda item: (-score(item), item.due_on))
-    return (result + [("invoice", item) for item in best])[:5]
+    return suggestions_for([line])[line.id]
 
 
 def match(line, kind, item, person, day):
