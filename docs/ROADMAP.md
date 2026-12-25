@@ -759,6 +759,12 @@ sooner.
 | Anonymised-account guards across attendance, leave and work-log mutations and pending queues | Blocked voiding (`attendance.void` / `attendance.delete`), reviewing (`attendance_requests.review`, `leave.transition`) and deleting (`tasks.delete`) records of anonymised accounts with 404, and excluded anonymised accounts from pending leave/correction queues and `weekly._now()` pending counts. |
 | Skipped repeating CRM meetings and `weekly._now()` / `coming._found()` query efficiency | Filtered `Event.repeats == ""` in `customers._contacted_since()` and `customers.last_contacts()` so skipped `EventSkip` occurrences are not counted as CRM contacts while ended historical series remain visible; reordered `finance.attention()` before `subscriptions.all_subscriptions()` in `weekly._now()` to avoid post-commit N+1 subscription reloads, and eager-loaded `Milestone.project` in `coming._found()`. |
 
+### Round 50: Dashboard post-commit reload elimination, TOTP URI slash escaping, completed follow-up notices and trial-end range feedback (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Dashboard query efficiency, 2FA QR URI encoding, completed follow-up notifications and subscription trial validation | Moved `finance.attention()` before dashboard ORM card queries in `dashboard.index()` so daily `bring_up_to_date()` commits do not expire already-loaded rows before template rendering; escaped `/` with `safe=""` in `two_step.picture()` `otpauth://totp/` URIs; suppressed `step-given:` notifications when reassigning already-completed follow-ups in `customers.edit_step()`; and reported the valid date range when `trial_ends_on` exceeds 3 years in `subscriptions.new()`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

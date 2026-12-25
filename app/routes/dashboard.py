@@ -53,6 +53,11 @@ def index():
     d = today()
     day_start = datetime.combine(d, time.min)
     week_start = day_start - timedelta(days=d.weekday())
+    hidden = notices.chosen(current_user.id, Preference.HIDDEN)
+    show = {name: name not in hidden for name in cards()}
+    # Run bring_up_to_date() inside finance.attention() before loading dashboard ORM rows,
+    # so any commit does not expire objects right before rendering the template.
+    money = finance.attention(current_user, d) if show.get("financas") else []
 
     upcoming = (
         LeaveRequest.query.filter(
@@ -83,8 +88,6 @@ def index():
         for day in (week_start.date() + timedelta(days=i) for i in range(7))
     ]
     month = d.replace(day=1)
-    hidden = notices.chosen(current_user.id, Preference.HIDDEN)
-    show = {name: name not in hidden for name in cards()}
 
     return render_template(
         "dashboard.html",
@@ -123,7 +126,7 @@ def index():
         steps=customers.due_follow_ups(current_user) if show.get("passos") else [],
         expiring=customers.expiring_files(current_user) if show.get("ficheiros") else [],
         renewals=subscriptions.renewals_of(current_user, d) if show.get("renovacoes") else [],
-        money=finance.attention(current_user, d) if show.get("financas") else [],
+        money=money,
         deadlines=finance.next_deadlines(d) if show.get("financas") else [],
         can_sell=current_user.can("comercial", edit=True),
     )

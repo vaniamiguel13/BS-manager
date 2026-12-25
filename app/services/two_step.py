@@ -110,7 +110,7 @@ def written_key(user):
 def picture(user):
     """The image that an authenticator app reads, as SVG made here: the secret is sent to nobody."""
     issuer = settings.get(settings.COMPANY)
-    address = f"otpauth://totp/{quote(issuer)}:{quote(user.email)}?" + urlencode({'secret': written_key(user).replace(' ', ''), 'issuer': issuer}, quote_via=quote)
+    address = f"otpauth://totp/{quote(issuer, safe='')}:{quote(user.email, safe='')}?" + urlencode({'secret': written_key(user).replace(' ', ''), 'issuer': issuer}, quote_via=quote, safe='')
     return segno.make(address, error='m', micro=False).svg_inline(scale=5, border=4, light='#fff', dark='#000')
 
 

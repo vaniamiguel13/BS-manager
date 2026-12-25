@@ -165,8 +165,11 @@ def new():
     if form.submitted is not None:
         chosen = form.record("organisation_id", organisations, required=True)
         starts_on, trial_ends_on = form.day("starts_on", day - PAST, day + AHEAD), form.date("trial_ends_on")
-        if starts_on and trial_ends_on and not starts_on <= trial_ends_on <= starts_on + AHEAD:
-            form.fail("trial_ends_on", "O fim do teste não pode ser anterior ao início.")
+        if starts_on and trial_ends_on:
+            if trial_ends_on < starts_on:
+                form.fail("trial_ends_on", "O fim do teste não pode ser anterior ao início.")
+            elif trial_ends_on > starts_on + AHEAD:
+                form.fail("trial_ends_on", "Indique uma data entre {first} e {last}.", first=starts_on.strftime("%d/%m/%Y"), last=(starts_on + AHEAD).strftime("%d/%m/%Y"))
         conditions, terms = _read_conditions(form), _read_terms(form, plans)
         if form.accepted():
             organisation = active(chosen.id)

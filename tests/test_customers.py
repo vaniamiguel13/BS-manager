@@ -765,3 +765,22 @@ def test_skipped_repeating_meeting_is_not_counted_as_contact_and_old_ended_serie
         assert customer_service.last_contacts([skipped_org, ended_org]) == {ended_org: date(2024, 1, 22)}
         quiet_ids = {org.id for org in customer_service.search(state="paradas").all()}
         assert skipped_org in quiet_ids
+
+
+def test_reassigning_completed_follow_up_does_not_notify_new_assignee(sales):
+    from app.models import Notification
+
+    app, ids = sales
+    worker = login(app)
+    org_id = create(worker, name="Clinica Passo Feito")
+    assert worker.post(f"/organizacoes/{org_id}/passos/novo", data={
+        "title": "Enviar minuta", "due_on": str(today()), "assignee_id": ids["worker"],
+    }).status_code == 302
+    with app.app_context():
+        step_id = FollowUp.query.filter_by(organisation_id=org_id).one().id
+    assert worker.post(f"/organizacoes/passos/{step_id}/concluir", data={"version": version(app, FollowUp, step_id)}).status_code == 302
+    assert worker.post(f"/organizacoes/passos/{step_id}/editar", data={
+        "title": "Enviar minuta", "due_on": str(today()), "assignee_id": ids["admin"], "version": version(app, FollowUp, step_id),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"step-given:{step_id}").count() == 0

@@ -695,3 +695,38 @@ def test_rescheduling_in_window_renewal_or_late_charge_settles_old_notices(shop)
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{trial_id}:2026-03-20:")).count() == 0
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"charge-late:{late_id}:{old_due}", read_at=None).count() == 0
+
+
+def test_new_trial_too_far_in_future_shows_range_error_and_dashboard_avoids_post_commit_reloads(shop):
+    from sqlalchemy import event as sa_event
+    from app.models import Task
+
+    app, ids, plan_id, org_id = shop
+    sales, admin = login(app), login(app, "admin")
+    # Trial end > 3 years after start should show a range message, not "cannot be before start".
+    res = sales.post("/subscricoes/nova", data={
+        "organisation_id": org_id, "starts_on": "2026-03-01", "trial_ends_on": "2035-01-01",
+        "term_months": "12", "notice_days": "30", "payment_days": "30", **terms(plan_id),
+    })
+    assert res.status_code == 400 and "Indique uma data entre" in res.text and "anterior ao início" not in res.text
+    # Dashboard runs finance.attention() (bring_up_to_date commit) before loading ORM cards, avoiding post-commit reloads.
+    sub_id = subscribe(sales, plan_id, org_id, starts_on="2026-02-01")
+    with app.app_context():
+        for index in range(6):
+            db.session.add(Task(title=f"Tarefa Painel {index}", assignee_id=ids["admin"], created_by_id=ids["admin"], due_on=DAY, status=Task.TODO, priority="normal"))
+        db.session.get(Subscription, sub_id).charged_until = date(2026, 2, 1)
+        db.session.commit()
+    assert admin.get("/").status_code == 200  # Warm daily coming.look() once.
+    with app.app_context():
+        db.session.get(Subscription, sub_id).charged_until = date(2026, 2, 1)
+        db.session.commit()
+    queries = []
+    listener = lambda *args: queries.append(args[2])  # noqa: E731
+    with app.app_context():
+        sa_event.listen(db.engine, "before_cursor_execute", listener)
+    try:
+        assert admin.get("/").status_code == 200
+    finally:
+        with app.app_context():
+            sa_event.remove(db.engine, "before_cursor_execute", listener)
+    assert sum("FROM task " in sql for sql in queries) <= 2

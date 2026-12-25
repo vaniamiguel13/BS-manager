@@ -429,3 +429,26 @@ def test_relinking_two_step_clears_previous_recovery_codes(staff, phone):  # noq
     with app.app_context():
         user = db.session.get(User, ids["worker"])
         assert user.two_step_salt is None and user.two_step_since is None
+
+
+def test_two_step_qr_uri_escapes_slashes_in_company_name(staff, monkeypatch):  # noqa: F811
+    from app.services import settings, two_step
+
+    app, ids = staff
+    seen = []
+    real_make = two_step.segno.make
+
+    def capture(uri, *args, **kwargs):
+        seen.append(uri)
+        return real_make(uri, *args, **kwargs)
+
+    monkeypatch.setattr(two_step.segno, "make", capture)
+    with app.app_context():
+        settings.put(settings.COMPANY, "BreastScreening / AI")
+        user = db.session.get(User, ids["worker"])
+        two_step.begin(user)
+        db.session.commit()
+        assert "<svg" in two_step.picture(user)
+    assert len(seen) == 1
+    assert seen[0].startswith("otpauth://totp/BreastScreening%20%2F%20AI:worker%40example.invalid?")
+    assert "issuer=BreastScreening%20%2F%20AI" in seen[0]

@@ -318,7 +318,7 @@ def edit_step(organisation_id=None, step_id=None):
                 notices.settle(f"step:{step.id}")
             elif previous_due and previous_due != step.due_on:
                 notices.settle(f"step:{step.id}:{previous_due}")
-            if step.assignee_id not in (before, current_user.id):
+            if step.done_at is None and step.assignee_id not in (before, current_user.id):
                 notices.tell([step.assignee], Notification.TASK, f"step-given:{step.id}", "{name} deu-lhe um próximo passo com {organisation}: {title}", "customers.show",
                              {"organisation_id": organisation.id, "_anchor": "passos"}, name=current_user.name, organisation=organisation.name, title=step.title)
             return done("Próximo passo guardado.", organisation.id, "passos")
