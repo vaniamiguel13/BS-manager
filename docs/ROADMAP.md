@@ -745,6 +745,13 @@ sooner.
 | GDPR anonymisation of task `@mentions`, Portuguese NIF ASCII validation and admin email regex parity | Updated `personal.anonymise()` to scrub case- and accent-insensitive full-name `@mentions` across comments plus first-name `@mentions` on `TaskMention`-linked comments (matching `todo.mentioned()`), added `re.ASCII` to `valid_portuguese_tax_number()`, and aligned `admin.edit_user()` email validation with `forms.EMAIL` (rejecting `,`/`;`). |
 | Full 144-route Linux Chromium + WebKit populated sweeps and 7-role non-admin audit | Verified 1,400 Chromium renders (PT/EN × light/dark × 320/768/1280px) and 420 WebKit renders (320/768/1280px) with 0 overflows, 0 console/page errors, 0 duplicate IDs and 0 broken images, plus 1,141 GET requests across 7 non-admin roles with 0 HTTP 5xx and 0 view-only POST forms exposed. |
 
+### Round 48: Print-mode dark-theme isolation, team CSV template formula safety and inactive-member project guards (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Print-mode stylesheet scoping, CSV template formula neutralization, inactive-member project guards and past-date expense payment feedback | Scoped `dark-mode.css` to `media="screen"` in `base.html` so printing in dark mode keeps full contrast on paper (fixing pale `#b4c6bd` table headers), applied `csv_text()` to `admin.import_template()` cells (`+351 ...` and manager email), blocked inactive assignees from joining projects in `todo.edit()` and excluded inactive members when copying a project in `projects.edit()`, and distinguished pre-window dates from future dates in `expenses.pay()`. |
+| Print-mode (light & dark), no-JS end-to-end and official Linux Playwright browser checks | Verified 0 print-mode contrast/dark-background/overflow issues across 13 printable reports in light and dark themes, 100% no-JS workflows (login, language switch, clock-in/out, calendar, navigation, logout), and full Linux Playwright browser, responsive and business suites. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

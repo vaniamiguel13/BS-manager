@@ -695,3 +695,39 @@ def test_template_task_mentions_are_suppressed_and_hidden_on_conversion(work):
     with app.app_context():
         assert TaskMention.query.filter_by(user_id=ids["mate"]).count() == 1
         assert Notification.query.filter_by(user_id=ids["mate"]).filter(Notification.key.startswith(f"mention:{task_id}:")).count() == 0
+
+
+def test_inactive_user_is_not_added_to_project_via_task_move_or_project_copy(work):
+    from app.models import Task
+
+    app, ids = work
+    admin = login(app, "admin")
+    with app.app_context():
+        source = add_project("Origem Com Inativo", ids["worker"], ids["mate"], lead_id=ids["worker"])
+        target = add_project("Destino Ativo", ids["worker"], lead_id=ids["worker"])
+        task = Task(title="Tarefa De Inativo", assignee_id=ids["mate"], created_by_id=ids["admin"], status=Task.TODO, priority="normal")
+        db.session.add(task)
+        db.session.get(User, ids["mate"]).active = False
+        db.session.commit()
+        source_id, target_id, task_id = source.id, target.id, task.id
+    # Moving a task whose assignee is inactive into another project must not silently add them as a member.
+    res = admin.post(f"/a-fazer/{task_id}/editar", data={
+        "title": "Tarefa De Inativo", "project_id": str(target_id), "assignee_id": str(ids["mate"]), "status": Task.TODO, "priority": "normal", "version": "1",
+    })
+    assert res.status_code == 400 and "já não tem conta ativa" in res.text
+    with app.app_context():
+        assert ids["mate"] not in [member.id for member in db.session.get(Project, target_id).members]
+    # Copying a project with an inactive member only offers active members on the new project.
+    copy_page = admin.get(f"/projetos/novo?de={source_id}")
+    assert copy_page.status_code == 200 and f'value="{ids["mate"]}"' not in copy_page.text
+    refused = admin.post(f"/projetos/novo?de={source_id}", data={
+        "name": "Copia Sem Inativo", "status": Project.ACTIVE, "lead_id": str(ids["worker"]), "members": [str(ids["worker"]), str(ids["mate"])],
+    })
+    assert refused.status_code == 400
+    created = admin.post(f"/projetos/novo?de={source_id}", data={
+        "name": "Copia Sem Inativo", "status": Project.ACTIVE, "lead_id": str(ids["worker"]), "members": [str(ids["worker"])],
+    })
+    assert created.status_code == 302
+    with app.app_context():
+        copied = Project.query.filter_by(name="Copia Sem Inativo").one()
+        assert [member.id for member in copied.members] == [ids["worker"]]

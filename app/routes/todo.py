@@ -110,7 +110,9 @@ def edit(task_id=None):
         if repeats and not due_on:
             form.fail("due_on", "Indique a data da primeira vez.")
         joins = project and assignee and assignee not in project.members
-        if joins and not projects.may_manage(current_user, project):
+        if joins and not assignee.active:
+            form.fail("assignee_id", "{name} já não tem conta ativa e não pode entrar neste projeto.", name=assignee.name)
+        elif joins and not projects.may_manage(current_user, project):
             form.fail("assignee_id", "{name} não faz parte deste projeto. Peça a quem é responsável para juntar.", name=assignee.name)
         if form.accepted(task and task.version):
             message = _("Tarefa guardada.")

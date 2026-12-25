@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .. import db, files, history
-from ..csv_files import csv_response
+from ..csv_files import csv_response, csv_text
 from ..forms import EMAIL
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, Training, User, WorkSession
 from ..services import accounts, authentication, hours, leave, notices, people, personal, settings, two_step
@@ -269,4 +269,4 @@ def import_file():
 @admin_required
 def import_template():
     example = ['Ana Exemplo', 'ana@example.com', _('Investigadora'), _('Investigação'), '+351 912 345 678', current_user.email, '2026-03-01', '22', '8']
-    return csv_response('modelo-equipa', [_(name) for name in accounts.COLUMNS], [example])
+    return csv_response('modelo-equipa', [_(name) for name in accounts.COLUMNS], [[csv_text(cell) for cell in example]])

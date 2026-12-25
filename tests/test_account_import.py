@@ -87,6 +87,12 @@ def test_names_are_text_and_not_markup_or_formulas(team):  # noqa: F811
     admin = login(app, "admin")
     text = "Nome;Email\n<b>Eva</b>;eva@example.invalid\n"
     assert "&lt;b&gt;Eva" in send(admin, text).text and "<b>Eva" not in send(admin, text).text
+    template = admin.get("/admin/utilizadores/importar/modelo").text
+    assert ";'+351 912 345 678;" in template and ";+351 912 345 678;" not in template
+    assert confirm(admin, template).status_code == 302
+    with app.app_context():
+        ana = User.query.filter_by(email="ana@example.com").one()
+        assert ana.record.phone == "+351 912 345 678"
 
 
 def test_the_same_file_confirmed_twice_at_once_creates_each_account_once(concurrent):  # noqa: F811

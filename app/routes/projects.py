@@ -68,7 +68,7 @@ def _source():
 def edit(project_id=None):
     project, source = (project_or_404(project_id, manage=True), None) if project_id else (None, _source())
     shown = project or source
-    people = User.query.filter(db.or_(User.active, User.id.in_([person.id for person in shown.members] if shown else []))).order_by(User.name).all()
+    people = User.query.filter(db.or_(User.active, User.id.in_([person.id for person in project.members] if project else []))).order_by(User.name).all()
     sells, sees_value = current_user.can("comercial"), projects.sees_value(current_user)
     organisations = Organisation.query.filter(db.or_(Organisation.archived_at.is_(None), Organisation.id == (project.organisation_id if project else 0))) \
         .order_by(Organisation.name_key).with_entities(Organisation.id, Organisation.name).all() if sells else []
@@ -81,7 +81,7 @@ def edit(project_id=None):
             initial |= {"budget_hours": source.budget_hours, "description": source.description, "name": "" if source.is_template else source.name}
             if request.args.get("estado") == Project.TEMPLATE:
                 initial |= {"status": Project.TEMPLATE, "starts_on": source.starts_on or today()}
-    initial["members"] = [person.id for person in shown.members] if shown else [current_user.id]
+    initial["members"] = [person.id for person in project.members] if project else ([person.id for person in source.members if person.active] or [current_user.id]) if source else [current_user.id]
     form = Form(initial, submitted(), project and project.version)
     if form.submitted is not None:
         members, lead = form.many("members", people), form.record("lead_id", people)

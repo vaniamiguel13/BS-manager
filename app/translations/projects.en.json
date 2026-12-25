@@ -55,6 +55,7 @@
   "Tempo": "Time",
   "{worked} de {planned}": "{worked} of {planned}",
   "Indique a data da primeira vez.": "Enter the date of the first one.",
+  "{name} já não tem conta ativa e não pode entrar neste projeto.": "{name} no longer has an active account and cannot join this project.",
   "{name} não faz parte deste projeto. Peça a quem é responsável para juntar.": "{name} is not in this project. Ask its lead to add them.",
   "{name} passou a fazer parte do projeto.": "{name} is now part of the project.",
   "Apagar esta tarefa, com os comentários e a lista? As horas registadas ficam no registo de trabalho.": "Delete this task, with its comments and checklist? The hours stay in the work log.",

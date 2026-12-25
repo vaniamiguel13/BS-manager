@@ -26,7 +26,7 @@
   </script>
   {% for font in ['manrope', 'bricolage-grotesque'] %}<link rel="preload" as="font" type="font/woff2" href="{{ url_for('static', filename='brand/' ~ font ~ '.woff2') }}" crossorigin>
   {% endfor %}<link rel="stylesheet" href="{{ asset('style.css') }}">
-  <link rel="stylesheet" href="{{ asset('dark-mode.css') }}">
+  <link rel="stylesheet" href="{{ asset('dark-mode.css') }}" media="screen">
   {% block head %}{% endblock %}
 </head>
 <body class="{{ 'workspace' if current_user.is_authenticated else 'guest' }}">

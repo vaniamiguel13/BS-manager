@@ -495,3 +495,18 @@ def test_travel_claim_rejects_total_above_maximum(money):
     assert res.status_code == 400 and "O valor é demasiado alto." in res.text
     with app.app_context():
         assert Expense.query.count() == 0
+
+
+def test_expense_pay_distinguishes_old_and_future_dates(money):
+    app, _ids = money
+    client = login(app, "finance")
+    cost(client, description="Servidor", paid_on="")
+    with app.app_context():
+        item = Expense.query.one()
+        item_id, version = item.id, item.version
+    old = client.post(f"/despesas/{item_id}/pagamento", data={"version": str(version), "paid_on": "1990-01-01"}, follow_redirects=True)
+    assert "Indique uma data válida." in old.text and "não pode ser no futuro" not in old.text
+    future = client.post(f"/despesas/{item_id}/pagamento", data={"version": str(version), "paid_on": "2099-01-01"}, follow_redirects=True)
+    assert "A data não pode ser no futuro." in future.text
+    with app.app_context():
+        assert db.session.get(Expense, item_id).paid_on is None
