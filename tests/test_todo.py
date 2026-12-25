@@ -470,3 +470,41 @@ def test_viewing_task_settles_mention_bell_and_max_year_repeat_does_not_500(work
     for i in range(5):
         assert worker.post(f"/a-fazer/{t2}/comentarios", data={"body": f"Extra {i} @Mate"}).status_code == 302
     assert show_queries(f"/a-fazer/{t2}") == before_show
+
+
+@pytest.mark.parametrize("switch,elapsed,language", [(False, 1, "pt"), (True, 13, "pt"), (True, 1, "en")])
+def test_stopping_a_timer_asks_to_review_a_capped_or_forgotten_entry(work, monkeypatch, switch, elapsed, language):  # noqa: F811
+    app, ids = work
+    client = login(app)
+    first, second = (add_task(app, ids["worker"], title=name) for name in ("Rever", "Publicar"))
+    start = datetime(2026, 3, 10, 9, tzinfo=timezone.utc)
+    assert client.post(f"/a-fazer/{first}/temporizador").status_code == 302
+    with app.app_context():
+        db.session.get(Timer, ids["worker"]).started_at = start
+        if elapsed == 1:
+            db.session.add(TaskEntry(user_id=ids["worker"], task_id=first, date=DAY, title="Rever", hours=23.5))
+        db.session.commit()
+    client.set_cookie("bs_language", language)
+    _clock(monkeypatch, start + timedelta(hours=elapsed))
+    target = f"/a-fazer/{second}/temporizador" if switch else "/a-fazer/temporizador/parar"
+    response = client.post(target, follow_redirects=True)
+    with app.app_context():
+        entry = TaskEntry.query.one()
+        assert entry.task_id == first and entry.hours == (13 if elapsed == 13 else 24)
+        timer = db.session.get(Timer, ids["worker"])
+        assert (timer.task_id if timer else None) == (second if switch else None)
+        assert response.request.path == f"/tarefas/{entry.id}/editar"
+    assert f"{elapsed}h00 registados" not in response.text and f"{elapsed}h00 logged" not in response.text
+    if elapsed == 13:
+        assert "O temporizador esteve ligado 13h00. Confirme as horas." in response.text
+    else:
+        assert ("limite de 24 horas" if language == "pt" else "24-hour limit") in response.text
+    if switch:
+        assert ("A contar o tempo em «Publicar»." if language == "pt" else "Timing “Publicar”.") in response.text
+        back = f"/a-fazer/{second}"
+        assert f'name="next" value="{back}"' in response.text
+        saved = client.post(response.request.path, data={"date": DAY.isoformat(), "title": "Rever", "hours": "8", "next": back})
+        assert saved.status_code == 302 and saved.location == back
+        with app.app_context():
+            assert TaskEntry.query.one().hours == 8
+            assert db.session.get(Timer, ids["worker"]).task_id == second

@@ -88,6 +88,7 @@
   "{time} registados em «{title}».": "{time} logged on “{title}”.",
   "Passou menos de um minuto, por isso nada foi registado.": "Less than a minute passed, so nothing was logged.",
   "O temporizador já estava parado.": "The timer had already stopped.",
+  "O registo atingiu o limite de 24 horas. Reveja o total deste dia.": "The entry reached the 24-hour limit. Review the total for this day.",
   "O temporizador esteve ligado {time}. Confirme as horas.": "The timer ran for {time}. Check the hours.",
   "Horas registadas": "Logged hours",
   "Registar horas": "Log hours",

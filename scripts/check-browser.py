@@ -12,7 +12,8 @@ from datetime import timedelta
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from app import create_app,db
-from app.models import AreaAccess, User
+from app.attendance_time import utc_now
+from app.models import AreaAccess, Task, Timer, User
 from app.services import leave
 from app.utils import today
 from app.holidays import holidays
@@ -41,6 +42,10 @@ def main():
                 area={'seller':'comercial','finance':'financas','people':'pessoas'}.get(name)
                 if area:user.areas=[AreaAccess(area=area,level='editar')]
                 db.session.add(user)
+                if name.startswith('member-'):
+                    db.session.flush()
+                    task=Task(title='Trabalho anterior',created_by_id=user.id,status=Task.DOING)
+                    db.session.add(Timer(user_id=user.id,task=task,started_at=utc_now()-timedelta(hours=13)))
             db.session.commit()
             availability_user=User.query.filter_by(email='availability@example.invalid').one()
             admin=User.query.filter_by(email='admin@example.invalid').one()

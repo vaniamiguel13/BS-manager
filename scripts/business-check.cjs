@@ -323,7 +323,14 @@ async function projects(browser,page,name,phone) {
   try {
     await other.page.locator('.card').filter({hasText:'Comentários para si'}).getByRole('link',{name:task}).click();
     await other.page.getByRole('button',{name:'Contar tempo'}).click();
-    await other.page.locator('.timer-strip').waitFor();
+    await told(other.page,'Confirme as horas.');
+    await other.page.locator('.timer-strip').getByRole('link',{name:task,exact:true}).waitFor();
+    assert.equal(await other.page.locator('[name=title]').inputValue(),'Trabalho anterior');
+    await other.page.locator('[name=hours]').fill('2');
+    await capture(other.page,label+'-timer-review');
+    await other.page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(other.page,'Registo guardado.');
+    await other.page.getByRole('heading',{name:task,exact:true}).waitFor();
     await other.page.goto(base+'/calendario/');
     await other.page.locator('.timer-strip').getByRole('button',{name:'Parar'}).click();
     await told(other.page,'Passou menos de um minuto');

@@ -219,8 +219,9 @@ def add_time(user_id, task, day, hours):
     if entry is None:
         entry = TaskEntry(user_id=user_id, task=task, project_id=task.project_id, date=day, title=task.title, hours=0)
         db.session.add(entry)
-    entry.hours = min(entry.hours + hours, 24)
-    return entry
+    total = entry.hours + hours
+    entry.hours = min(total, 24)
+    return entry, total > 24
 
 
 def running(user):
@@ -231,24 +232,24 @@ def running(user):
 
 
 def stop(user):
-    """Stop the timer. Returns the work log record, or None when less than a minute passed, and the hours counted."""
+    """Return the record, elapsed hours and whether the daily entry reached its limit before the timer stopped."""
     lock_users(user.id)
     timer = db.session.get(Timer, user.id, populate_existing=True, options=(db.joinedload(Timer.task).joinedload(Task.project),))
     if timer is None:
         raise TimerError("O temporizador já estava parado.")
     minutes = round((utc_now() - timer.started_at).total_seconds() / 60)
+    entry, hours, capped = None, minutes / 60, False
     if minutes > 0:
-        day, hours = to_local(timer.started_at).date(), min(minutes / 60, 24)
+        day = to_local(timer.started_at).date()
         if trackable(user, timer.task):
-            entry = add_time(user.id, timer.task, day, hours)
+            entry, capped = add_time(user.id, timer.task, day, hours)
         else:
-            entry = TaskEntry(user_id=user.id, date=day, title=_("Tempo registado"), hours=hours)
+            capped = hours > 24
+            entry = TaskEntry(user_id=user.id, date=day, title=_("Tempo registado"), hours=min(hours, 24))
             db.session.add(entry)
-    else:
-        entry = None
     db.session.delete(timer)
     db.session.flush()
-    return entry, minutes / 60
+    return entry, hours, capped
 
 
 def start(user, task, day):

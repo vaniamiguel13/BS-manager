@@ -273,8 +273,20 @@ def delete_item(item_id):
 
 # ── Timer ──
 
-def _counted(entry, hours):
-    return _("{time} registados em «{title}».", time=format_hours(hours), title=entry.title) if entry else _("Passou menos de um minuto, por isso nada foi registado.")
+def _finish_timer(stopped, back, started=""):
+    entry, hours, capped = stopped
+    db.session.commit()
+    if entry and (hours > todo.FORGOTTEN or capped):
+        if started:
+            flash(started, "success")
+        if hours > todo.FORGOTTEN:
+            flash(_("O temporizador esteve ligado {time}. Confirme as horas.", time=format_hours(hours)), "info")
+        if capped:
+            flash("O registo atingiu o limite de 24 horas. Reveja o total deste dia.", "info")
+        return redirect(url_for("tasks.edit", task_id=entry.id, next=back))
+    counted = _("{time} registados em «{title}».", time=format_hours(hours), title=entry.title) if entry else _("Passou menos de um minuto, por isso nada foi registado.")
+    flash(" ".join(filter(None, (started, counted))), "success" if entry or started else "info")
+    return redirect(back)
 
 
 @bp.route("/<int:task_id>/temporizador", methods=["POST"])
@@ -284,7 +296,11 @@ def start_timer(task_id):
     if task.project and task.project.is_template or not task.is_open:
         abort(409)
     stopped = todo.start(current_user, task, today())
-    return done(" ".join(filter(None, (_("A contar o tempo em «{title}».", title=task.title), _counted(*stopped) if stopped else ""))), task)
+    started = _("A contar o tempo em «{title}».", title=task.title)
+    if stopped:
+        back = local_target(request.form.get("next"), url_for("todo.show", task_id=task.id))
+        return _finish_timer(stopped, back, started)
+    return done(started, task)
 
 
 @bp.route("/temporizador/parar", methods=["POST"])
@@ -292,13 +308,8 @@ def start_timer(task_id):
 def stop_timer():
     back = local_target(request.form.get("next"), url_for("todo.index"))
     try:
-        entry, hours = todo.stop(current_user)
+        stopped = todo.stop(current_user)
     except todo.TimerError as error:
         flash(str(error), "info")
         return redirect(back)
-    db.session.commit()
-    if entry and hours > todo.FORGOTTEN:
-        flash(_("O temporizador esteve ligado {time}. Confirme as horas.", time=format_hours(hours)), "info")
-        return redirect(url_for("tasks.edit", task_id=entry.id, next=back))
-    flash(_counted(entry, hours), "success" if entry else "info")
-    return redirect(back)
+    return _finish_timer(stopped, back)

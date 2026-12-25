@@ -862,6 +862,12 @@ sooner.
 | --- | --- |
 | Several costs on the same day | One lookup checks dates already occupied for each cost, including cancelled entries. A single update advances the checked dates. A day without new expenses takes three statements for one or five costs. |
 
+### Round 66: Reviewing timer entries (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Stopping or switching tasks | A timer left running for more than 12 hours opens the previous entry for review even when the next timer has started. If the daily entry would exceed 24 hours, the page explains the limit and asks for review instead of reporting the full elapsed time as logged. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
