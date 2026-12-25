@@ -14,9 +14,27 @@ from .subscriptions import same_version
 bp = Blueprint("todo", __name__, url_prefix="/a-fazer")
 
 
-def task_or_404(task_id):
-    """A task this person may open, locked while the request changes it."""
-    task = db.session.get(Task, task_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+def _lock_projects(*project_ids):
+    """Lock projects in ascending id order before locking any of their tasks, matching projects.* routes."""
+    ids = sorted({pid for pid in project_ids if pid})
+    if ids:
+        Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update().populate_existing().all()
+    return set(ids)
+
+
+def task_or_404(task_id, extra_project_id=None):
+    """A task this person may open, locked after its project while the request changes it."""
+    if request.method == "POST":
+        seen = db.session.scalar(db.select(Task.project_id).where(Task.id == task_id))
+        for _attempt in range(2):
+            locked_projects = _lock_projects(seen, extra_project_id)
+            task = db.session.get(Task, task_id, with_for_update=True, populate_existing=True) or abort(404)
+            if not task.project_id or task.project_id in locked_projects:
+                break
+            seen = task.project_id
+            db.session.rollback()
+    else:
+        task = db.session.get(Task, task_id, populate_existing=True) or abort(404)
     if not todo.sees(current_user, task):
         abort(403)
     return task
@@ -60,7 +78,13 @@ def index():
 @bp.route("/<int:task_id>/editar", methods=["GET", "POST"])
 @login_required
 def edit(task_id=None):
-    task = task_or_404(task_id) if task_id else None
+    target_project = request.form.get("project_id", type=int) if request.method == "POST" else None
+    if task_id:
+        task = task_or_404(task_id, extra_project_id=target_project)
+    else:
+        if request.method == "POST":
+            _lock_projects(target_project)
+        task = None
     offered = projects.choices(task and task.project)
     if not task and (template := db.session.get(Project, request.values.get("projeto", 0, type=int))) and template.is_template and projects.sees(current_user, template):
         offered.append(template)  # Tasks are added to a template from its own page.

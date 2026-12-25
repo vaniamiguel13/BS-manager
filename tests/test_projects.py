@@ -438,3 +438,35 @@ def test_copy_plan_clamps_extreme_date_shifts(work):
     with app.app_context():
         copied = db.session.get(Project, new_id)
         assert copied.milestones[0].due_on <= date(9999, 1, 5) and Task.query.filter_by(project_id=new_id).one().due_on <= date(9999, 1, 5)
+
+
+def test_project_member_removal_and_task_assignment_do_not_deadlock(work):
+    app, ids = work
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        task = Task(project_id=ids["portal"], title="Tarefa concorrente", assignee_id=ids["mate"], created_by_id=ids["worker"])
+        db.session.add(task)
+        db.session.commit()
+        task_id = task.id
+    clients, barrier, statuses, errors = [login(app), login(app, "admin")], threading.Barrier(2), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(
+            f"/projetos/{ids['portal']}/editar", data=project_form(ids["worker"], name="Portal", lead_id=ids["worker"], version=1)).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/a-fazer/{task_id}/editar", data={"title": "Tarefa concorrente", "project_id": ids["portal"], "assignee_id": ids["other"],
+                                                "status": "porfazer", "priority": "normal", "version": 1}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and sorted(statuses) in ([302, 302], [302, 409])

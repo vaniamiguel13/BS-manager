@@ -616,6 +616,14 @@ sooner.
 | Document confirmation and HR record settlements | Settle `document:<id>` immediately on confirmation for `next=/`, and settle resolved `lead:`, `contract:` and `probation:` alerts when HR updates a staff record. |
 | Timesheet previous-week pull, invoiced late charges and personal export null-file guard | Omit closed/inaccessible standalone project lines from `?linhas=anteriores`, exclude invoiced charges from Finance's late-subscription dashboard/daily notices so they are not double-counted against overdue invoices, and skip concurrently removed files in personal data exports. |
 
+### Round 30: PostgreSQL 17 lock-order deadlocks, schema parity, NUL-byte and accessibility audits (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Project member removal vs concurrent task edit deadlock on PostgreSQL 17 | Reproduced 6/6 deadlocks (`Project -> Task` vs `Task -> Project`) and eliminated them by locking projects in ascending ID order before locking tasks in `todo.py`, and ordering task updates by `Task.id` in `projects.py`. |
+| Invoice voiding (`release_charges`) vs concurrent subscription edit deadlock on PostgreSQL 17 | Reproduced 6/6 deadlocks (`Invoice -> Charge -> Subscription` vs `Subscription -> Charge`) and eliminated them by adding `invoices.lock_invoice()` so `invoices.*` and `finance.match_line` always lock linked subscriptions in ascending ID order before the invoice. |
+| Schema parity, NUL-byte fuzzing, dark/no-JS/WebKit and WCAG 2.2 AA sweeps | Confirmed 0 Alembic-vs-model metadata diffs on PostgreSQL 17, 0 HTTP 5xx on PostgreSQL NUL-byte probes, 0 layout/leak issues in Chromium dark/no-JS and WebKit hidden-timer sweeps, and 0 contrast/ARIA/landmark failures across 114 light+dark `axe-core` page audits (only `label-content-name-mismatch` on language buttons). |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

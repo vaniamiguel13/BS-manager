@@ -80,6 +80,19 @@ def total(found):
     return count, int(cents or 0), int(owed or 0)
 
 
+def lock_invoice(invoice_id):
+    """Lock linked subscriptions before the invoice, matching subscriptions.* and open_charge()."""
+    sub_ids = sorted({
+        sid for sid in (
+            db.session.scalar(db.select(Invoice.subscription_id).where(Invoice.id == invoice_id)),
+            *db.session.scalars(db.select(Charge.subscription_id).where(Charge.invoice_id == invoice_id)),
+        ) if sid is not None
+    })
+    if sub_ids:
+        Subscription.query.filter(Subscription.id.in_(sub_ids)).order_by(Subscription.id).with_for_update().populate_existing().all()
+    return db.session.get(Invoice, invoice_id, with_for_update=True, populate_existing=True)
+
+
 def open_charge(charge_id, lock=False):
     """A period that can still be invoiced, locked under its subscription while it is linked to an invoice."""
     charge = db.session.get(Charge, charge_id or 0)

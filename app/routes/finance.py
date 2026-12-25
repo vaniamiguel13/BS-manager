@@ -433,9 +433,13 @@ def match_line(line_id):
     if model is None or not (item_id.isascii() and item_id.isdigit() and len(item_id) < 10):
         abort(400)
     if model is Payment:
-        # Payments change under the lock of their invoice, in the same order everywhere.
-        locked(Invoice, db.get_or_404(Payment, int(item_id)).invoice_id)
-    item = locked(model, int(item_id))
+        # Payments change under the lock of their subscription and invoice, in the same order everywhere.
+        invoices.lock_invoice(db.get_or_404(Payment, int(item_id)).invoice_id) or abort(404)
+        item = locked(Payment, int(item_id))
+    elif model is Invoice:
+        item = invoices.lock_invoice(int(item_id)) or abort(404)
+    else:
+        item = locked(model, int(item_id))
     try:
         bank.match(line, kind, item, current_user, today())
     except (bank.StatementError, invoices.InvoiceError) as error:

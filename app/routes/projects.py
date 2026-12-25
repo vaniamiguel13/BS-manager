@@ -220,7 +220,7 @@ def finish_milestone(milestone_id):
 def delete_milestone(milestone_id):
     item, project = _milestone(milestone_id)
     same_version(item)
-    for task in Task.query.filter_by(milestone_id=item.id):
+    for task in Task.query.filter_by(milestone_id=item.id).order_by(Task.id):
         task.milestone_id = None
     history.record("apagou", item)
     notices.forget(f"milestone:{item.id}")

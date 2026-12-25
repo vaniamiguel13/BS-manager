@@ -29,7 +29,9 @@ def can_manage():
 
 
 def locked(invoice_id):
-    return db.session.get(Invoice, invoice_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    if request.method == "POST":
+        return invoices.lock_invoice(invoice_id) or abort(404)
+    return db.session.get(Invoice, invoice_id, populate_existing=True) or abort(404)
 
 
 def show_page(invoice):

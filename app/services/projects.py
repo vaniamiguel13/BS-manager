@@ -110,7 +110,7 @@ def set_members(project, people):
     history.touch(project)
     freed = 0
     if gone and project.id:
-        for task in Task.query.filter(Task.project_id == project.id, Task.assignee_id.in_(gone), Task.status != Task.DONE):
+        for task in Task.query.filter(Task.project_id == project.id, Task.assignee_id.in_(gone), Task.status != Task.DONE).order_by(Task.id):
             history.save(task, assignee=None)
             freed += 1
         forget_notices(project, gone)

@@ -242,6 +242,49 @@ def test_simultaneous_payments_never_pass_the_total(books):
         assert Payment.query.count() == 1 and db.session.get(Invoice, invoice_id).balance_cents == 0
 
 
+def test_voiding_invoiced_charge_and_editing_subscription_do_not_deadlock(books):
+    from app.models import Plan, Subscription, SubscriptionChange
+
+    app, ids, first, _second = books
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        plan = Plan(name="Plano Race", monthly_cents=10000)
+        sub = Subscription(organisation_id=first, term_months=12, notice_days=30, payment_days=15, charged_until=date(2026, 4, 15))
+        db.session.add_all([plan, sub])
+        db.session.flush()
+        db.session.add(SubscriptionChange(subscription_id=sub.id, action=SubscriptionChange.START, effective_on=date(2026, 1, 1),
+                                          plan_id=plan.id, quantity=1, unit_cents=10000, discount_points=0, interval="mensal",
+                                          amount_cents=10000, actor_id=ids["admin"]))
+        inv = Invoice(number="FT-RACE/1", organisation_id=first, subscription_id=sub.id, issued_on=date(2026, 2, 1), due_on=date(2026, 2, 20),
+                      net_cents=10000, vat_rate="23", vat_cents=2300, total_cents=12300)
+        db.session.add(inv)
+        db.session.flush()
+        db.session.add(Charge(subscription_id=sub.id, period_start=date(2026, 2, 1), period_end=date(2026, 2, 28),
+                              due_on=date(2026, 2, 16), amount_cents=10000, invoice_id=inv.id))
+        db.session.commit()
+        sub_id, inv_id = sub.id, inv.id
+    clients, barrier, statuses, errors = [login(app, "finance"), login(app, "admin")], threading.Barrier(2), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(f"/faturas/{inv_id}/anular", data={"version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/subscricoes/{sub_id}/editar", data={"term_months": "12", "notice_days": "30", "payment_days": "30", "version": 1}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and sorted(statuses) == [302, 302]
+
+
 # ── The customer's page ──
 
 def test_customer_page_shows_invoices_only_to_finance(books):
