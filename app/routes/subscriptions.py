@@ -45,7 +45,7 @@ def agreement(subscription_id, archived=False):
         org_id = found.organisation_id
         for _attempt in range(2):
             db.session.get(Organisation, org_id, with_for_update={"key_share": True}, populate_existing=True)
-            found = db.session.get(Subscription, subscription_id, with_for_update=True, populate_existing=True) or abort(404)
+            found = db.session.get(Subscription, subscription_id, with_for_update={"key_share": True}, populate_existing=True) or abort(404)
             if found.organisation_id == org_id:
                 break
             org_id = found.organisation_id
@@ -412,7 +412,7 @@ def plans():
 
 
 def _locked_plan(plan_id):
-    return db.session.get(Plan, plan_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    return db.session.get(Plan, plan_id, with_for_update={"key_share": True} if request.method == "POST" else None, populate_existing=True) or abort(404)
 
 
 @bp.route("/planos/novo", methods=["GET", "POST"])

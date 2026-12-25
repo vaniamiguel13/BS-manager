@@ -23,7 +23,7 @@ RECENT = 14
 
 def project_or_404(project_id, manage=False):
     """A project this person may open, or change, locked while the request changes it."""
-    project = db.session.get(Project, project_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    project = db.session.get(Project, project_id, with_for_update={"key_share": True} if request.method == "POST" else None, populate_existing=True) or abort(404)
     if not (projects.may_manage if manage else projects.sees)(current_user, project):
         abort(403)
     return project
@@ -168,7 +168,7 @@ def merge(project_id):
         # Lock both projects in ascending id order so opposite-direction merges cannot deadlock.
         other_id = request.form.get("other_id", type=int)
         ids = sorted({project_id, *([other_id] if other_id else [])})
-        rows = {item.id: item for item in Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update().populate_existing()}
+        rows = {item.id: item for item in Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update(key_share=True).populate_existing()}
         project = rows.get(project_id) or abort(404)
     else:
         project = project_or_404(project_id)

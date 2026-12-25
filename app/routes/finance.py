@@ -27,7 +27,7 @@ STATEMENT_BYTES = 1024 * 1024
 
 
 def locked(model, item_id):
-    return db.session.get(model, item_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    return db.session.get(model, item_id, with_for_update={"key_share": True} if request.method == "POST" else None, populate_existing=True) or abort(404)
 
 
 def done(message, endpoint, **values):

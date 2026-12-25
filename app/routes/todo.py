@@ -18,7 +18,7 @@ def _lock_projects(*project_ids):
     """Lock projects in ascending id order before locking any of their tasks, matching projects.* routes."""
     ids = sorted({pid for pid in project_ids if pid})
     if ids:
-        Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update().populate_existing().all()
+        Project.query.filter(Project.id.in_(ids)).order_by(Project.id).with_for_update(key_share=True).populate_existing().all()
     return set(ids)
 
 
@@ -28,7 +28,7 @@ def task_or_404(task_id, extra_project_id=None, options=()):
         seen = db.session.scalar(db.select(Task.project_id).where(Task.id == task_id))
         for _attempt in range(2):
             locked_projects = _lock_projects(seen, extra_project_id)
-            task = db.session.get(Task, task_id, with_for_update=True, populate_existing=True) or abort(404)
+            task = db.session.get(Task, task_id, with_for_update={"key_share": True}, populate_existing=True) or abort(404)
             if not task.project_id or task.project_id in locked_projects:
                 break
             seen = task.project_id

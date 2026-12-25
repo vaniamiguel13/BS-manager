@@ -91,8 +91,8 @@ def lock_invoice(invoice_id):
         ) if sid is not None
     })
     if sub_ids:
-        Subscription.query.filter(Subscription.id.in_(sub_ids)).order_by(Subscription.id).with_for_update().populate_existing().all()
-    return db.session.get(Invoice, invoice_id, with_for_update=True, populate_existing=True)
+        Subscription.query.filter(Subscription.id.in_(sub_ids)).order_by(Subscription.id).with_for_update(key_share=True).populate_existing().all()
+    return db.session.get(Invoice, invoice_id, with_for_update={"key_share": True}, populate_existing=True)
 
 
 def open_charge(charge_id, lock=False):
@@ -101,6 +101,6 @@ def open_charge(charge_id, lock=False):
     if charge is None:
         return None
     if lock:
-        db.session.get(Subscription, charge.subscription_id, with_for_update=True, populate_existing=True)
-        charge = db.session.get(Charge, charge_id, with_for_update=True, populate_existing=True)
+        db.session.get(Subscription, charge.subscription_id, with_for_update={"key_share": True}, populate_existing=True)
+        charge = db.session.get(Charge, charge_id, with_for_update={"key_share": True}, populate_existing=True)
     return charge if charge and not charge.settled else None

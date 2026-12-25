@@ -709,6 +709,13 @@ sooner.
 | Writing new records onto anonymised accounts | Blocked creating new leave requests, uploading medical leave proofs, recording/editing attendance, and saving work-log or weekly timesheet entries onto anonymised accounts (`user.anonymised_at`). |
 | Accountant ZIP post-2107 timestamps, leave map queries and 2FA linking state | Clamped `ZipInfo` timestamps in `finance.accountant_pack()` to `1980..2107` so months after 2107 do not raise `struct.error`; eager-loaded `LeaveRequest.user`/`User.record` in `leave.team_map()`; cleared `session["linking"]` once two-step confirmation succeeds. |
 
+### Round 43: Non-key parent row locks on PostgreSQL 17 and full 60-route SQL scaling sweep (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Project merge vs concurrent source-expense and budget edits on PostgreSQL 17 | Reproduced 8/8 deadlocks (`FOR UPDATE` on `project` blocking `FOR KEY SHARE` FK checks from `expense`/`budget` updates while merge reassigned child rows) and eliminated them (0/24 across 3 scenarios) by using `FOR NO KEY UPDATE` (`key_share=True`) across `Project`, `Task`, `Subscription`, `Invoice`, `Plan`, `Expense` and finance parent locks. |
+| Automated 60-route SQL query scaling sweep across Releases 1–9 | Verified all 60 GET routes stay constant-query (`0` routes growing with seeded data volume). |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

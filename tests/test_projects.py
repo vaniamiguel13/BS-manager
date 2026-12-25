@@ -560,3 +560,43 @@ def test_project_merge_keeps_zero_value_and_inherited_lead_milestone_notices(wor
         merged = db.session.get(Project, keep_id)
         assert merged.value_cents == 0 and merged.lead_id == ids["worker"]
         assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"milestone:{ms_id}:")).count() == 1
+
+
+def test_project_merge_and_editing_source_expense_or_budget_do_not_deadlock(work):
+    from app.models import Budget, Expense
+
+    app, ids = work
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+        other = add_project("Projeto Origem Race", ids["admin"])
+        exp = Expense(kind=Expense.COMPANY, person_id=ids["admin"], description="Despesa Origem", category="software",
+                      project_id=other.id, spent_on=date(2026, 3, 1), due_on=date(2026, 3, 20), total_cents=1000, vat_rate="0", vat_cents=0, status=Expense.APPROVED)
+        budget = Budget(project_id=other.id, first_on=date(2026, 1, 1), last_on=date(2026, 12, 31), amount_cents=50000)
+        db.session.add_all([exp, budget])
+        db.session.commit()
+        other_id, exp_id, budget_id = other.id, exp.id, budget.id
+    clients, barrier, statuses, errors = [login(app, "admin"), login(app, "admin"), login(app, "admin")], threading.Barrier(3), [], []
+
+    def run(fn):
+        try:
+            barrier.wait(timeout=10)
+            statuses.append(fn())
+        except Exception as exc:  # pragma: no cover
+            errors.append(exc)
+
+    threads = [
+        threading.Thread(target=run, args=(lambda: clients[0].post(
+            f"/projetos/{ids['portal']}/juntar", data={"other_id": other_id, "confirmed": "1", "version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[1].post(
+            f"/despesas/empresa/{exp_id}/editar", data={"description": "Despesa Origem Edit", "category": "software", "project_id": ids["portal"],
+                                                        "total": "10", "vat_rate": "0", "spent_on": "2026-03-01", "due_on": "2026-03-20", "version": 1}).status_code,)),
+        threading.Thread(target=run, args=(lambda: clients[2].post(
+            f"/financas/orcamentos/{budget_id}/editar", data={"scope": "projeto", "project_id": other_id, "first_on": "2026-01-01",
+                                                              "last_on": "2026-12-31", "amount": "600", "version": 1}).status_code,)),
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=20)
+    assert errors == [] and all(code in (302, 400, 409) for code in statuses)

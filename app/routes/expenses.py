@@ -30,7 +30,7 @@ def can_manage():
 
 def expense_or_404(expense_id):
     """An expense this person may see, locked while the request changes it."""
-    found = db.session.get(Expense, expense_id, with_for_update=True if request.method == "POST" else None, populate_existing=True) or abort(404)
+    found = db.session.get(Expense, expense_id, with_for_update={"key_share": True} if request.method == "POST" else None, populate_existing=True) or abort(404)
     if not expenses.sees(current_user, found):
         abort(403)
     return found
