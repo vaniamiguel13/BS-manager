@@ -145,14 +145,20 @@ def waiting(user):
     return Notification.query.filter_by(user_id=user.id, read_at=None)
 
 
-def visit(user, path):
+def visit(user, endpoint, path):
     """Opening a page reads the notifications about it. Returns how many are left."""
-    found = waiting(user).all()
+    unread = waiting(user)
+    counts = dict(unread.with_entities(Notification.endpoint, db.func.count(Notification.id)).group_by(Notification.endpoint).all())
+    if endpoint not in counts:
+        return sum(counts.values())
+    # Only the current endpoint needs a comparison of the full path and query string.
+    found = unread.filter(Notification.endpoint == endpoint).with_entities(Notification.id, Notification.endpoint, Notification.place).all()
     opened = [item.id for item in found if address(item).split("#")[0] == path]
     if opened:
         _read(Notification.id.in_(opened))
         db.session.commit()
-    return len(found) - len(opened)
+    counts[endpoint] = len(found) - len(opened)
+    return sum(counts.values())
 
 
 def recent(user):

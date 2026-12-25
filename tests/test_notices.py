@@ -655,3 +655,24 @@ def test_group_invites_and_daily_reminders_batch_preferences_and_writes(team):  
         assert {item.place["task_id"] for item in dated} == set(tasks)
         assert all(item.user_id == ids["other"] for item in dated)
         assert (len(reads), len(writes)) == (2, 2)
+
+
+def test_unread_badge_builds_only_links_for_the_current_page(team, monkeypatch):  # noqa: F811
+    app, ids = team
+    author, reader = login(app), login(app, "mate")
+    first = new_task(author, title="Primeira", assignee_id=ids["mate"])
+    second = new_task(author, title="Segunda", assignee_id=ids["mate"])
+    create_event(app, author, title="Reunião", guests=[ids["mate"]])
+    built, address = [], notices.address
+
+    def track(item):
+        built.append(item.endpoint)
+        return address(item)
+
+    monkeypatch.setattr(notices, "address", track)
+    assert "Notificações: 3 por ler" in reader.get("/perfil").text
+    assert built == []
+    assert "Notificações: 2 por ler" in reader.get(f"/a-fazer/{first}").text
+    assert built and set(built) == {"todo.show"}
+    assert "Notificações: 1 por ler" in reader.get(f"/a-fazer/{second}").text
+    assert told(app, ids["mate"]) == [("evento", "Convite de Worker: Reunião")]

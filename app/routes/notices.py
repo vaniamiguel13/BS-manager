@@ -25,7 +25,7 @@ def look():
     if request.method != "GET" or not current_user.is_authenticated or request.endpoint in (None, "static"):
         return
     coming.look(current_user, today())
-    g.unread = notices.visit(current_user, request.full_path.rstrip("?"))
+    g.unread = notices.visit(current_user, request.endpoint, request.full_path.rstrip("?"))
 
 
 @bp.app_context_processor

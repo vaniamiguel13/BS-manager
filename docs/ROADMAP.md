@@ -838,6 +838,12 @@ sooner.
 | --- | --- |
 | New administrator and promotion | `create-admin` applies the daily hours and annual leave chosen in Settings only to new accounts. Existing staff keep their individual values when promoted. |
 
+### Round 62: Unread notifications on each page (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Opening a profile with unread tasks and an invitation | The badge counts unread notifications by destination without loading their text. When the current endpoint has unread items, a second query fetches only their IDs and link details for comparison. Opening one task leaves the other task and invitation unread. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
