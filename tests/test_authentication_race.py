@@ -119,3 +119,26 @@ def test_postgres_reset_during_password_verification_revokes_pending_login(race_
     fresh = race_app.test_client()
     assert fresh.post('/login', data={'email': 'employee@example.invalid', 'password': NEW_PASSWORD}).status_code == 302
     assert fresh.get('/').status_code == 200
+
+
+def test_profile_password_change_aborts_if_account_was_reset_or_deactivated(race_app, monkeypatch):
+    client = race_app.test_client()
+    assert client.post('/login', data={'email': 'employee@example.invalid', 'password': PASSWORD}).status_code == 302
+    original = User.check_password
+
+    def reset_during_check(self, candidate):
+        ok = original(self, candidate)
+        with race_app.app_context():
+            other = User.query.filter_by(email='employee@example.invalid').one()
+            other.set_password(NEW_PASSWORD)
+            db.session.commit()
+        return ok
+
+    monkeypatch.setattr(User, 'check_password', reset_during_check)
+    response = client.post('/perfil', data={'action': 'password', 'current_password': PASSWORD,
+                                            'new_password': 'attacker-overwritten-123', 'confirm_password': 'attacker-overwritten-123'})
+    assert response.status_code == 302 and response.location.endswith('/login')
+    monkeypatch.setattr(User, 'check_password', original)
+    fresh = race_app.test_client()
+    assert fresh.post('/login', data={'email': 'employee@example.invalid', 'password': 'attacker-overwritten-123'}).status_code == 200
+    assert fresh.post('/login', data={'email': 'employee@example.invalid', 'password': NEW_PASSWORD}).status_code == 302

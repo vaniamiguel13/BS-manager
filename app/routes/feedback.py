@@ -37,7 +37,7 @@ def index():
         shown = query.filter_by(status=status)
     elif not status and current_user.is_admin:
         shown = query.filter(Feedback.status.in_(Feedback.OPEN))
-    return render_template("feedback/index.html", items=shown.order_by(Feedback.created_at.desc(), Feedback.id.desc()).all(),
+    return render_template("feedback/index.html", items=shown.options(db.joinedload(Feedback.user), db.joinedload(Feedback.reviewer)).order_by(Feedback.created_at.desc(), Feedback.id.desc()).all(),
                            status=status, statuses=Feedback.STATUSES, any_items=query.first() is not None)
 
 

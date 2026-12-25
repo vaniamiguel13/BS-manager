@@ -225,3 +225,36 @@ def test_a_comment_can_start_from_an_item(staff):  # noqa: F811
     page = client.get(link).text
     assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", page)[1] == f"{title}: " and f'name="pagina" value="/novidades?versao={release["number"]}"' in page
     assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", client.get("/comentarios/novo?sobre=9:<b>").text)[1] == ""
+
+
+def test_feedback_list_queries_stay_constant_as_authors_grow(staff):  # noqa: F811
+    from sqlalchemy import event
+    from app.models import User
+
+    app, ids = staff
+    admin = login(app, "admin")
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        engine = db.engine
+        db.session.add(Feedback(user_id=ids["worker"], kind="ideia", body="Primeira", page="/", status="feito", reply="ok", reviewer_id=ids["admin"]))
+        db.session.commit()
+
+    def count():
+        seen = []
+        listener = lambda *args: seen.append(args[2])  # noqa: E731
+        event.listen(engine, "before_cursor_execute", listener)
+        try:
+            assert admin.get("/comentarios/?estado=todos").status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    before = count()
+    with app.app_context():
+        for i in range(6):
+            extra = User(name=f"Autor {i}", email=f"autor{i}@example.invalid", password_hash="x")
+            db.session.add(extra)
+            db.session.flush()
+            db.session.add(Feedback(user_id=extra.id, kind="ideia", body=f"Ideia {i}", page="/", status="feito", reply="ok", reviewer_id=ids["admin"]))
+        db.session.commit()
+    assert count() == before

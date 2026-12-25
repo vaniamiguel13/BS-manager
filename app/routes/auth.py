@@ -87,7 +87,12 @@ def second_step():
         return redirect(url_for("auth.login", next=request.args.get("next")))
     status = 200
     if request.method == "POST":
-        valid, locked = authentication.second_step(verified, request.form.get("code", "")[:40])
+        try:
+            valid, locked = authentication.second_step(verified, request.form.get("code", "")[:40])
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash("Não foi possível iniciar sessão. Tente novamente.", "error")
+            return render_template("auth/second_step.html"), 503
         if valid:
             return _enter(verified, session.pop("second_step")["remember"])
         flash("Demasiadas tentativas falhadas. Tente novamente daqui a 15 minutos." if locked else "O código não está certo ou já foi usado. Espere pelo código seguinte.", "error")
@@ -156,11 +161,17 @@ def profile():
     if request.method == "POST":
         action = request.form.get("action")
         if action == "password":
+            stamp = current_user.session_token
             if not current_user.check_password(request.form.get("current_password", "")):
                 flash("A palavra-passe atual está incorreta.", "error")
             elif problem := _password_problem():
                 flash(problem, "error")
             else:
+                db.session.refresh(current_user, with_for_update=True)
+                if not current_user.active or current_user.session_token != stamp:
+                    db.session.rollback()
+                    logout_user()
+                    return redirect(url_for("auth.login"))
                 current_user.set_password(request.form["new_password"])
                 history.record("alterou", current_user, {"password": None})
                 db.session.commit()
@@ -175,6 +186,12 @@ def profile():
             if not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 flash("Escolha uma cor válida para o calendário.", "error")
                 return _profile(400)
+            stamp = current_user.session_token
+            db.session.refresh(current_user, with_for_update=True)
+            if not current_user.active or current_user.session_token != stamp:
+                db.session.rollback()
+                logout_user()
+                return redirect(url_for("auth.login"))
             history.save(current_user, name=name, color=color)
             db.session.commit()
             flash("Perfil atualizado.", "success")
@@ -212,7 +229,12 @@ def two_step_page():
     """Turn the second step on or off. Every change asks for the password, so an unlocked computer is not enough."""
     codes, status = None, 200
     if request.method == "POST":
+        stamp = current_user.session_token
         db.session.refresh(current_user, with_for_update=True)
+        if not current_user.active or current_user.session_token != stamp:
+            db.session.rollback()
+            logout_user()
+            return redirect(url_for("auth.login"))
         action, on = request.form.get("action"), current_user.two_step_since is not None
         allowed = action == "begin" or (_linking() if action == "confirm" else on and action in ("codes", "off"))
         if not allowed:

@@ -586,6 +586,13 @@ sooner.
 | Bank statement reconciliation queries as unmatched and matched movements grow | Batch expense, payment and open-invoice suggestions across the page into at most three SQL queries and eager-load matched payment/invoice/expense relations on `/financas/banco`. |
 | Spreadsheet safety on custom expense categories and customer tax numbers | Neutralise formula prefixes on admin-defined expense category names in `/despesas/empresa/exportar` and on customer tax numbers in `/organizacoes/exportar`. |
 
+### Round 26: Profile/2FA session-stamp races and feedback query batching (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Concurrent account reset or deactivation during profile, password or two-step updates | Lock the account row and re-verify active status and session stamp before applying profile, password or two-step changes, and handle database errors cleanly on `/login/codigo`. |
+| Feedback list queries as distinct authors and reviewers grow | Eager-load `Feedback.user` and `Feedback.reviewer` on `/comentarios/` so query count stays constant. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
