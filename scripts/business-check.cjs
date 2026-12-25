@@ -783,6 +783,9 @@ async function accounts(browser,page,engine,phone) {
     assert.match((await download).suggestedFilename(),/^os-meus-dados-.*\.zip$/);
     await own.goto(base+'/perfil');
     await capture(own,key+'-profile');
+    await own.goto(base+'/');
+    await own.locator('form[action="/picagens/entrada"] button').click();
+    await own.getByText('A trabalhar desde as',{exact:false}).waitFor();
   } finally {await colleague.close();}
 
   await page.goto(base+'/admin/utilizadores');
@@ -792,7 +795,10 @@ async function accounts(browser,page,engine,phone) {
   await page.getByRole('button',{name:'Guardar',exact:true}).click();
   await told(page,'Utilizador guardado.');
   await page.goto(base+'/gestao/dados-pessoais');
+  await page.getByText('Reveja a cópia antes de a entregar.',{exact:false}).waitFor();
   await page.locator('.entry-row',{hasText:name}).getByRole('link',{name:/Apagar os dados pessoais/}).click();
+  await page.getByRole('link',{name:'Corrigir picagem'}).waitFor();
+  await capture(page,key+'-erase');
   await page.locator('#email').fill(email);
   await page.getByRole('button',{name:'Apagar os dados pessoais',exact:true}).click();
   await told(page,'Os dados pessoais foram apagados.');

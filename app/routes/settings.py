@@ -102,4 +102,4 @@ def anonymise(user_id):
             db.session.commit()
             flash("Os dados pessoais foram apagados.", "success")
             return redirect(url_for("settings.personal_data"))
-    return render_template("settings/anonymise.html", form=form, person=person, until=until), form.status
+    return render_template("settings/anonymise.html", form=form, person=person, until=until, shift=person.open_session()), form.status

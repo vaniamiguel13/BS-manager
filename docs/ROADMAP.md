@@ -813,6 +813,13 @@ sooner.
 | --- | --- |
 | Last day and month confirmation | The last day counts. Later shifts still appear as worked time without adding scheduled hours. Editing the last day reopens a confirmation only if its hours change. Closed months keep their saved figures. |
 
+### Round 58: What remains after anonymisation (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Before erasing a record | Administrators can correct an open shift directly from the confirmation page. The page explains which mentions change, where names may remain and which text search omits. |
+| Before sharing a copy | The administrator download can include restricted references and the leaving checklist. The page distinguishes it from the employee’s own download. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -594,3 +594,29 @@ def test_personal_copy_preserves_audit_references_without_looking_up_each_record
         assert mate.post("/ferias/pedir", data={"kind": "outro", "start_date": f"2026-03-{day}", "end_date": f"2026-03-{day}", "reason": "Teste"}).status_code == 302
     assert before[:2] == (1, 1)
     assert queries_for_copy() == (4, 4, before[2])
+
+
+def test_anonymisation_warns_about_open_shift_and_limits_of_name_search(team):  # noqa: F811
+    from datetime import datetime, timezone
+
+    app, ids = team
+    admin = login(app, "admin")
+    person = ids["mate"]
+    leave_company(app, person)
+    address = f"/gestao/dados-pessoais/{person}/anonimizar"
+    assert "Reveja a cópia antes de a entregar." in pages(admin)
+    assert "Corrigir picagem" not in admin.get(address).text
+    with app.app_context():
+        shift = WorkSession(user_id=person, start=datetime(2020, 3, 1, 9, tzinfo=timezone.utc))
+        db.session.add(shift)
+        db.session.commit()
+        edit = f"/picagens/{shift.id}/editar"
+    preview = admin.get(address)
+    assert preview.status_code == 200 and f'href="{edit}"' in preview.text
+    assert "menções" in preview.text and "A pesquisa não abrange" in preview.text
+    assert admin.get(edit).status_code == 200
+    admin.set_cookie("bs_language", "en")
+    refused = admin.post(address, data={"email": "incorrect@example.invalid"})
+    assert refused.status_code == 400 and f'href="{edit}"' in refused.text
+    assert "Review the copy before sharing it." in pages(admin)
+    assert "clock-out" in refused.text and "Search does not cover" in refused.text

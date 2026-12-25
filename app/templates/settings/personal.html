@@ -18,7 +18,7 @@
 </section>
 <section class="card">
   <h2>{{ _('Quando alguém pede os seus dados') }}</h2>
-  <p>{{ _('Cada pessoa pode descarregar uma cópia no seu perfil. Também a pode criar aqui: tem o mesmo conteúdo e, além disso, a lista de saída.') }}</p>
+  <p>{{ _('Cada pessoa pode descarregar uma cópia no seu perfil. A cópia criada aqui também pode incluir a lista de saída e referências a registos a que a pessoa não tem acesso. Reveja a cópia antes de a entregar.') }}</p>
   <form method="get" action="{{ url_for('settings.copy') }}" class="inline-form"><label for="pessoa">{{ _('Pessoa') }}</label><select id="pessoa" name="pessoa">{% for person in active %}<option value="{{ person.id }}">{{ person.name }}</option>{% endfor %}</select><button class="btn btn-light">{{ _('Descarregar cópia') }}</button></form>
 </section>
 {% endblock %}

@@ -6,11 +6,13 @@
 <a class="back-link" href="{{ url_for('settings.personal_data') }}">{{ icon('back') }}{{ _('Dados pessoais') }}</a>
 <div class="page-intro"><div><h1>{{ _('Apagar os dados pessoais') }}</h1><p class="muted">{{ person.name }} · {{ _('a guardar até {date}', date=until|d) }}</p></div></div>
 <section class="card form-narrow">
+  {% if shift %}<p class="notice is-late">{{ _('Há uma picagem sem saída. Depois de apagar os dados, já não poderá indicar a hora de saída.') }}
+    <a href="{{ url_for('attendance.edit', session_id=shift.id) }}">{{ _('Corrigir picagem') }}</a></p>{% endif %}
   <h2>{{ _('O que se apaga') }}</h2>
   <p>{{ _('O nome e o email, a ficha, os documentos, a formação, os comprovativos de ausência, as notas das picagens, os motivos das ausências, as escolhas e as notificações. No histórico, o nome passa a um número.') }}</p>
   <h2>{{ _('O que fica') }}</h2>
-  <p>{{ _('As horas, as datas das ausências, o registo de trabalho e as despesas com os recibos, sem o nome. As contas pedem os recibos durante dez anos.') }}</p>
-  <p class="form-help">{{ _('Os textos que colegas escreveram não mudam.') }} <a href="{{ url_for('search.index', q=person.name) }}">{{ _('Procurar este nome na aplicação') }}</a></p>
+  <p>{{ _('As horas, as datas das ausências, o registo de trabalho e as despesas ficam associados ao número da pessoa. Os recibos mantêm-se sem alterações. As contas pedem os recibos durante dez anos.') }}</p>
+  <p class="form-help">{{ _('Nos comentários das tarefas, as menções identificadas passam a usar um número. O nome pode ficar noutros textos ou nos recibos. A pesquisa não abrange comentários, notas nem o conteúdo dos ficheiros.') }} <a href="{{ url_for('search.index', q=person.name) }}">{{ _('Procurar este nome na aplicação') }}</a></p>
   <p>{{ _('As cópias de segurança antigas ainda têm estes dados até serem substituídas.') }}</p>
   <form method="post" data-confirm="{{ _('Isto não se pode desfazer. Apagar os dados pessoais?') }}">{{ f.hidden(form) }}
     {{ f.text(form, 'email', _('Para confirmar, escreva o email: {email}', email=person.email), type='email', required=true, limit=255) }}
