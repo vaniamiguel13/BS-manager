@@ -61,6 +61,9 @@ def _value(item, attribute, names, person=None, own=False):
             return ""
     if value is not None and column.foreign_keys:
         table = next(iter(column.foreign_keys)).column.table
+        # Histories link to the number already exported in the attendance and leave tables.
+        if table.name in ("work_session", "leave_request"):
+            return value
         cache_key = ("timer_task" if own and isinstance(item, Timer) and table.name == "task" else table.name, value)
         if cache_key not in names:
             related = db.session.get(next(mapper.class_ for mapper in db.Model.registry.mappers if mapper.local_table is table), value)

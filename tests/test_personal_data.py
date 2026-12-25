@@ -564,3 +564,33 @@ def test_anonymised_person_views_omit_dead_mutation_links_and_block_edit_gets(te
 
     leave_hist_html = history_page(f"/ferias/{lv_id}/historico")
     assert f"/ferias/{lv_id}/comprovativos" not in leave_hist_html
+
+
+def test_personal_copy_preserves_audit_references_without_looking_up_each_record(audited):
+    app, ids = audited
+    admin, mate = login(app, "admin"), login(app, "mate")
+    with app.app_context():
+        engine = db.engine
+
+    def queries_for_copy():
+        seen = []
+
+        def observe(*_args):
+            seen.append(1)
+
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            rows, _ = tables(mate.get("/perfil/copia"))
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        for history, column, records in (("historico-das-picagens", "Picagem", "picagens"), ("historico-das-ausencias", "Ausência", "ausencias")):
+            assert [row[column] for row in rows[history]] == [row["Número"] for row in rows[records]]
+        return len(rows["picagens"]), len(rows["ausencias"]), len(seen)
+
+    mate.get("/perfil/copia")
+    before = queries_for_copy()
+    for day in ("16", "17", "18"):
+        assert admin.post("/picagens/nova", data={"user_id": ids["mate"], "start": f"2026-03-{day}T09:00", "end": f"2026-03-{day}T17:00", "reason": "Teste"}).status_code == 302
+        assert mate.post("/ferias/pedir", data={"kind": "outro", "start_date": f"2026-03-{day}", "end_date": f"2026-03-{day}", "reason": "Teste"}).status_code == 302
+    assert before[:2] == (1, 1)
+    assert queries_for_copy() == (4, 4, before[2])

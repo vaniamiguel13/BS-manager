@@ -800,6 +800,12 @@ sooner.
 | --- | --- |
 | Renamed and empty files | A manually preserved archive survives retention in both locations. A fresh manual file or empty archive cannot mask an overdue backup or skip the catch-up run. Cleanup removes stale temporary files while preserving unrelated hidden archives. |
 
+### Round 56: Personal data export queries (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Attendance and leave history | Audit CSVs keep the original record numbers without loading each shift or request a second time. Adding three shifts and three absences now takes the same number of queries. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
