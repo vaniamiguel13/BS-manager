@@ -101,11 +101,14 @@ def edit(task_id=None):
             else:
                 repeat_day = due_on.day
             before = task.assignee_id if task else None
+            existed = task is not None
             task = task or Task(created_by_id=current_user.id, status=Task.TODO)
             task.repeat_day = repeat_day
             history.save(task, **values)
             message += _follow(todo.move(task, status, today()))
             db.session.flush()
+            if existed:
+                todo.prune_notices(task)
             if task.assignee_id != before:
                 todo.handed(task, current_user)
             return done(message, task)

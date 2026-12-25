@@ -150,6 +150,18 @@ def handed(task, author):
         notices.tell([task.assignee], Notification.TASK, f"task:{task.id}", "{name} deu-lhe uma tarefa: {title}", "todo.show", {"task_id": task.id}, name=author.name, title=task.title)
 
 
+def prune_notices(task):
+    """Drop notifications for people who can no longer open this task, or everyone if it moved into a template."""
+    keys = (f"task:{task.id}", f"task-due:{task.id}", f"mention:{task.id}")
+    if task.project and task.project.is_template:
+        notices.forget(*keys)
+        return
+    holders = User.query.filter(User.id.in_(db.select(Notification.user_id).where(notices._about(keys)).distinct())).all()
+    gone = [person.id for person in holders if not sees(person, task)]
+    if gone:
+        notices.forget(*keys, user_ids=gone)
+
+
 # ── Comments ──
 
 def mentioned(body, people):

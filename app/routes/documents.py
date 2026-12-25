@@ -7,7 +7,7 @@ from ..attendance_time import utc_now
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import Document, DocumentEdition, DocumentReading, RecordChange, User
-from ..services import people
+from ..services import notices, people
 from ..utils import area_required
 from .customers import submitted
 from .subscriptions import same_version
@@ -112,6 +112,8 @@ def edit(document_id=None):
             if again:
                 item.read_from = number
             history.save(item, edition=number, **values)
+            if not values["needs_reading"]:
+                notices.settle(f"document:{item.id}")
             if changed:
                 db.session.add(DocumentEdition(document_id=item.id, number=number, body=body, file=stored or (latest.file if latest else None), published_by_id=current_user.id))
             return done("Documento guardado.", item)
@@ -128,4 +130,6 @@ def archive(document_id):
     same_version(item)
     history.record("reativou" if item.archived_at else "arquivou", item)
     item.archived_at = None if item.archived_at else utc_now()
+    if item.archived_at:
+        notices.forget(f"document:{item.id}")
     return done("Documento arquivado." if item.archived_at else "Documento reativado.", item)

@@ -563,6 +563,14 @@ sooner.
 | Running timer after losing access or converting a project to a template | Keep the stop control available without disclosing the task title or link, and save elapsed time as a standalone work-log entry. |
 | Weekly timesheet and work-log edits after losing task access | Display the recorded entry title instead of the updated task title, prevent copying or adding new days onto the inaccessible task, and omit it when pulling lines from the previous week. |
 
+### Round 23: Stale notices, calendar feed updates and personal data export scoping (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Task, mention, milestone and document notifications after access loss or status changes | Clear task, mention and milestone notifications when members leave a project, a projectless task is reassigned away, a project becomes a template, a project lead changes or a milestone is finished or deleted; clear document reading reminders when a document is archived or no longer requires confirmation. |
+| Self-service personal data export across restricted records | Redact organisation links without Comercial access, grant/recurring links without Finance access, and inaccessible or renamed task references in a user's own data copy while keeping full administrator exports intact. |
+| Calendar feed last-used timestamp updates | Update `CalendarFeed.last_used_at` via a conditional SQL update matching `token_hash` so concurrent feed rotation or revocation never causes ORM conflicts. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

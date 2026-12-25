@@ -7,7 +7,7 @@ from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import Milestone, Organisation, Project, RecordChange, Task, User
 from ..money import edit_money
-from ..services import expenses, projects, todo
+from ..services import expenses, notices, projects, todo
 from ..utils import admin_required, area_required, today
 from .customers import submitted
 from .subscriptions import same_version
@@ -104,8 +104,15 @@ def edit(project_id=None):
                 # Dates of a template only matter as distances from its start.
                 values["starts_on"] = values["starts_on"] or today()
             created, project = project is None, project or Project()
+            previous_lead = None if created else project.lead_id
+            previous_status = None if created else project.status
             changes, freed = projects.set_members(project, members)
             history.save(project, None if created else changes, **values)
+            if not created and values["status"] == Project.TEMPLATE and previous_status != Project.TEMPLATE:
+                projects.forget_notices(project)
+            elif not created and previous_lead and previous_lead != (lead.id if lead else None):
+                milestone_ids = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=project.id)]
+                notices.forget(*(f"milestone:{mid}" for mid in milestone_ids), user_ids=[previous_lead])
             if created and source:
                 projects.copy_plan(source, project, current_user)
             message = _("Projeto guardado.") + (" " + _("{n} tarefas ficaram sem pessoa.", n=freed) if freed else "")
@@ -203,6 +210,8 @@ def finish_milestone(milestone_id):
     item, project = _milestone(milestone_id)
     same_version(item)
     history.save(item, done_on=None if item.done_on else today())
+    if item.done_on:
+        notices.settle(f"milestone:{item.id}")
     return done("Marco concluído." if item.done_on else "Marco reaberto.", project, "marcos")
 
 
@@ -214,6 +223,7 @@ def delete_milestone(milestone_id):
     for task in Task.query.filter_by(milestone_id=item.id):
         task.milestone_id = None
     history.record("apagou", item)
+    notices.forget(f"milestone:{item.id}")
     db.session.flush()
     db.session.delete(item)
     return done("Marco apagado.", project, "marcos")

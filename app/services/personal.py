@@ -17,7 +17,7 @@ from ..models import (AreaAccess, AttendanceAudit, AttendanceRequest, CalendarFe
                       LeaveAudit, LeaveCarryover, LeaveDocument, LeaveRequest, MonthClosure, Notification, OfficeDay, Preference, ProjectMember, RecordChange, RecoveryCode, SavedFilter, SignIn,
                       StaffChecklist, StaffRecord, StaffStep, StoredFile, Task, TaskComment, TaskEntry, TaskMention, Timer, Training, User, WorkSession)
 from ..money import edit_money
-from . import authentication, notices, settings
+from . import authentication, notices, settings, todo
 from .attendance import lock_users
 from .subscriptions import add_months
 
@@ -51,14 +51,24 @@ def _columns(model):
     return [column for column in inspect(model).column_attrs if column.key not in SECRET | OLD]
 
 
-def _value(item, attribute, names):
+def _value(item, attribute, names, person=None, own=False):
     value, column = getattr(item, attribute.key), attribute.columns[0]
+    if own and value is not None:
+        if isinstance(item, Event) and attribute.key == "organisation_id" and not person.can("comercial"):
+            return ""
+        if isinstance(item, Expense) and attribute.key in ("grant_line_id", "recurring_id") and not person.can("financas"):
+            return ""
     if value is not None and column.foreign_keys:
         table = next(iter(column.foreign_keys)).column.table
-        if (table.name, value) not in names:
+        cache_key = ("timer_task" if own and isinstance(item, Timer) and table.name == "task" else table.name, value)
+        if cache_key not in names:
             related = db.session.get(next(mapper.class_ for mapper in db.Model.registry.mappers if mapper.local_table is table), value)
-            names[table.name, value] = getattr(related, "name", None) or getattr(related, "title", None) or value
-        value = names[table.name, value]
+            if own and table.name == "task":
+                allowed = todo.trackable(person, related) if isinstance(item, Timer) else bool(related and todo.sees(person, related))
+                names[cache_key] = related.title if allowed else ""
+            else:
+                names[cache_key] = getattr(related, "name", None) or getattr(related, "title", None) or value
+        value = names[cache_key]
     if value is not None and attribute.key.endswith(("_cents", "_units")):  # Kept as whole hundredths.
         return edit_money(value)
     if isinstance(value, (date, datetime)):
@@ -90,12 +100,12 @@ NAMES = {
 }
 
 
-def _table(model, items, names):
+def _table(model, items, names, person=None, own=False):
     """A header and one line for each record. Names of related records are looked up once and kept in names."""
     columns, out = _columns(model), io.StringIO()
     writer = csv.writer(out, delimiter=";")
     writer.writerow([_(label(model, column.key)) for column in columns])
-    writer.writerows([_value(item, column, names) for column in columns] for item in items)
+    writer.writerows([_value(item, column, names, person=person, own=own) for column in columns] for item in items)
     return "\N{ZERO WIDTH NO-BREAK SPACE}" + out.getvalue()
 
 
@@ -109,7 +119,10 @@ def _records(person, own):
             found = found.filter(*shown)
         elif model is Expense:
             found = found.filter(Expense.kind != Expense.COMPANY)
-        yield name, model, found.all()
+        items = found.all()
+        if own and model is Task:
+            items = [item for item in items if todo.sees(person, item)]
+        yield name, model, items
     yield "passos-das-listas", StaffStep, StaffStep.query.join(StaffStep.checklist).filter(StaffChecklist.user_id == person.id, *shown).order_by(StaffStep.id).all()
     yield "historico-das-picagens", AttendanceAudit, AttendanceAudit.query.join(WorkSession, WorkSession.id == AttendanceAudit.session_id).filter(WorkSession.user_id == person.id) \
         .order_by(AttendanceAudit.id).all()
@@ -133,7 +146,7 @@ def copy_for(person, own):
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as pack:
         for name, model, items in _records(person, own):
             if items:
-                pack.writestr(f"{_(name)}.csv", _table(model, items, names))
+                pack.writestr(f"{_(name)}.csv", _table(model, items, names, person=person, own=own))
         for folder, file_id in dict.fromkeys(_files(person)):
             stored = db.session.get(StoredFile, file_id)
             name = re.sub(r"[^\w. ()-]+", "-", stored.name)

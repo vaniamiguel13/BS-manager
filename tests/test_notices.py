@@ -355,3 +355,41 @@ def test_review_notices_follow_manager_activation_and_respect_opt_out(team):  # 
     assert admin.post(address, data=data | {"active": ""}).status_code == 302
     assert not any(kind == "decidir" for kind, _ in told(app, ids["admin"], unread=False))
     assert "Pedidos por aprovar" in admin.get("/ferias/").text
+
+
+def test_removing_project_access_template_conversion_and_milestones_clear_stale_notices(team):  # noqa: F811
+    from app.models import Milestone, Project, Task
+
+    app, ids = team
+    admin, worker = login(app, "admin"), login(app)
+    with app.app_context():
+        project = Project(name="Projeto Secreto", status=Project.ACTIVE, lead_id=ids["worker"],
+                          members=[db.session.get(User, ids["worker"]), db.session.get(User, ids["mate"])])
+        db.session.add(project)
+        db.session.flush()
+        milestone = Milestone(project_id=project.id, title="Entrega", due_on=date(2026, 3, 12))
+        db.session.add(milestone)
+        db.session.commit()
+        project_id, milestone_id = project.id, milestone.id
+    # Assign task, mention Mate, and trigger daily due/milestone reminders.
+    task_id = new_task(worker, title="Passo reservado", project_id=project_id, assignee_id=ids["mate"], due_on="2026-03-10")
+    assert worker.post(f"/a-fazer/{task_id}/comentarios", data={"body": "Olha @Mate e @Admin"}).status_code == 302
+    assert login(app, "mate").get("/").status_code == 200
+    assert worker.get("/").status_code == 200
+    assert any("Passo reservado" in text for _kind, text in told(app, ids["mate"], unread=False))
+    assert any("Entrega" in text for _kind, text in told(app, ids["worker"], unread=False))
+    # Removing Mate from the project clears Mate's task/mention notices while preserving Admin's mention.
+    assert worker.post(f"/projetos/{project_id}/editar", data={"name": "Projeto Secreto", "status": Project.ACTIVE, "lead_id": ids["worker"], "members": [ids["worker"]], "version": 1}).status_code == 302
+    assert told(app, ids["mate"], unread=False) == []
+    assert any("Passo reservado" in text for _kind, text in told(app, ids["admin"], unread=False))
+    # Finishing the milestone settles its reminder; converting the project to a template clears remaining notices.
+    assert worker.post(f"/projetos/marcos/{milestone_id}/concluir", data={"version": 1}).status_code == 302
+    assert not any("Entrega" in text for _kind, text in told(app, ids["worker"]))
+    assert worker.post(f"/projetos/{project_id}/editar", data={"name": "Projeto Secreto", "status": Project.TEMPLATE, "lead_id": ids["worker"], "members": [ids["worker"]], "version": 2}).status_code == 302
+    assert not any("Passo reservado" in text for _kind, text in told(app, ids["admin"], unread=False))
+    # Reassigning a projectless task away from Mate also clears Mate's notices.
+    solo_id = new_task(worker, title="Solo reservado", assignee_id=ids["mate"], due_on="2026-03-10")
+    assert worker.post(f"/a-fazer/{solo_id}/comentarios", data={"body": "Ver @Mate"}).status_code == 302
+    assert any("Solo reservado" in text for _kind, text in told(app, ids["mate"], unread=False))
+    assert worker.post(f"/a-fazer/{solo_id}/editar", data={"title": "Solo reservado", "status": Task.TODO, "priority": "normal", "assignee_id": ids["other"], "version": 1}).status_code == 302
+    assert not any("Solo reservado" in text for _kind, text in told(app, ids["mate"], unread=False))

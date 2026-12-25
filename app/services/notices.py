@@ -108,9 +108,16 @@ def settle_dates(user, found):
     _read(Notification.user_id == user.id, Notification.kind == Notification.DATE, Notification.key.not_in(found))
 
 
-def forget(*keys):
-    """Remove everything said about records that no longer exist."""
-    Notification.query.filter(_about(keys)).delete(synchronize_session=False)
+def forget(*keys, user_ids=None):
+    """Remove everything said about records that no longer exist or are no longer accessible."""
+    if not keys:
+        return
+    query = Notification.query.filter(_about(keys))
+    if user_ids is not None:
+        if not user_ids:
+            return
+        query = query.filter(Notification.user_id.in_(user_ids))
+    query.delete(synchronize_session=False)
 
 
 def read_all(user):

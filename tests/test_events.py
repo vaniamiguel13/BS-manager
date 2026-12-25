@@ -308,3 +308,19 @@ def test_concurrent_calendar_feed_creation_never_fails(team):  # noqa: F811
     assert together([lambda client=client: client.post("/calendario/subscrever") for client in clients]) == [200, 200, 200, 200]
     with app.app_context():
         assert CalendarFeed.query.filter_by(user_id=ids["worker"]).count() == 1
+
+
+def test_feed_owner_updates_last_used_without_clobbering_concurrent_revocation(team):  # noqa: F811
+    from app.services import events as event_service
+
+    app, ids = team
+    worker = login(app)
+    with app.app_context():
+        token = event_service.new_feed(db.session.get(User, ids["worker"]))
+        db.session.commit()
+        owner = event_service.feed_owner(token)
+        assert owner.id == ids["worker"]
+        assert db.session.get(CalendarFeed, ids["worker"]).last_used_at is not None
+    assert worker.get(f"/calendario/ics/{token}.ics").status_code == 200
+    assert worker.post("/calendario/subscrever/terminar").status_code == 302
+    assert worker.get(f"/calendario/ics/{token}.ics").status_code == 404

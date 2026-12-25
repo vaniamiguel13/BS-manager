@@ -7,7 +7,7 @@ from flask_login import current_user
 from .. import db, history
 from ..holidays import holidays, is_working_day
 from ..models import (Budget, ChecklistItem, Expense, LeaveRequest, Milestone, Project, ProjectMember, RecordChange, RecurringCost, Task, TaskEntry, User)
-from . import expenses
+from . import expenses, notices
 
 # How many weeks the workload page looks ahead.
 WEEKS = 6
@@ -86,6 +86,20 @@ def results(chosen):
 
 # ── Changes ──
 
+def forget_notices(project, user_ids=None):
+    """Remove task, mention and milestone notices for a project, for everyone or only for people who left it."""
+    if not project.id:
+        return
+    if user_ids is not None:
+        user_ids = [uid for uid, in db.session.query(User.id).filter(User.id.in_(user_ids), User.is_admin.is_(False))]
+        if not user_ids:
+            return
+    task_ids = [tid for tid, in db.session.query(Task.id).filter_by(project_id=project.id)]
+    milestone_ids = [mid for mid, in db.session.query(Milestone.id).filter_by(project_id=project.id)]
+    keys = [key for tid in task_ids for key in (f"task:{tid}", f"task-due:{tid}", f"mention:{tid}")] + [f"milestone:{mid}" for mid in milestone_ids]
+    notices.forget(*keys, user_ids=user_ids)
+
+
 def set_members(project, people):
     """Replace the people of a project. Returns {field: [before, after]} and how many tasks lost their person."""
     before, after = (", ".join(sorted(person.name for person in group)) for group in (project.members, people))
@@ -99,6 +113,7 @@ def set_members(project, people):
         for task in Task.query.filter(Task.project_id == project.id, Task.assignee_id.in_(gone), Task.status != Task.DONE):
             history.save(task, assignee=None)
             freed += 1
+        forget_notices(project, gone)
     return {"members": [before, after]}, freed
 
 

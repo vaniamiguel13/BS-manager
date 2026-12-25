@@ -137,3 +137,23 @@ def test_confirming_and_publishing_at_once_agree(concurrent):  # noqa: F811
     assert together([lambda client=client, body=body: publish(client, 1, body=body, version=1) for client, body in zip(editors, ("A", "B"))]) == [302, 409]
     with app.app_context():
         assert DocumentEdition.query.count() == 2
+
+
+def test_archiving_or_turning_off_reading_clears_document_notifications(team):  # noqa: F811
+    from test_notices import told
+
+    app, ids = team
+    hr, mate = login(app, "hr"), login(app, "mate")
+    publish(hr, title="Política temporária", body="Ler")
+    assert mate.get("/").status_code == 200
+    assert any("Política temporária" in text for _kind, text in told(app, ids["mate"]))
+    assert hr.post("/documentos/1/editar", data={"title": "Política temporária", "body": "Ler", "version": 1}).status_code == 302
+    assert not any("Política temporária" in text for _kind, text in told(app, ids["mate"]))
+    assert hr.post("/documentos/1/editar", data={"title": "Política temporária", "body": "Ler v2", "needs_reading": "1", "again": "1", "version": 2}).status_code == 302
+    with app.app_context():
+        db.session.get(User, ids["mate"]).notified_on = None
+        db.session.commit()
+    assert mate.get("/").status_code == 200
+    assert any("Política temporária" in text for _kind, text in told(app, ids["mate"], unread=False))
+    assert hr.post("/documentos/1/arquivar", data={"version": 3}).status_code == 302
+    assert not any("Política temporária" in text for _kind, text in told(app, ids["mate"], unread=False))

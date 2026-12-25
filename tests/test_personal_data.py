@@ -371,3 +371,40 @@ def test_far_future_left_on_does_not_overflow_retention(team):  # noqa: F811
     admin = login(app, "admin")
     assert admin.get("/gestao/dados-pessoais").status_code == 200
     assert admin.get("/").status_code == 200
+
+
+def test_own_data_copy_redacts_inaccessible_organisations_grants_and_tasks(team):  # noqa: F811
+    from datetime import datetime, timezone
+    from app.models import Event, Grant, GrantLine, Organisation, Project, Task, Timer
+
+    app, ids = team
+    with app.app_context():
+        org = Organisation(name="Hospital Confidencial", kind="cliente")
+        grant = Grant(name="Bolsa Privada", funder="FCT", starts_on=date(2026, 1, 1), ends_on=date(2026, 12, 31))
+        db.session.add_all([org, grant])
+        db.session.flush()
+        line = GrantLine(grant_id=grant.id, name="Rubrica Reservada", amount_cents=50000)
+        project = Project(name="Projeto Interno", status=Project.ACTIVE, lead_id=ids["worker"], members=[db.session.get(User, ids["worker"])])
+        db.session.add_all([line, project])
+        db.session.flush()
+        task = Task(project_id=project.id, title="Tarefa Confidencial Renomeada", status=Task.DONE, done_at=datetime(2026, 3, 9, 12, tzinfo=timezone.utc), created_by_id=ids["worker"], assignee_id=ids["mate"])
+        db.session.add(task)
+        db.session.flush()
+        db.session.add_all([
+            Event(title="Reunião clínica", start=datetime(2026, 3, 10, 10, tzinfo=timezone.utc), end=datetime(2026, 3, 10, 11, tzinfo=timezone.utc),
+                  created_by_id=ids["mate"], organisation_id=org.id),
+            Expense(kind=Expense.CLAIM, person_id=ids["mate"], description="Comboio", category="viagens", spent_on=date(2026, 3, 9),
+                    total_cents=2500, vat_rate="23", vat_cents=467, status=Expense.APPROVED, grant_line_id=line.id),
+            TaskEntry(user_id=ids["mate"], date=date(2026, 3, 9), project_id=project.id, task_id=task.id, title="Trabalho original", hours=1),
+            Timer(user_id=ids["mate"], task_id=task.id),
+        ])
+        db.session.commit()
+    own, _files = tables(login(app, "mate").get("/perfil/copia"))
+    own_dump = json.dumps(own, ensure_ascii=False)
+    assert "Hospital Confidencial" not in own_dump
+    assert "Rubrica Reservada" not in own_dump
+    assert "Tarefa Confidencial Renomeada" not in own_dump
+    assert "tarefas" not in own and own["registo-de-trabalho"][0]["Título"] == "Trabalho original"
+    company, _files = tables(login(app, "admin").get(f"/gestao/dados-pessoais/copia?pessoa={ids['mate']}"))
+    company_dump = json.dumps(company, ensure_ascii=False)
+    assert "Hospital Confidencial" in company_dump and "Rubrica Reservada" in company_dump and "Tarefa Confidencial Renomeada" in company_dump

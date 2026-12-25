@@ -135,11 +135,13 @@ def new_feed(user):
 
 def feed_owner(token):
     """The active person this address belongs to, if any."""
-    feed = CalendarFeed.query.join(User, User.id == CalendarFeed.user_id).filter(CalendarFeed.token_hash == _digest(token), User.active).first()
+    token_hash = _digest(token)
+    feed = CalendarFeed.query.join(User, User.id == CalendarFeed.user_id).filter(CalendarFeed.token_hash == token_hash, User.active).first()
     if feed is None:
         return None
     if feed.last_used_at is None or utc_now() - feed.last_used_at > timedelta(hours=1):
-        feed.last_used_at = utc_now()
+        db.session.execute(db.update(CalendarFeed).where(CalendarFeed.user_id == feed.user_id, CalendarFeed.token_hash == token_hash)
+                           .values(last_used_at=utc_now()).execution_options(synchronize_session=False))
         db.session.commit()
     return feed.user
 
