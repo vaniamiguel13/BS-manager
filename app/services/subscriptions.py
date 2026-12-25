@@ -103,6 +103,11 @@ def renewals_of(user, day):
 
 def sync_charges(subscription, day):
     """Make the unpaid payments match the agreement. Those received, invoiced or cancelled never change."""
+    _match_charges(subscription, day)
+    _mark_current([subscription], day)
+
+
+def _match_charges(subscription, day):
     until = day + AHEAD
     expected = {start: (end, change) for start, end, change in periods(subscription.changes, until)
                 if subscription.charges_from is None or start >= subscription.charges_from}
@@ -118,27 +123,35 @@ def sync_charges(subscription, day):
         previous_due = charge.due_on
         charge.period_end, charge.amount_cents = end, change.amount_cents
         charge.due_on = start + timedelta(days=subscription.payment_days)
+        if previous_due == charge.due_on:
+            continue
         if charge.due_on >= day:
             notices.settle(f"charge-late:{charge.id}")
-        elif previous_due and previous_due != charge.due_on:
+        elif previous_due:
             notices.settle(f"charge-late:{charge.id}:{previous_due}")
     for start, (end, change) in expected.items():
         if start not in existing:
             subscription.charges.append(Charge(period_start=start, period_end=end, amount_cents=change.amount_cents,
                                                due_on=start + timedelta(days=subscription.payment_days)))
+
+
+def _mark_current(items, day):
     db.session.flush()
     # Not a change anybody made, so it must not invalidate a form that is open.
-    db.session.execute(db.update(Subscription).where(Subscription.id == subscription.id).values(charged_until=until, version=Subscription.version)
+    ids = [item.id for item in items]
+    db.session.execute(db.update(Subscription).where(Subscription.id.in_(ids)).values(charged_until=day + AHEAD, version=Subscription.version)
                        .execution_options(synchronize_session=False))
 
 
 def bring_up_to_date(day, *, wait=False):
     """Add the payments of periods that came near since the last visit. Safe to run at the same time twice."""
-    behind = Subscription.query.filter(db.or_(Subscription.charged_until.is_(None), Subscription.charged_until < day + AHEAD)) \
-        .order_by(Subscription.id).with_for_update(skip_locked=not wait).populate_existing().all()
+    behind = Subscription.query.filter(db.or_(Subscription.charged_until.is_(None), Subscription.charged_until < day + AHEAD)).options(
+        db.selectinload(Subscription.changes), db.selectinload(Subscription.charges)
+    ).order_by(Subscription.id).with_for_update(skip_locked=not wait).populate_existing().all()
     for subscription in behind:
-        sync_charges(subscription, day)
+        _match_charges(subscription, day)
     if behind:
+        _mark_current(behind, day)
         db.session.commit()
 
 

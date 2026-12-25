@@ -850,6 +850,12 @@ sooner.
 | --- | --- |
 | First visit after several weeks away | Finance readers see reminders for overdue subscriptions and recurring bills on their first page, even when two people open Notifications together. The daily scan waits for outstanding payments and costs to be created. |
 
+### Round 64: Daily subscription checks (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A day with no new periods | The daily check loads changes and charges in batches and updates the checked date together. One and five agreements take the same number of statements. Unchanged due dates leave notifications alone, and open forms keep their versions. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

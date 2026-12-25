@@ -762,3 +762,37 @@ def test_first_finance_page_after_a_gap_includes_newly_overdue_charges_and_bills
     assert due_dates("admin") == dates
     assert admin.get("/").status_code == 200
     assert due_dates("admin") == dates
+
+
+def test_daily_check_with_no_new_periods_batches_subscriptions_and_keeps_forms_valid(shop):
+    from sqlalchemy import event
+
+    app, _, plan_id, org_id = shop
+    client = login(app)
+
+    def check_on(day):
+        seen = []
+
+        def observe(_conn, _cursor, statement, *_args):
+            seen.append(statement.split()[0])
+
+        with app.app_context():
+            event.listen(db.engine, "before_cursor_execute", observe)
+            try:
+                subscriptions.bring_up_to_date(day)
+            finally:
+                event.remove(db.engine, "before_cursor_execute", observe)
+        return seen
+
+    first = subscribe(client, plan_id, org_id)
+    opened = version(app, Subscription, first)
+    before = check_on(date(2026, 3, 11))
+    others = [subscribe(client, plan_id, org_id) for _ in range(4)]
+    after = check_on(date(2026, 3, 12))
+    with app.app_context():
+        assert {item.charged_until for item in Subscription.query} == {date(2026, 4, 12)}
+        assert {item.version for item in Subscription.query} == {opened}
+    for number in [first, *others]:
+        assert [start for start, *_ in charges(app, number)] == ["2026-03-10", "2026-04-10"]
+    assert after == before
+    assert after.count("UPDATE") == 1
