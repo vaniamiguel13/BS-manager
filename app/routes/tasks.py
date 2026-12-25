@@ -86,6 +86,8 @@ def _after_save(task):
 @login_required
 def edit(task_id=None):
     task = _get_own_or_admin(task_id) if task_id else None
+    if task and task.user.anonymised_at:
+        abort(404)
     submitted = request.form if request.method == "POST" else None
     source_id = request.args.get("de", type=int) if task is None else None
     source = _get_own_or_admin(source_id) if source_id else None
@@ -100,7 +102,7 @@ def edit(task_id=None):
         planned = None
     offered = projects.choices(*(item.project for item in (task, source, planned) if item))
     page = {"task": task, "source": source, "planned": planned, "projects": offered, "default_date": today(), "submitted": submitted,
-            "users": User.query.order_by(User.name).all() if current_user.is_admin else []}
+            "users": User.query.filter(User.anonymised_at.is_(None)).order_by(User.name).all() if current_user.is_admin else []}
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         task_date = parse_date(request.form.get("date"))

@@ -181,6 +181,19 @@ def new():
                            back=local_target(request.values.get("next"), url_for("subscriptions.index"))), form.status
 
 
+def _renewal_on(item, day):
+    found = subscriptions.renewals([item], day)
+    return found[0].on if found else None
+
+
+def _settle_renewal(item, previous_on, day):
+    current_on = _renewal_on(item, day)
+    if current_on is None:
+        notices.settle(f"renewal:{item.id}")
+    elif previous_on and previous_on != current_on:
+        notices.settle(f"renewal:{item.id}:{previous_on}")
+
+
 @bp.route("/<int:subscription_id>/editar", methods=["GET", "POST"])
 @login_required
 @area_required("comercial", edit=True)
@@ -197,11 +210,11 @@ def edit(subscription_id):
             values["trial_ends_on"] = form.day("trial_ends_on", starts_on, starts_on + AHEAD)
         if form.accepted(item.version):
             day = today()
+            previous_on = _renewal_on(item, day)
             history.save(item, **values)
             db.session.flush()
             subscriptions.sync_charges(item, day)
-            if not subscriptions.renewals([item], day):
-                notices.settle(f"renewal:{item.id}")
+            _settle_renewal(item, previous_on, day)
             return done("Condições guardadas.", item.id)
     return render_template("subscriptions/edit.html", form=form, subscription=item, in_trial=in_trial,
                            back=url_for("subscriptions.show", subscription_id=item.id)), form.status
@@ -264,13 +277,14 @@ def change(subscription_id, step):
 def undo(subscription_id):
     item = agreement(subscription_id)
     same_version(item)
+    day = today()
+    previous_on = _renewal_on(item, day)
     try:
         subscriptions.undo_last(item)
     except subscriptions.SubscriptionError as error:
         flash(str(error), "error")
         return redirect(url_for("subscriptions.show", subscription_id=item.id))
-    if not subscriptions.renewals([item], today()):
-        notices.settle(f"renewal:{item.id}")
+    _settle_renewal(item, previous_on, day)
     return done("Última alteração desfeita.", item.id)
 
 

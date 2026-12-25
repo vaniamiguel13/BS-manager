@@ -649,3 +649,19 @@ def test_closing_project_and_rescheduling_milestone_or_task_settle_stale_notices
         assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms1_id}:{ms1_due}", read_at=None).count() == 0
         assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms2_id}:{ms2_due}", read_at=None).count() == 0
         assert Notification.query.filter_by(user_id=ids["worker"], key=f"task-due:{task_id}:{task_due}", read_at=None).count() == 0
+    # Merging an open project with milestones into an already-closed project also settles the merged milestone notices.
+    with app.app_context():
+        ms3_due = DAY + timedelta(days=4)
+        p3 = add_project("Projeto Origem Aberto", ids["worker"], lead_id=ids["worker"])
+        ms3 = Milestone(project_id=p3.id, title="Marco Origem", due_on=ms3_due)
+        db.session.add(ms3)
+        db.session.get(User, ids["worker"]).notified_on = None
+        db.session.commit()
+        p3_id, ms3_id = p3.id, ms3.id
+    assert worker.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms3_id}:{ms3_due}", read_at=None).count() == 1
+        p1_ver = db.session.get(Project, p1_id).version
+    assert admin.post(f"/projetos/{p1_id}/juntar", data={"other_id": str(p3_id), "confirmed": "1", "version": str(p1_ver)}).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], key=f"milestone:{ms3_id}:{ms3_due}", read_at=None).count() == 0

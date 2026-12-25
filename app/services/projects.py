@@ -178,6 +178,8 @@ def merge(keep, other):
         db.session.execute(db.update(model).where(model.project_id == other.id).values(project_id=keep.id).execution_options(synchronize_session=False))
     if keep.is_template:
         forget_notices(keep)
+    elif keep.status == Project.CLOSED and other_milestones:
+        notices.settle(*(f"milestone:{mid}" for mid in other_milestones))
     db.session.execute(db.update(RecordChange).where(RecordChange.kind == "project", RecordChange.record_id == other.id).values(record_id=keep.id)
                        .execution_options(synchronize_session=False))
     db.session.execute(db.delete(ProjectMember).where(ProjectMember.project_id == other.id).execution_options(synchronize_session=False))

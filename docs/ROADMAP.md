@@ -724,6 +724,13 @@ sooner.
 | Closing projects and rescheduling in-window dated notices | Settled `milestone:` notices when a project is marked `concluido`, and settled superseded dated notice keys when rescheduling in-window milestones, tasks, staff contract/probation dates, company bills, grant deadlines and overdue invoices. |
 | Full Compose integration, PG17 migration/metadata parity, edge-date sample data and authenticated POST fuzzing | Verified `scripts/check-compose.py`, PG17 `head -> base -> head` with 0 Alembic metadata diffs, `sample_data.fill()` across leap-day/DST/year-end dates, 332 PT/EN sample-data GET renders and 825 authenticated PG17 POST probes (0 HTTP 5xx). |
 
+### Round 45: Subscription/closed-merge notice settlements and anonymised-account form guards (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Rescheduled subscription renewals, overdue charges and merges into closed projects | Settled superseded dated `renewal:` and `charge-late:` notices when subscription edits, undos or `payment_days` changes move the date while remaining in the alert window, and settled merged `milestone:` notices when an open project is merged into an already-closed project. |
+| Anonymised-account guards in leave preview and work-log/attendance forms | Refused leave previews and work-log entry edits/reassignments on anonymised accounts (`404`), and omitted anonymised accounts from the admin user selectors on `/tarefas/nova` and `/picagens/nova`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

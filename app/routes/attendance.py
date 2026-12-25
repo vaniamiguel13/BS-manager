@@ -300,7 +300,7 @@ def edit(session_id=None):
         if saved:
             flash('Picagem guardada com histórico.', 'success')
             return redirect(url_for('attendance.index', user=saved.user_id, mes=to_local(saved.start).strftime('%Y-%m')))
-    return render_template('attendance/edit.html', session=record, users=User.query.order_by(User.name).all(),
+    return render_template('attendance/edit.html', session=record, users=User.query.filter(User.anonymised_at.is_(None)).order_by(User.name).all(),
                            clock_change=clock_change,
                            preselected=(request.form.get('user_id', type=int) if request.method == 'POST' else request.args.get('user', type=int))), status
 

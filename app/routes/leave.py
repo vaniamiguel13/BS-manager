@@ -83,6 +83,8 @@ def create():
 def preview():
     """An informational snapshot for the employee the request is for; never reserves days."""
     user = _employee(request.form.get('user_id', type=int))
+    if user.anonymised_at:
+        return jsonify(error=_('Colaborador inválido.')), 404
     start = parse_date(request.form.get('start_date'))
     raw_end = request.form.get('end_date', '')
     end = parse_date(raw_end) if raw_end else start

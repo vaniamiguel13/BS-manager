@@ -668,3 +668,30 @@ def test_subscription_detail_and_charges_stay_constant_queries_and_undo_settles_
     seed("B", 5, 4)
     after = {path: measure(path) for path in paths}
     assert after == before
+
+
+def test_rescheduling_in_window_renewal_or_late_charge_settles_old_notices(shop):
+    from app.models import Notification
+
+    app, ids, plan_id, org_id = shop
+    sales, admin = login(app), login(app, "admin")
+    # Trial ending soon: moving trial_ends_on to another date still within 60 days settles the old dated key.
+    trial_id = subscribe(sales, plan_id, org_id, starts_on="2026-03-01", trial_ends_on="2026-03-20")
+    # Active subscription with an overdue charge: increasing payment_days while due_on stays < today settles the old charge-late key.
+    paid_id = subscribe(sales, plan_id, org_id, starts_on="2026-02-01", payment_days="10")
+    assert sales.get("/").status_code == 200
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        late = Charge.query.filter_by(subscription_id=paid_id, period_start=date(2026, 2, 1)).one()
+        late_id, old_due = late.id, late.due_on
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{trial_id}:2026-03-20:")).count() == 1
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"charge-late:{late_id}:{old_due}", read_at=None).count() == 1
+    assert sales.post(f"/subscricoes/{trial_id}/editar", data={
+        "term_months": "12", "notice_days": "30", "payment_days": "30", "charges_from": "", "note": "", "trial_ends_on": "2026-03-28", "version": version(app, Subscription, trial_id),
+    }).status_code == 302
+    assert sales.post(f"/subscricoes/{paid_id}/editar", data={
+        "term_months": "12", "notice_days": "30", "payment_days": "20", "charges_from": "", "note": "", "version": version(app, Subscription, paid_id),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{trial_id}:2026-03-20:")).count() == 0
+        assert Notification.query.filter_by(user_id=ids["admin"], key=f"charge-late:{late_id}:{old_due}", read_at=None).count() == 0

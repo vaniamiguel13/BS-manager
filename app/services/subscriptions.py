@@ -115,10 +115,13 @@ def sync_charges(subscription, day):
             subscription.charges.remove(charge)
             continue
         end, change = expected[start]
+        previous_due = charge.due_on
         charge.period_end, charge.amount_cents = end, change.amount_cents
         charge.due_on = start + timedelta(days=subscription.payment_days)
         if charge.due_on >= day:
             notices.settle(f"charge-late:{charge.id}")
+        elif previous_due and previous_due != charge.due_on:
+            notices.settle(f"charge-late:{charge.id}:{previous_due}")
     for start, (end, change) in expected.items():
         if start not in existing:
             subscription.charges.append(Charge(period_start=start, period_end=end, amount_cents=change.amount_cents,
