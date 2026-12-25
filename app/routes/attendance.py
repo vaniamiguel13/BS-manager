@@ -365,6 +365,8 @@ def review(request_id):
 @admin_required
 def delete(session_id):
     record = db.get_or_404(WorkSession, session_id)
+    if record.user.anonymised_at:
+        abort(404)
     status = 200
     if request.method == 'POST':
         try:

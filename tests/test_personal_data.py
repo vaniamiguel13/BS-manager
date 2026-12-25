@@ -455,3 +455,36 @@ def test_anonymisation_scrubs_case_accent_and_first_name_task_mentions(team):  #
         assert db.session.get(TaskComment, c_ids[0]).body == f"Ver {placeholder} e {placeholder} amanhã."
         assert db.session.get(TaskComment, c_ids[1]).body == f"Olha {placeholder}, podes confirmar?"
         assert db.session.get(TaskComment, c_ids[2]).body == "Outro @joao não ligado fica."
+
+
+def test_anonymised_records_cannot_be_voided_deleted_or_reviewed(team):  # noqa: F811
+    from datetime import datetime, timezone
+    from app.models import AttendanceRequest, WorkSession
+    from app.services import attendance_requests as proposals, leave as leave_service, weekly
+
+    app, ids = team
+    admin = login(app, "admin")
+    with app.app_context():
+        session = WorkSession(user_id=ids["mate"], start=datetime(2025, 1, 10, 9, tzinfo=timezone.utc), end=datetime(2025, 1, 10, 17, tzinfo=timezone.utc))
+        req = AttendanceRequest(user_id=ids["mate"], start=datetime(2025, 1, 11, 9, tzinfo=timezone.utc), end=datetime(2025, 1, 11, 17, tzinfo=timezone.utc), reason="Falta")
+        lv = LeaveRequest(user_id=ids["mate"], kind="ferias", start_date=date(2025, 2, 10), end_date=date(2025, 2, 10), status=LeaveRequest.PENDING, working_weekdays="0,1,2,3,4")
+        entry = TaskEntry(user_id=ids["mate"], date=date(2025, 1, 10), title="Retido", hours=2)
+        db.session.add_all([session, req, lv, entry])
+        db.session.commit()
+        session_id, req_id, lv_id, entry_id = session.id, req.id, lv.id, entry.id
+    leave_company(app, ids["mate"])
+    assert admin.post(f"/gestao/dados-pessoais/{ids['mate']}/anonimizar", data={"email": "mate@example.invalid"}).status_code == 302
+    assert admin.get(f"/picagens/{session_id}/apagar").status_code == 404
+    assert admin.post(f"/picagens/{session_id}/apagar", data={"version": "1", "reason": "Tentar"}).status_code == 404
+    assert admin.post(f"/picagens/pedidos/{req_id}/rever", data={"decision": "rejeitar", "review_note": "Nota", "version": "1"}).status_code == 404
+    assert admin.post(f"/ferias/{lv_id}/rever", data={"decision": "rejeitar", "review_note": "Nota", "version": "1"}).status_code == 404
+    assert admin.post(f"/ferias/{lv_id}/cancelar", data={"review_note": "Nota", "version": "1"}).status_code == 404
+    assert admin.post(f"/tarefas/{entry_id}/apagar").status_code == 404
+    with app.app_context():
+        admin_user = db.session.get(User, ids["admin"])
+        assert db.session.get(WorkSession, session_id).voided_at is None
+        assert db.session.get(TaskEntry, entry_id) is not None
+        assert leave_service.waiting(admin_user) == []
+        assert proposals.waiting(admin_user) == []
+        report = weekly.report(date(2026, 3, 9), admin_user, date(2026, 3, 10))
+        assert report.now.leave == 0 and report.now.corrections == 0

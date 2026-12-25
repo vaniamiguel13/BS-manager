@@ -159,6 +159,8 @@ def edit(task_id=None):
 @login_required
 def delete(task_id):
     task = _get_own_or_admin(task_id)
+    if task.user.anonymised_at:
+        abort(404)
     month = task.date.strftime("%Y-%m")
     db.session.delete(task)
     db.session.commit()

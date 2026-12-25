@@ -740,3 +740,28 @@ def test_nif_rejects_non_ascii_digits_and_admin_email_rejects_separators(sales):
     for bad in ("a@example.invalid,b@example.invalid", "a@example.invalid;b@example.invalid"):
         res = admin.post("/admin/utilizadores/novo", data={"name": "Lista", "email": bad, "vacation_days": "22", "active": "1"})
         assert res.status_code == 400
+
+
+def test_skipped_repeating_meeting_is_not_counted_as_contact_and_old_ended_series_stays_visible(sales):
+    from datetime import date, datetime, timedelta, timezone
+    from app.models import EventSkip
+    from app.services import customers as customer_service
+
+    app, ids = sales
+    client = login(app)
+    skipped_org = create(client, name="Hospital Cancelado")
+    ended_org = create(client, name="Hospital Antigo")
+    with app.app_context():
+        day = today()
+        meeting_day = day - timedelta(days=5)
+        db.session.get(Organisation, skipped_org).created_at = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        ev_skipped = Event(organisation_id=skipped_org, title="Reunião semanal", start=datetime.combine(meeting_day, datetime.min.time().replace(hour=10)),
+                           end=datetime.combine(meeting_day, datetime.min.time().replace(hour=11)), repeats="semanal", repeats_until=meeting_day, created_by_id=ids["worker"],
+                           skips=[EventSkip(day=meeting_day)])
+        ev_ended = Event(organisation_id=ended_org, title="Série antiga", start=datetime(2024, 1, 8, 10), end=datetime(2024, 1, 8, 11),
+                         repeats="semanal", repeats_until=date(2024, 1, 22), created_by_id=ids["worker"])
+        db.session.add_all([ev_skipped, ev_ended])
+        db.session.commit()
+        assert customer_service.last_contacts([skipped_org, ended_org]) == {ended_org: date(2024, 1, 22)}
+        quiet_ids = {org.id for org in customer_service.search(state="paradas").all()}
+        assert skipped_org in quiet_ids

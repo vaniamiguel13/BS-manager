@@ -12,7 +12,7 @@ def may_decide(actor, proposal):
 
 def waiting(actor):
     """Requests this person decides."""
-    found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).options(
+    found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).filter(AttendanceRequest.user.has(anonymised_at=None)).options(
         db.joinedload(AttendanceRequest.user).joinedload(User.record), db.joinedload(AttendanceRequest.session)).order_by(AttendanceRequest.id)
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == AttendanceRequest.user_id).filter(StaffRecord.manager_id == actor.id, AttendanceRequest.user.has(active=True))
@@ -77,6 +77,8 @@ def review(actor_id, proposal, decision, note, version):
     if decision not in ('aprovar', 'rejeitar') or len(note) > 500:
         raise AttendanceError('Decisão ou nota inválida.', 400)
     _lock_pending(proposal, version, actor_id)
+    if db.session.get(User, proposal.user_id, populate_existing=True).anonymised_at:
+        raise AttendanceError('Colaborador inválido.', 404)
     actor = db.session.get(User, actor_id)
     if not actor.active or not may_decide(actor, proposal):
         raise AttendanceError('Não tem permissão para rever pedidos.', 403)

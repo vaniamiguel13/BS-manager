@@ -171,6 +171,8 @@ def void(actor_id, record, version, reason):
     if not reason or len(reason) > 500:
         raise AttendanceError('Indique um motivo de anulação (até 500 caracteres).', 400)
     lock_users(record.user_id)
+    if db.session.get(User, record.user_id, populate_existing=True).anonymised_at:
+        raise AttendanceError('Colaborador inválido.', 404)
     db.session.refresh(record, with_for_update=True)
     if record.voided_at or version != record.version:
         raise AttendanceError('A picagem foi alterada. Recarregue a página.')

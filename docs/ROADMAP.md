@@ -752,6 +752,13 @@ sooner.
 | Print-mode stylesheet scoping, CSV template formula neutralization, inactive-member project guards and past-date expense payment feedback | Scoped `dark-mode.css` to `media="screen"` in `base.html` so printing in dark mode keeps full contrast on paper (fixing pale `#b4c6bd` table headers), applied `csv_text()` to `admin.import_template()` cells (`+351 ...` and manager email), blocked inactive assignees from joining projects in `todo.edit()` and excluded inactive members when copying a project in `projects.edit()`, and distinguished pre-window dates from future dates in `expenses.pay()`. |
 | Print-mode (light & dark), no-JS end-to-end and official Linux Playwright browser checks | Verified 0 print-mode contrast/dark-background/overflow issues across 13 printable reports in light and dark themes, 100% no-JS workflows (login, language switch, clock-in/out, calendar, navigation, logout), and full Linux Playwright browser, responsive and business suites. |
 
+### Round 49: Anonymised-record mutation/queue guards, skipped CRM meeting contacts and weekly/notice query batching (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Anonymised-account guards across attendance, leave and work-log mutations and pending queues | Blocked voiding (`attendance.void` / `attendance.delete`), reviewing (`attendance_requests.review`, `leave.transition`) and deleting (`tasks.delete`) records of anonymised accounts with 404, and excluded anonymised accounts from pending leave/correction queues and `weekly._now()` pending counts. |
+| Skipped repeating CRM meetings and `weekly._now()` / `coming._found()` query efficiency | Filtered `Event.repeats == ""` in `customers._contacted_since()` and `customers.last_contacts()` so skipped `EventSkip` occurrences are not counted as CRM contacts while ended historical series remain visible; reordered `finance.attention()` before `subscriptions.all_subscriptions()` in `weekly._now()` to avoid post-commit N+1 subscription reloads, and eager-loaded `Milestone.project` in `coming._found()`. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -250,3 +250,43 @@ def test_weekly_report_excludes_template_tasks_and_milestones(team):  # noqa: F8
         assert work["Tarefas criadas"] == 1
         assert work["Tarefas concluídas"] == 0
         assert work["Marcos cumpridos"] == 1
+
+
+def test_weekly_report_does_not_reload_subscriptions_after_bringing_charges_up_to_date(team):  # noqa: F811
+    from sqlalchemy import event as sa_event
+    from app.models import Charge, Organisation, Plan, Subscription, SubscriptionChange
+
+    app, ids = team
+
+    def measure(count):
+        with app.app_context():
+            db.session.query(Charge).delete()
+            db.session.query(SubscriptionChange).delete()
+            db.session.query(Subscription).delete()
+            db.session.query(Plan).delete()
+            db.session.query(Organisation).delete()
+            plan = Plan(name="Base", monthly_cents=10000)
+            db.session.add(plan)
+            db.session.flush()
+            for index in range(count):
+                org = Organisation(name=f"Clinica Semanal {index}", kind="cliente")
+                db.session.add(org)
+                db.session.flush()
+                # One behind subscription triggers bring_up_to_date()'s commit; the rest are already current.
+                sub = Subscription(organisation_id=org.id, term_months=12, notice_days=30, payment_days=30,
+                                   charged_until=date(2026, 2, 1) if index == 0 else date(2026, 5, 1))
+                sub.changes.append(SubscriptionChange(action=SubscriptionChange.START, effective_on=date(2026, 2, 1), plan=plan, interval="mensal", quantity=1, unit_cents=10000, amount_cents=10000))
+                db.session.add(sub)
+            db.session.commit()
+            admin = db.session.get(User, ids["admin"])
+            queries = []
+            listener = lambda *args: queries.append(args[2])  # noqa: E731
+            sa_event.listen(db.engine, "before_cursor_execute", listener)
+            try:
+                report = weekly.report(date(2026, 3, 9), admin, date(2026, 3, 10))
+            finally:
+                sa_event.remove(db.engine, "before_cursor_execute", listener)
+            assert report.now.yearly == count * 120000
+            return sum("FROM subscription " in sql or "FROM subscription_change " in sql for sql in queries)
+
+    assert measure(2) == measure(6)

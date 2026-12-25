@@ -113,7 +113,7 @@ def may_decide(actor, record):
 
 def waiting(actor):
     """Pending requests this person decides or, for the medical leave of their team, only needs to know about."""
-    found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).options(db.joinedload(LeaveRequest.user).joinedload(User.record)).order_by(LeaveRequest.start_date, LeaveRequest.id)
+    found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).filter(LeaveRequest.user.has(anonymised_at=None)).options(db.joinedload(LeaveRequest.user).joinedload(User.record)).order_by(LeaveRequest.start_date, LeaveRequest.id)
     if not actor.is_admin:
         found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id, LeaveRequest.user.has(active=True))
     return found.all()
@@ -182,6 +182,8 @@ def transition(actor, record, action, note='', version=None):
     if action not in ('aprovar', 'rejeitar', 'cancelar') or len(note) > 500:
         raise LeaveError('Decisão ou nota inválida.')
     lock_users(record.user_id, reviewer_id=actor.id)
+    if db.session.get(User, record.user_id, populate_existing=True).anonymised_at:
+        raise LeaveError('Colaborador inválido.', 404)
     db.session.refresh(record, with_for_update=True)
     if not actor.active or (action != 'cancelar' and not may_decide(actor, record)):
         raise LeaveError('Não tem permissão para rever pedidos.', 403)

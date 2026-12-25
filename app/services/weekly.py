@@ -116,13 +116,15 @@ def _money(first, following):
 # ── What waits now ──
 
 def _now(reader, day):
+    money = finance.attention(reader, day)
     sales = customers.report(day, day)
     subs = subscriptions.all_subscriptions()
     return SimpleNamespace(
-        leave=LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).count(), corrections=AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).count(),
+        leave=LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).filter(LeaveRequest.user.has(anonymised_at=None)).count(),
+        corrections=AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).filter(AttendanceRequest.user.has(anonymised_at=None)).count(),
         late_tasks=_count(Task.id, Task.status != Task.DONE, Task.due_on < day, ~Task.project.has(Project.status == Project.TEMPLATE)), open=sales["open"], late_sales=sales["late"],
         yearly=sum(subscriptions.yearly_on(item, day) for item in subs),
-        money=finance.attention(reader, day), deadlines=finance.next_deadlines(day, AHEAD.days), alerts=people.alerts(day),
+        money=money, deadlines=finance.next_deadlines(day, AHEAD.days), alerts=people.alerts(day),
         renewals=[item for item in subscriptions.renewals(subs, day) if item.days <= 30],
         milestones=Milestone.query.join(Milestone.project).filter(Project.status.in_(Project.OPEN_STATES), Milestone.done_on.is_(None), Milestone.due_on <= day + AHEAD)
         .options(db.contains_eager(Milestone.project)).order_by(Milestone.due_on, Milestone.id).all())

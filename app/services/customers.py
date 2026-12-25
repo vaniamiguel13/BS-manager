@@ -31,18 +31,31 @@ def _contacted_since(moment):
         Organisation.id.in_(select(Activity.organisation_id).where(
             Activity.kind != Activity.NOTE, Activity.happened_at >= local_to_utc(moment, fold=0))),
         Organisation.id.in_(select(Event.organisation_id).where(
-            Event.organisation_id.is_not(None), Event.start >= moment, Event.start <= now())),
-        Organisation.id.in_([key for key, day in _met_again().items() if day >= moment.date()]),
+            Event.organisation_id.is_not(None), Event.repeats == "", Event.start >= moment, Event.start <= now())),
+        Organisation.id.in_(list(_met_again(since=moment.date()))),
     )
 
 
-def _met_again():
+def _met_again(ids=None, since=None):
     """{organisation: the latest day one of its repeating events took place}"""
     found, moment = {}, now()
-    for event in Event.query.filter(Event.organisation_id.is_not(None), Event.repeats != "", Event.start <= moment).options(db.selectinload(Event.skips)):
-        for item in events.occurrences(event, max(event.start.date(), moment.date() - timedelta(days=366)), moment.date() + timedelta(days=1)):
-            if item.start <= moment:
-                found[event.organisation_id] = max(item.start.date(), found.get(event.organisation_id, item.start.date()))
+    query = Event.query.filter(Event.organisation_id.is_not(None), Event.repeats != "", Event.start <= moment)
+    if ids is not None:
+        query = query.filter(Event.organisation_id.in_(ids))
+    if since is not None:
+        query = query.filter(or_(Event.repeats_until.is_(None), Event.repeats_until >= since))
+    for event in query.options(db.selectinload(Event.skips)):
+        end = min(moment.date(), event.repeats_until) if event.repeats_until else moment.date()
+        floor = max(event.start.date(), since) if since is not None else event.start.date()
+        if floor > end:
+            continue
+        window = max(floor, end - timedelta(days=366))
+        items = [item for item in events.occurrences(event, window, end + timedelta(days=1)) if item.start <= moment]
+        if not items and window > floor:
+            items = [item for item in events.occurrences(event, floor, window) if item.start <= moment]
+        if items:
+            latest = items[-1].start.date()
+            found[event.organisation_id] = max(latest, found.get(event.organisation_id, latest))
     return found
 
 
@@ -82,8 +95,8 @@ def last_contacts(ids):
     for organisation_id, moment in db.session.execute(spoken):
         found[organisation_id] = to_local(moment).date()
     met = select(Event.organisation_id, func.max(Event.start)).where(
-        Event.organisation_id.in_(ids), Event.start <= now()).group_by(Event.organisation_id)
-    again = [(key, day) for key, day in _met_again().items() if key in ids]
+        Event.organisation_id.in_(ids), Event.repeats == "", Event.start <= now()).group_by(Event.organisation_id)
+    again = list(_met_again(ids=ids).items())
     for organisation_id, day in [*((key, moment.date()) for key, moment in db.session.execute(met)), *again]:
         found[organisation_id] = max(day, found.get(organisation_id, day))
     return found
