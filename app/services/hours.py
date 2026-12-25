@@ -72,11 +72,19 @@ def between_many(people, first, following):
             elif away:
                 expected /= 2
             worked = sum((item.duration for item in intervals.get(day, [])), NONE)
-            if stored := closed.get(day.replace(day=1), {}).get(day.isoformat()):
-                expected, worked = (timedelta(seconds=value) for value in stored)
             # Today is still going on, and hours from before the first record are not missing hours.
             counts = begins is not None and begins <= day < now
-            found.append(SimpleNamespace(day=day, expected=expected if begins and day >= begins else NONE, worked=worked, intervals=intervals.get(day, []), leaves=away, holiday=holiday, counts=counts))
+            snapshot = closed.get(day.replace(day=1), {})
+            if stored := snapshot.get(day.isoformat()):
+                expected, worked = (timedelta(seconds=value) for value in stored)
+                if "_since" in snapshot:
+                    counts = snapshot["_since"] is not None and snapshot["_since"] <= day.isoformat()
+                else:
+                    # Older months only recorded durations. Expected hours always contributed to the balance.
+                    counts = bool(expected) or counts
+            elif begins is None or day < begins:
+                expected = NONE
+            found.append(SimpleNamespace(day=day, expected=expected, worked=worked, intervals=intervals.get(day, []), leaves=away, holiday=holiday, counts=counts))
             day += timedelta(days=1)
         result[user.id] = found
     return result
@@ -112,15 +120,18 @@ def year(user, number):
     """Each month of a year up to the current one, and the balance accumulated since January."""
     begins, first = counting_from(user), today().replace(year=number, month=1, day=1)
     last = min(first.replace(year=number + 1), next_month(today().replace(day=1)))
-    if begins is None or first >= last:
+    if first >= last:
         return []
     days, closures, rows, balance = between(user, first, last), of_user(user, first, last), [], NONE
     while first < last:
         following = next_month(first)
-        if begins < following:
-            values = total([item for item in days if first <= item.day < following])
+        month = [item for item in days if first <= item.day < following]
+        counted = next((item.day for item in month if item.counts), None)
+        if counted or (begins and begins < following):
+            values = total(month)
             balance += values.balance
-            rows.append(SimpleNamespace(first=first, closure=closures.get(first), accumulated=balance, **vars(values)))
+            since = min(filter(None, (begins, counted)))
+            rows.append(SimpleNamespace(first=first, since=since, closure=closures.get(first), accumulated=balance, **vars(values)))
         first = following
     return rows
 
@@ -135,6 +146,14 @@ def closure(user, first):
     return of_user(user, first, next_month(first)).get(first)
 
 
+def _pending(start, end):
+    """Moving an existing shift affects both its original and proposed dates."""
+    original = AttendanceRequest.session.has(db.and_(WorkSession.user_id == AttendanceRequest.user_id,
+                                                     WorkSession.start < end, WorkSession.end > start))
+    return db.and_(AttendanceRequest.status == AttendanceRequest.PENDING,
+                   db.or_(db.and_(AttendanceRequest.start < end, AttendanceRequest.end > start), original))
+
+
 def open_points(user, first):
     """What still has to be settled before this month can be confirmed or closed."""
     following = next_month(first)
@@ -144,7 +163,7 @@ def open_points(user, first):
         found.append(_("O mês ainda não terminou."))
     if WorkSession.query.filter(WorkSession.user_id == user.id, WorkSession.end.is_(None), WorkSession.voided_at.is_(None), WorkSession.start < end).first():
         found.append(_("Há uma picagem sem saída."))
-    if AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, AttendanceRequest.status == AttendanceRequest.PENDING, AttendanceRequest.start < end, AttendanceRequest.end > start).first():
+    if AttendanceRequest.query.filter(AttendanceRequest.user_id == user.id, _pending(start, end)).first():
         found.append(_("Há uma correção de picagem por aprovar."))
     if LeaveRequest.query.filter(LeaveRequest.user_id == user.id, LeaveRequest.status == LeaveRequest.PENDING, LeaveRequest.kind != LeaveRequest.REMOTE,
                                  LeaveRequest.start_date < following, LeaveRequest.end_date >= first).first():
@@ -170,7 +189,40 @@ def _settled(user, first, item):
 
 
 def _days(user, first):
-    return {item.day.isoformat(): [round(value.total_seconds()) for value in (item.expected, item.worked)] for item in between(user, first, next_month(first))}
+    return _snapshot(between(user, first, next_month(first)))
+
+
+def _snapshot(days):
+    snapshot = {item.day.isoformat(): [round(value.total_seconds()) for value in (item.expected, item.worked)] for item in days}
+    snapshot["_since"] = next((item.day.isoformat() for item in days if item.counts), None)
+    return snapshot
+
+
+def _changed(item, snapshot):
+    if "_since" not in item.days:
+        return item.days != {key: value for key, value in snapshot.items() if key != "_since"}
+    return item.days != snapshot
+
+
+def recheck_confirmed(user):
+    """The account or staff record changed under the person's lock."""
+    for item in MonthClosure.query.filter_by(user_id=user.id, status=MonthClosure.CONFIRMED):
+        if _changed(item, _days(user, item.month)):
+            attendance.reopen(item)
+
+
+def recheck_holidays(*changes):
+    """Recalculate confirmed hours by month, after locking the team and refreshing the holiday calendar."""
+    affected = {}
+    for item in MonthClosure.query.filter_by(status=MonthClosure.CONFIRMED).options(db.joinedload(MonthClosure.user)).populate_existing():
+        if any(day.month == item.month.month and (day.year == item.month.year or yearly and day.year < item.month.year)
+               for day, yearly in changes):
+            affected.setdefault(item.month, []).append(item)
+    for first, items in affected.items():
+        days = between_many([item.user for item in items], first, next_month(first))
+        for item in items:
+            if _changed(item, _snapshot(days[item.user_id])):
+                attendance.reopen(item)
 
 
 def _store(action, item, **values):
@@ -196,8 +248,13 @@ def close(user, first, actor, version):
     """Freeze the hours of a month. Without a confirmation it stays visible that there was none."""
     item = _current(user, first, version)
     _settled(user, first, item)
-    _store("fechou", item, status=MonthClosure.CLOSED, days=_days(user, first), closed_at=utc_now(), closed_by_id=actor.id)
+    snapshot = _days(user, first)
+    if not item.is_open and _changed(item, snapshot):
+        attendance.reopen(item)
+        return False
+    _store("fechou", item, status=MonthClosure.CLOSED, days=snapshot, closed_at=utc_now(), closed_by_id=actor.id)
     notices.settle(f"confirmed:{user.id}:{first:%Y-%m}")
+    return True
 
 
 def reopen(user, first, version):
@@ -218,7 +275,7 @@ def team(people, first):
     unclosed = set(db.session.scalars(db.select(WorkSession.user_id).where(
         WorkSession.user_id.in_(open_ids), WorkSession.end.is_(None), WorkSession.voided_at.is_(None), WorkSession.start < end).distinct())) if open_ids else set()
     pending_req = set(db.session.scalars(db.select(AttendanceRequest.user_id).where(
-        AttendanceRequest.user_id.in_(open_ids), AttendanceRequest.status == AttendanceRequest.PENDING, AttendanceRequest.start < end, AttendanceRequest.end > start).distinct())) if open_ids else set()
+        AttendanceRequest.user_id.in_(open_ids), _pending(start, end)).distinct())) if open_ids else set()
     pending_leave = set(db.session.scalars(db.select(LeaveRequest.user_id).where(
         LeaveRequest.user_id.in_(open_ids), LeaveRequest.status == LeaveRequest.PENDING, LeaveRequest.kind != LeaveRequest.REMOTE,
         LeaveRequest.start_date < following, LeaveRequest.end_date >= first).distinct())) if open_ids else set()

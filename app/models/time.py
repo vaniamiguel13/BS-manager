@@ -21,7 +21,7 @@ class MonthClosure(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
     month = db.Column(db.Date, nullable=False)  # Its first day.
     status = db.Column(db.String(20), nullable=False)
-    # {day: [expected seconds, worked seconds]}, so a later change of schedule or holidays does not rewrite it.
+    # {day: [expected seconds, worked seconds]}. New snapshots also record "_since" (first counted day or null).
     days = db.Column(db.JSON, nullable=False)
     confirmed_at = db.Column(UTCDateTime())
     closed_at = db.Column(UTCDateTime())

@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from .. import db, files, history
 from ..csv_files import csv_response
 from ..models import AreaAccess, LeaveAllowance, LeaveRequest, User, WorkSession
-from ..services import accounts, authentication, leave, notices, people, settings, two_step
+from ..services import accounts, authentication, hours, leave, notices, people, settings, two_step
 from ..utils import admin_required, full_url, parse_date, parse_hours, today
 from .customers import IMPORT_BYTES, read_import
 
@@ -164,6 +164,8 @@ def edit_user(user_id=None):
                         notices.reassign_reviews(user)
                         for member in people.team(user):
                             notices.reassign_reviews(member)
+                if before and ('daily_minutes' in changed or 'working_weekdays' in changed):
+                    hours.recheck_confirmed(user)
                 still_open = None if active else user.open_session()
                 db.session.commit()
                 if user.id == current_user.id and user.session_token != stamp:

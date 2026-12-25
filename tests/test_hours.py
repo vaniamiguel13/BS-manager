@@ -364,3 +364,96 @@ def test_out_of_range_months_overnight_to_confirm_and_nonnegative_breaks(team): 
             SimpleNamespace(start=t0 + timedelta(hours=2), end=t0 + timedelta(hours=4), session=SimpleNamespace(break_after=False)),
         ]
         assert hours.break_time(overlapping) == timedelta()
+
+
+def test_a_closed_month_keeps_its_counted_days_when_the_hire_date_changes(february):
+    app, ids = february
+    with app.app_context():
+        person = db.session.get(User, ids["mate"])
+        person.record.starts_on = date(2026, 2, 10)
+        db.session.commit()
+        before = hours.total(hours.between(person, FEBRUARY, MARCH))
+    assert login(app, "admin").post("/picagens/folha/fechar", data=month_form(user=ids["mate"])).status_code == 302
+    with app.app_context():
+        person = db.session.get(User, ids["mate"])
+        person.record.starts_on = FEBRUARY
+        db.session.commit()
+        assert hours.total(hours.between(person, FEBRUARY, MARCH)) == before
+
+
+def test_a_hire_date_change_only_resets_a_confirmation_if_hours_change(february):
+    from test_people import record_form
+
+    app, ids = february
+    admin, mate = login(app, "admin"), login(app, "mate")
+    assert mate.post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    for version, starts_on, expected in [(1, "2026-01-01", MonthClosure.CONFIRMED), (2, "2026-02-05", MonthClosure.OPEN)]:
+        form = record_form(version=version, starts_on=starts_on, manager_id=ids["worker"])
+        assert admin.post(f"/equipa/{ids['mate']}/ficha", data=form).status_code == 302
+        assert closing(app, ids["mate"])[0] == expected
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+def test_closing_does_not_replace_previously_confirmed_hours(february, bulk):
+    app, ids = february
+    assert login(app).post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    with app.app_context():
+        person = db.session.get(User, ids["worker"])
+        person.daily_minutes = 360
+        db.session.commit()
+    admin = login(app, "admin")
+    if bulk:
+        assert admin.post("/picagens/equipa/fechar", data=month_form()).status_code == 302
+    else:
+        form = month_form(user=ids["worker"], version=closing(app, ids["worker"])[1])
+        assert admin.post("/picagens/folha/fechar", data=form).status_code == 409
+    assert closing(app, ids["worker"])[0] == MonthClosure.OPEN
+
+
+def test_old_confirmations_can_be_closed_when_unchanged(february):
+    app, ids = february
+    assert login(app).post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    with app.app_context():
+        item = hours.closure(db.session.get(User, ids["worker"]), FEBRUARY)
+        item.days = {day: values for day, values in item.days.items() if day != "_since"}
+        db.session.commit()
+    assert login(app, "admin").post("/picagens/equipa/fechar", data=month_form()).status_code == 302
+    assert closing(app, ids["worker"])[0] == MonthClosure.CLOSED
+
+
+def test_a_pending_move_prevents_closing_either_month(february):
+    app, ids = february
+    worker, admin = login(app), login(app, "admin")
+    with app.app_context():
+        session = WorkSession.query.filter_by(user_id=ids["worker"]).order_by(WorkSession.start).first()
+        key, version = session.id, session.version
+    form = {"start": "2026-01-30T09:00", "end": "2026-01-30T17:00", "reason": "Data errada", "version": version}
+    assert worker.post(f"/picagens/{key}/pedir", data=form).status_code == 302
+    for first in (date(2026, 1, 1), FEBRUARY):
+        with app.app_context():
+            person = db.session.get(User, ids["worker"])
+            points = hours.open_points(person, first)
+            assert points == hours.team([person], first)[0].points == ["Há uma correção de picagem por aprovar."]
+        assert worker.post("/picagens/folha/confirmar", data=month_form(first)).status_code == 409
+        assert admin.post("/picagens/folha/fechar", data=month_form(first, user=ids["worker"])).status_code == 409
+
+
+def test_a_company_holiday_reopens_only_confirmations_whose_hours_changed(february):
+    app, ids = february
+    admin = login(app, "admin")
+    leave(app, ids["mate"], date(2026, 2, 4))
+    for role in ("worker", "mate"):
+        assert login(app, role).post("/picagens/folha/confirmar", data=month_form()).status_code == 302
+    assert admin.post("/picagens/folha/fechar", data=month_form(user=ids["other"])).status_code == 302
+    assert admin.post("/ferias/feriados/novo", data={"name": "Dia da empresa", "day": "2025-02-04", "yearly": "1"}).status_code == 302
+    assert closing(app, ids["worker"])[0] == MonthClosure.OPEN
+    assert closing(app, ids["mate"])[0] == MonthClosure.CONFIRMED
+    assert closing(app, ids["other"])[0] == MonthClosure.CLOSED
+    with app.app_context():
+        item = CompanyHoliday.query.one()
+        key, version = item.id, item.version
+    assert admin.post(f"/ferias/feriados/{key}", data={"name": "Dia da empresa", "day": "2026-02-05", "version": version}).status_code == 302
+    assert closing(app, ids["mate"])[0] == MonthClosure.OPEN
+    assert login(app).post("/picagens/folha/confirmar", data=month_form(version=closing(app, ids["worker"])[1])).status_code == 302
+    assert admin.post(f"/ferias/feriados/{key}/apagar", data={"version": version + 1}).status_code == 302
+    assert closing(app, ids["worker"])[0] == MonthClosure.OPEN

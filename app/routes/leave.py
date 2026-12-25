@@ -10,7 +10,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from .. import db, files, history as changes, holidays as calendar
 from ..forms import Form
 from ..models import CompanyHoliday, LeaveAudit, LeaveCarryover, LeaveDocument, LeaveRequest, RecordChange, User
-from ..services import leave as operations, people, settings
+from ..services import hours, leave as operations, people, settings
 from ..services.attendance import lock_users
 from ..utils import admin_required, format_days, parse_date, today
 from .customers import submitted
@@ -246,6 +246,8 @@ def _holidays(limit_form=None):
 @login_required
 @admin_required
 def edit_holiday(holiday_id=None):
+    if request.method == 'POST':
+        people.lock_team()
     item = (db.session.get(CompanyHoliday, holiday_id, with_for_update=True if request.method == 'POST' else None, populate_existing=True) or abort(404)) if holiday_id else None
     form = Form({'name': item.name, 'day': item.day, 'yearly': item.yearly} if item else {'yearly': True}, submitted(), item and item.version)
     if form.submitted is not None:
@@ -254,9 +256,12 @@ def edit_holiday(holiday_id=None):
         if clash and not (item and calendar.in_year(item, values['day'].year) == values['day']):
             form.fail('day', 'Este dia já é feriado: {name}.', name=_(clash))
         if form.accepted(item and item.version):
+            previous = [(item.day, item.yearly)] if item else []
             changes.save(item or CompanyHoliday(), **values)
-            db.session.commit()
+            db.session.flush()
             calendar.forget()
+            hours.recheck_holidays(*previous, (values['day'], values['yearly']))
+            db.session.commit()
             flash('Feriado guardado.', 'success')
             return redirect(url_for('leave.holidays', ano=values['day'].year))
     return render_template('form.html', form=form, part='leave/_holiday.html', heading=_('Editar feriado') if item else _('Novo feriado'), back=url_for('leave.holidays')), form.status
@@ -266,12 +271,15 @@ def edit_holiday(holiday_id=None):
 @login_required
 @admin_required
 def delete_holiday(holiday_id):
+    people.lock_team()
     item = db.session.get(CompanyHoliday, holiday_id, with_for_update=True, populate_existing=True) or abort(404)
     same_version(item)
     changes.record('apagou', item)
     db.session.delete(item)
-    db.session.commit()
+    db.session.flush()
     calendar.forget()
+    hours.recheck_holidays((item.day, item.yearly))
+    db.session.commit()
     flash('Feriado apagado.', 'success')
     return redirect(url_for('leave.holidays', ano=request.form.get('ano', type=int)))
 

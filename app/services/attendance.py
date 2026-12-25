@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from sqlalchemy import select
 from .. import db, history
 from ..i18n import gettext as _
@@ -67,7 +69,8 @@ def reopen(item):
 
 def _days(record):
     """The first and last local day of an interval."""
-    return to_local(record.start).date(), to_local(record.end or utc_now()).date()
+    last = record.end - timedelta(microseconds=1) if record.end else utc_now()
+    return to_local(record.start).date(), to_local(last).date()
 
 
 def record_audit(record, actor_id, action, reason, before):

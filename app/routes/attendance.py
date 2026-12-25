@@ -143,10 +143,13 @@ def _settle(user, operation, message):
     """Confirm, close or reopen a month and show it again."""
     first = _month()
     try:
-        operation(first, request.form.get('version', type=int))
+        result = operation(first, request.form.get('version', type=int))
         db.session.commit()
     except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
         return _sheet(user, first, _failed(error))
+    if result is False:
+        flash('Este mês foi alterado entretanto. Veja de novo as horas antes de continuar.', 'error')
+        return _sheet(user, first, 409)
     flash(message, 'success')
     return redirect(url_for('attendance.sheet', user=user.id if user.id != current_user.id else None, mes=first.strftime('%Y-%m')))
 
@@ -183,7 +186,7 @@ def balance():
         abort(400)
     user = _selected_user()
     months = hours.year(user, number)
-    return render_template('attendance/balance.html', user=user, users=people.reviewable(current_user), year=number, months=months, zero=hours.NONE, since=hours.counting_from(user))
+    return render_template('attendance/balance.html', user=user, users=people.reviewable(current_user), year=number, months=months, zero=hours.NONE, since=months[0].since if months else None)
 
 
 @bp.route('/equipa')
@@ -216,9 +219,12 @@ def close_confirmed():
     first, closed = _month(), 0
     for user, version in [(item.user, item.version) for item in MonthClosure.query.filter_by(month=first, status=MonthClosure.CONFIRMED).order_by(MonthClosure.user_id)]:
         try:
-            hours.close(user, first, current_user, version)
+            settled = hours.close(user, first, current_user, version)
             db.session.commit()
-            closed += 1
+            if settled:
+                closed += 1
+            else:
+                flash(f"{user.name}: " + _('Este mês foi alterado entretanto. Veja de novo as horas antes de continuar.'), 'error')
         except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
             db.session.rollback()
             flash(f'{user.name}: {error}' if isinstance(error, operations.AttendanceError) else _('Conflito nas picagens. Verifique sobreposições e recarregue a página.'), 'error')
