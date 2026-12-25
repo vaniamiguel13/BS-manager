@@ -132,10 +132,10 @@ def sync_charges(subscription, day):
                        .execution_options(synchronize_session=False))
 
 
-def bring_up_to_date(day):
+def bring_up_to_date(day, *, wait=False):
     """Add the payments of periods that came near since the last visit. Safe to run at the same time twice."""
     behind = Subscription.query.filter(db.or_(Subscription.charged_until.is_(None), Subscription.charged_until < day + AHEAD)) \
-        .order_by(Subscription.id).with_for_update(skip_locked=True).populate_existing().all()
+        .order_by(Subscription.id).with_for_update(skip_locked=not wait).populate_existing().all()
     for subscription in behind:
         sync_charges(subscription, day)
     if behind:

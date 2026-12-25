@@ -14,6 +14,11 @@ def look(user, day):
     """Tell this person about today's dates, unless it was already done today."""
     if user.notified_on == day:
         return
+    if user.can("financas"):
+        # Catch-up can commit. Finish it before locking the reader and wait for concurrent
+        # fills so today's only scan includes charges and bills created after a gap.
+        subscriptions.bring_up_to_date(day, wait=True)
+        expenses.bring_up_to_date(day, wait=True)
     lock_users(user.id)
     db.session.refresh(user)
     if user.notified_on != day:

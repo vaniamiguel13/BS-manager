@@ -730,3 +730,35 @@ def test_new_trial_too_far_in_future_shows_range_error_and_dashboard_avoids_post
         with app.app_context():
             sa_event.remove(db.engine, "before_cursor_execute", listener)
     assert sum("FROM task " in sql for sql in queries) <= 2
+
+
+def test_first_finance_page_after_a_gap_includes_newly_overdue_charges_and_bills(shop, monkeypatch):
+    from app.models import Notification
+    from test_expenses import recurring_form
+
+    app, ids, plan_id, organisation_id = shop
+    admin = login(app, "admin")
+    subscribe(admin, plan_id, organisation_id, payment_days="0")
+    assert admin.post("/financas/recorrentes/nova", data=recurring_form()).status_code == 302
+    travel(monkeypatch, date(2026, 5, 20))
+
+    def due_dates(person):
+        with app.app_context():
+            return sorted(item.values["date"] for item in Notification.query.filter_by(user_id=ids[person], read_at=None)
+                          if item.key.startswith(("charge-late:", "bill:")))
+
+    dates = ["05/04/2026", "06/05/2026", "08/03/2026", "10/03/2026", "10/04/2026", "10/05/2026"]
+    if "postgresql" in app.config["SQLALCHEMY_DATABASE_URI"]:
+        from test_todo import together
+
+        with app.app_context():
+            db.session.add(AreaAccess(user_id=ids["worker"], area="financas", level="ver"))
+            db.session.commit()
+        worker = login(app)
+        assert together([lambda: admin.get("/notificacoes/"), lambda: worker.get("/notificacoes/")]) == [200, 200]
+        assert due_dates("worker") == dates
+    else:
+        assert admin.get("/notificacoes/").status_code == 200
+    assert due_dates("admin") == dates
+    assert admin.get("/").status_code == 200
+    assert due_dates("admin") == dates

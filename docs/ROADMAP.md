@@ -844,6 +844,12 @@ sooner.
 | --- | --- |
 | Opening a profile with unread tasks and an invitation | The badge counts unread notifications by destination without loading their text. When the current endpoint has unread items, a second query fetches only their IDs and link details for comparison. Opening one task leaves the other task and invitation unread. |
 
+### Round 63: Finance reminders after a gap (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| First visit after several weeks away | Finance readers see reminders for overdue subscriptions and recurring bills on their first page, even when two people open Notifications together. The daily scan waits for outstanding payments and costs to be created. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -119,10 +119,10 @@ def _fill(cost, day):
                        .execution_options(synchronize_session=False))
 
 
-def bring_up_to_date(day):
+def bring_up_to_date(day, *, wait=False):
     """Add the costs of the coming month. Safe to run at the same time twice."""
     behind = RecurringCost.query.filter(db.or_(RecurringCost.filled_until.is_(None), RecurringCost.filled_until < day + AHEAD)) \
-        .order_by(RecurringCost.id).with_for_update(skip_locked=True).populate_existing().all()
+        .order_by(RecurringCost.id).with_for_update(skip_locked=not wait).populate_existing().all()
     for cost in behind:
         _fill(cost, day)
     if behind:

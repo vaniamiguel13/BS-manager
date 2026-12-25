@@ -442,7 +442,14 @@ def test_settling_or_removing_business_and_people_records_clears_their_date_noti
     def unread(name, fragment):
         return any(fragment in text for _kind, text in told(app, ids[name]))
 
-    assert unread("admin", "contrato.pdf") and unread("admin", "renova em") and unread("admin", "subscrição de Hospital Norte")
+    def overdue():
+        return {text for _kind, text in told(app, ids["admin"]) if "subscrição de Hospital Norte" in text}
+
+    # The first visit also creates the outstanding monthly charges from April 2025 through January 2026.
+    outstanding = overdue()
+    february = "Por receber desde 16/02/2026: subscrição de Hospital Norte"
+    assert len(outstanding) == 11 and february in outstanding
+    assert unread("admin", "contrato.pdf") and unread("admin", "renova em")
     assert unread("admin", "FT 2026/1") and unread("admin", "Alojamento") and unread("admin", "Relatório intercalar")
     assert unread("mate", "Segurança Clínica") and unread("hr", "Segurança Clínica") and unread("hr", "Lista de entrada") and unread("hr", "Portátil X")
 
@@ -456,7 +463,8 @@ def test_settling_or_removing_business_and_people_records_clears_their_date_noti
     assert hr.post(f"/equipa/passos/{ids['step']}", data={"done": "1"}).status_code == 302
     assert hr.post(f"/equipamento/{ids['equip']}/receber", data={"loan_id": ids["loan"], "until_on": "2026-03-10"}).status_code == 302
 
-    for who, fragment in (("admin", "contrato.pdf"), ("admin", "renova em"), ("admin", "subscrição de Hospital Norte"),
+    assert overdue() == outstanding - {february}
+    for who, fragment in (("admin", "contrato.pdf"), ("admin", "renova em"),
                           ("admin", "FT 2026/1"), ("admin", "Alojamento"), ("admin", "Relatório intercalar"),
                           ("mate", "Segurança Clínica"), ("hr", "Segurança Clínica"), ("hr", "Lista de entrada"), ("hr", "Portátil X")):
         assert not unread(who, fragment), (who, fragment)
