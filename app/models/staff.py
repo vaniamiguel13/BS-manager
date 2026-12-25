@@ -73,7 +73,7 @@ class User(UserMixin, db.Model):
 
     def leads(self, person):
         """Whether that person answers directly to this one, who then reviews their leave and corrections."""
-        return person.record is not None and person.record.manager_id == self.id
+        return person.active and person.record is not None and person.record.manager_id == self.id
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

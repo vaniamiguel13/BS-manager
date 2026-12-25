@@ -160,6 +160,10 @@ def edit_user(user_id=None):
                     history.record('alterou', user, dict.fromkeys(private) | changed)
                 if before and any(name in changed for name in after if name.startswith(('is_admin', 'active', 'area_'))):
                     notices.start_over(user)
+                    if 'active' in changed:
+                        notices.reassign_reviews(user)
+                        for member in people.team(user):
+                            notices.reassign_reviews(member)
                 still_open = None if active else user.open_session()
                 db.session.commit()
                 if user.id == current_user.id and user.session_token != stamp:

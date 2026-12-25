@@ -139,3 +139,77 @@ def test_lead_and_administrator_deciding_at_once_leave_one_decision(concurrent):
     assert together([lambda client=client, decision=decision: client.post(f"/ferias/{leave_id}/rever", data={"decision": decision, "version": 1}) for client, decision in clients]) == [302, 409]
     with app.app_context():
         assert LeaveAudit.query.filter_by(leave_id=leave_id).count() == 2
+
+
+def test_departed_team_members_are_only_reviewable_by_administrators(team):  # noqa: F811
+    app, ids = team
+    leave_id = ask(app, ids, "mate", reason="Travel example")
+    mate = login(app, "mate")
+    assert mate.post("/picagens/pedir", data={"start": "2026-03-06T09:00", "end": "2026-03-06T17:00", "reason": "Correction example"}).status_code == 302
+    with app.app_context():
+        correction_id = AttendanceRequest.query.one().id
+        db.session.add(WorkSession(user_id=ids["mate"], start=datetime(2026, 3, 9, 9, tzinfo=timezone.utc), end=datetime(2026, 3, 9, 12, tzinfo=timezone.utc), note="Shift example"))
+        db.session.add(StaffRecord(user_id=ids["other"], manager_id=ids["worker"]))
+        db.session.get(User, ids["mate"]).active = False
+        db.session.commit()
+    lead, admin = login(app), login(app, "admin")
+    paths = {
+        "/ferias/": "Travel example",
+        "/picagens/": "Correction example",
+        f"/picagens/exportar?user={ids['mate']}&mes=2026-03": "Shift example",
+    }
+    for path, text in paths.items():
+        assert text in admin.get(path).text
+    visible = [path for path, text in paths.items() if text in lead.get(path).text]
+    decisions = (f"/ferias/{leave_id}/rever", f"/picagens/pedidos/{correction_id}/rever")
+    data = {"decision": "rejeitar", "version": 1}
+    answers = [lead.post(path, data=data).status_code for path in decisions]
+    assert (visible, answers) == ([], [403, 403])
+    assert [admin.post(path, data=data).status_code for path in decisions] == [302, 302]
+
+
+@pytest.mark.parametrize("kind", ["leave", "attendance"])
+def test_a_reviewer_who_lost_the_team_during_a_request_cannot_decide(concurrent, kind):  # noqa: F811
+    from app.services import attendance, attendance_requests, leave
+
+    app, ids = concurrent
+    if kind == "leave":
+        ask(app, ids, "mate")
+    else:
+        response = login(app, "mate").post("/picagens/pedir", data={"start": "2026-03-06T09:00", "end": "2026-03-06T17:00", "reason": "Correction example"})
+        assert response.status_code == 302
+    with app.app_context():
+        lead = db.session.get(User, ids["worker"])
+        proposal = (LeaveRequest if kind == "leave" else AttendanceRequest).query.one()
+        assert lead.leads(proposal.user)
+        # Another transaction changes the manager after the route checked permission.
+        with app.app_context():
+            db.session.get(User, ids["mate"]).record.manager_id = ids["other"]
+            db.session.commit()
+        if kind == "leave":
+            with pytest.raises(leave.LeaveError) as error:
+                leave.transition(lead, proposal, "aprovar", version=1)
+            assert error.value.status == 403
+        else:
+            with pytest.raises(attendance.AttendanceError) as error:
+                attendance_requests.review(lead.id, proposal, "aprovar", "", 1)
+            assert error.value.status_code == 403
+        db.session.rollback()
+        assert proposal.status == "pendente"
+
+
+def test_review_lock_allows_other_months_to_reference_the_same_reviewer(concurrent):  # noqa: F811
+    from app.services import hours, leave
+
+    app, ids = concurrent
+    with app.app_context():
+        admin = db.session.get(User, ids["admin"])
+        day = date(2026, 2, 10)
+        leave.create(ids["mate"], "falta", day, day, "", actor=admin)
+        # A simultaneous close needs a foreign-key reference to this administrator.
+        # It must not wait behind the reviewer's lock while holding another employee's row.
+        with app.app_context():
+            db.session.execute(db.text("SET LOCAL lock_timeout = '1s'"))
+            hours.close(db.session.get(User, ids["other"]), day.replace(day=1), db.session.get(User, ids["admin"]), None)
+            db.session.commit()
+        db.session.rollback()

@@ -14,7 +14,7 @@ def waiting(actor):
     """Requests this person decides."""
     found = AttendanceRequest.query.filter_by(status=AttendanceRequest.PENDING).order_by(AttendanceRequest.id)
     if not actor.is_admin:
-        found = found.join(StaffRecord, StaffRecord.user_id == AttendanceRequest.user_id).filter(StaffRecord.manager_id == actor.id)
+        found = found.join(StaffRecord, StaffRecord.user_id == AttendanceRequest.user_id).filter(StaffRecord.manager_id == actor.id, AttendanceRequest.user.has(active=True))
     return found.all()
 
 
@@ -55,14 +55,12 @@ def propose(user_id, start, end, note, reason, session_id=None, version=None):
                                  start=start, end=end, note=note, reason=reason)
     db.session.add(proposal)
     db.session.flush()
-    person = db.session.get(User, user_id)
-    notices.tell(notices.deciders(person), Notification.DECIDE, f'correction:{proposal.id}', '{name} pediu a correção de uma picagem: {date}', 'attendance.index',
-                 name=person.name, date=notices.on_day(to_local(start)))
+    notices.correction_requested(db.session.get(User, user_id), proposal)
     return proposal
 
 
-def _lock_pending(proposal, version):
-    lock_users(proposal.user_id)
+def _lock_pending(proposal, version, reviewer_id=None):
+    lock_users(proposal.user_id, reviewer_id=reviewer_id)
     db.session.refresh(proposal, with_for_update=True)
     if proposal.status != AttendanceRequest.PENDING or version != proposal.version:
         raise AttendanceError('Este pedido já foi tratado. Recarregue a página.')
@@ -77,7 +75,10 @@ def withdraw(proposal, version):
 def review(actor_id, proposal, decision, note, version):
     if decision not in ('aprovar', 'rejeitar') or len(note) > 500:
         raise AttendanceError('Decisão ou nota inválida.', 400)
-    _lock_pending(proposal, version)
+    _lock_pending(proposal, version, actor_id)
+    actor = db.session.get(User, actor_id)
+    if not actor.active or not may_decide(actor, proposal):
+        raise AttendanceError('Não tem permissão para rever pedidos.', 403)
     if decision == 'aprovar':
         if proposal.is_stale:
             raise AttendanceError('A picagem foi alterada depois deste pedido, por isso já não pode ser aprovado.')

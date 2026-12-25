@@ -302,3 +302,56 @@ def test_a_request_and_the_page_of_the_reader_at_once(concurrent):  # noqa: F811
     form = {"kind": "ferias", "start_date": "2026-03-16", "end_date": "2026-03-17"}
     assert together([lambda: person.post("/ferias/pedir", data=form), lambda: lead.get("/notificacoes/"), lambda: lead.post("/notificacoes/lidas")]) == [200, 302, 302]
     assert len([kind for kind, _text in told(app, ids["worker"], unread=False) if kind == "decidir"]) == 1
+
+
+def test_pending_reviews_follow_a_new_team_lead_without_moving_medical_leave(team):  # noqa: F811
+    from test_people import record_form
+    app, ids = team
+    ask(app, ids, "mate")
+    ask(app, ids, "mate", kind="baixa", start=date(2026, 3, 19), end=date(2026, 3, 19))
+    form = {"start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "reason": "Correction example"}
+    assert login(app, "mate").post("/picagens/pedir", data=form).status_code == 302
+
+    def requests(name, unread=True):
+        return {text for kind, text in told(app, ids[name], unread=unread) if kind == "decidir"}
+
+    expected = requests("worker")
+    medical = requests("admin")
+    assert len(expected) == 2 and len(medical) == 1
+    assert login(app).post("/notificacoes/lidas").status_code == 302
+    response = login(app, "hr").post(f"/equipa/{ids['mate']}/ficha", data=record_form(manager_id=ids["other"], version=1))
+    assert response.status_code == 302
+    assert requests("worker", unread=False) == set()
+    assert requests("other") == expected and requests("admin") == medical
+
+
+def test_pending_reviews_return_to_administrators_when_a_report_leaves(team):  # noqa: F811
+    from test_reports import account
+    app, ids = team
+    ask(app, ids, "mate")
+    expected = told(app, ids["worker"])
+    assert len(expected) == 1
+    assert login(app, "admin").post(f"/admin/utilizadores/{ids['mate']}", data=account(active="")).status_code == 302
+    assert told(app, ids["worker"], unread=False) == []
+    assert [item for item in told(app, ids["admin"]) if item[0] == "decidir"] == expected
+
+
+def test_review_notices_follow_manager_activation_and_respect_opt_out(team):  # noqa: F811
+    from test_reports import account
+    app, ids = team
+    ask(app, ids, "mate")
+    expected = told(app, ids["worker"])
+    assert len(expected) == 1
+    admin = login(app, "admin")
+    address = f"/admin/utilizadores/{ids['worker']}"
+    data = account(name="Worker", email="worker@example.invalid")
+    assert admin.post(address, data=data | {"active": ""}).status_code == 302
+    assert told(app, ids["worker"], unread=False) == []
+    assert [item for item in told(app, ids["admin"]) if item[0] == "decidir"] == expected
+    assert admin.post(address, data=data).status_code == 302
+    assert told(app, ids["worker"]) == expected
+    assert not any(kind == "decidir" for kind, _ in told(app, ids["admin"], unread=False))
+    assert admin.post("/notificacoes/escolher", data={"tarefa": "1"}).status_code == 302
+    assert admin.post(address, data=data | {"active": ""}).status_code == 302
+    assert not any(kind == "decidir" for kind, _ in told(app, ids["admin"], unread=False))
+    assert "Pedidos por aprovar" in admin.get("/ferias/").text

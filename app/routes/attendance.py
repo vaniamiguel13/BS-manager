@@ -346,7 +346,10 @@ def review(request_id):
                          request.form.get('review_note', '').strip(), request.form.get('version', type=int))
         db.session.commit()
     except (IntegrityError, OperationalError, StaleDataError, operations.AttendanceError) as error:
-        return page(_failed(error), proposal.user)
+        status = _failed(error)
+        if status == 403:
+            abort(403)
+        return page(status, people.viewed(current_user, proposal.user_id))
     flash('Pedido aprovado e picagem atualizada.' if proposal.status == AttendanceRequest.APPROVED else 'Pedido rejeitado.', 'success')
     return redirect(url_for('attendance.index', user=proposal.user_id, mes=to_local(proposal.start).strftime('%Y-%m')))
 

@@ -529,6 +529,20 @@ sooner.
 | People away at the same time | Check mornings and afternoons separately. Two colleagues away on opposite halves of a day do not overlap. |
 | Review list with several requests | Load overlapping absences together and calculate balances once per year instead of querying them for each request. |
 
+### Round 18: Former team members (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Leave and attendance after a person leaves | Apply the same active team rule to the review queues, individual pages, exports and decisions. Administrators can still settle outstanding requests. |
+| Reassignment while a decision is in progress | Lock the reviewer and employee in order, then check authority again before recording a decision. |
+| Concurrent reviews and month closing | Keep account changes serialized while allowing another transaction to reference the same reviewer when closing a month. |
+
+### Round 19: Pending review notifications (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Reporting line or account changes | Move pending leave and correction notices to the current reviewer. Medical leave remains with administrators, and each recipient's notification settings still apply. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

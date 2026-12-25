@@ -86,7 +86,7 @@ def create(user_id, kind, start, end, reason, actor=None, half=None):
     if on_behalf and not actor.is_admin:
         raise LeaveError('Não tem permissão para registar ausências de outra pessoa.', 403)
     actor_id = actor.id if on_behalf else user_id
-    lock_users(user_id)
+    lock_users(user_id, reviewer_id=actor_id if on_behalf else None)
     user = db.session.get(User, user_id)
     record = draft(user, kind, start, end, reason, half)
     record.user = user
@@ -96,9 +96,7 @@ def create(user_id, kind, start, end, reason, actor=None, half=None):
         transition(actor, record, 'aprovar')
         _answer(record, 'Foi registada uma ausência sua: {period}')
     else:
-        # The kind is left out: whoever may know it reads it on the page.
-        notices.tell(notices.deciders(user, medical=kind == LeaveRequest.MEDICAL), Notification.DECIDE, f'leave:{record.id}', '{name} pediu uma ausência: {period}', 'leave.index',
-                     name=user.name, period=notices.period(start, end))
+        notices.leave_requested(user, record)
     return record
 
 
@@ -115,7 +113,7 @@ def waiting(actor):
     """Pending requests this person decides or, for the medical leave of their team, only needs to know about."""
     found = LeaveRequest.query.filter_by(status=LeaveRequest.PENDING).order_by(LeaveRequest.start_date, LeaveRequest.id)
     if not actor.is_admin:
-        found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id)
+        found = found.join(StaffRecord, StaffRecord.user_id == LeaveRequest.user_id).filter(StaffRecord.manager_id == actor.id, LeaveRequest.user.has(active=True))
         found = found.options(db.joinedload(LeaveRequest.user).joinedload(User.record))
     return found.all()
 
@@ -182,12 +180,12 @@ def away(record, approved=None):
 def transition(actor, record, action, note='', version=None):
     if action not in ('aprovar', 'rejeitar', 'cancelar') or len(note) > 500:
         raise LeaveError('Decisão ou nota inválida.')
-    if action != 'cancelar' and not may_decide(actor, record):
+    lock_users(record.user_id, reviewer_id=actor.id)
+    db.session.refresh(record, with_for_update=True)
+    if not actor.active or (action != 'cancelar' and not may_decide(actor, record)):
         raise LeaveError('Não tem permissão para rever pedidos.', 403)
     if action == 'cancelar' and record.user_id != actor.id and not actor.is_admin:
         raise LeaveError('Não tem permissão para cancelar este pedido.', 403)
-    lock_users(record.user_id)
-    db.session.refresh(record, with_for_update=True)
     if version is not None and version != record.version:
         raise LeaveError('O pedido foi alterado. Recarregue a página.', 409)
     if record.status not in ACTIVE or (action != 'cancelar' and record.status != LeaveRequest.PENDING):

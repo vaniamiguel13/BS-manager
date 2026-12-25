@@ -8,7 +8,7 @@ from .. import db, files, history
 from ..forms import Form
 from ..i18n import flash, gettext as _, local_target
 from ..models import (Announcement, ChecklistTemplate, Document, LeaveRequest, RecordChange, StaffChecklist, StaffRecord, StaffStep, Training, User)
-from ..services import people
+from ..services import notices, people
 from ..services.attendance import lock_users
 from ..utils import MONTHS, area_required, today
 from .customers import submitted
@@ -110,7 +110,12 @@ def edit(user_id):
         if values["contract"] == "semtermo" and values["contract_ends_on"]:
             form.fail("contract_ends_on", "Um contrato sem termo não tem data de fim.")
         if form.accepted(record and record.version):
+            previous = record.manager_id if record else None
             history.save(record or StaffRecord(user_id=person.id), **values)
+            if person.active and previous != (manager.id if manager else None):
+                db.session.flush()
+                db.session.expire(person, ["record"])
+                notices.reassign_reviews(person)
             return done("Ficha guardada.", person)
     return form_page(form, "_record", _("Ficha de {name}", name=person.name), url_for("people.show", user_id=person.id), managers=managers, contracts=StaffRecord.CONTRACTS,
                      departments=people.departments())

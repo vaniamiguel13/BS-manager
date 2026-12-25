@@ -5,9 +5,9 @@ from flask import current_app
 from sqlalchemy.dialects import postgresql, sqlite
 
 from .. import db
-from ..attendance_time import utc_now
+from ..attendance_time import to_local, utc_now
 from ..i18n import gettext as _
-from ..models import Notification, Preference, User
+from ..models import AttendanceRequest, LeaveRequest, Notification, Preference, User
 
 # Notifications already read are removed after some days, and any other after more.
 READ_DAYS, ALL_DAYS = 60, 180
@@ -47,8 +47,32 @@ def administrators(*but):
 def deciders(person, medical=False):
     """Who decides about this person's leave and hours: the person they answer to or, without one, the administrators.
     Medical leave always goes to the administrators."""
-    lead = None if medical or person.record is None else person.record.manager
+    lead = None if medical or not person.active or person.record is None else person.record.manager
     return [lead] if lead and lead.active else administrators(person)
+
+
+def leave_requested(person, record):
+    # The kind is left out: whoever may know it reads it on the page.
+    tell(deciders(person, medical=record.kind == LeaveRequest.MEDICAL), Notification.DECIDE, f'leave:{record.id}',
+         '{name} pediu uma ausência: {period}', 'leave.index', name=person.name, period=period(record.start_date, record.end_date))
+
+
+def correction_requested(person, proposal):
+    tell(deciders(person), Notification.DECIDE, f'correction:{proposal.id}', '{name} pediu a correção de uma picagem: {date}', 'attendance.index',
+         name=person.name, date=on_day(to_local(proposal.start)))
+
+
+def reassign_reviews(person):
+    """Move outstanding requests to the new reviewer, including ones the previous reviewer had already read."""
+    leaves = LeaveRequest.query.filter_by(user_id=person.id, status=LeaveRequest.PENDING).filter(LeaveRequest.kind != LeaveRequest.MEDICAL).all()
+    corrections = AttendanceRequest.query.filter_by(user_id=person.id, status=AttendanceRequest.PENDING).all()
+    keys = [f"leave:{item.id}" for item in leaves] + [f"correction:{item.id}" for item in corrections]
+    if keys:
+        Notification.query.filter(Notification.kind == Notification.DECIDE, Notification.key.in_(keys)).delete(synchronize_session=False)
+        for item in leaves:
+            leave_requested(person, item)
+        for item in corrections:
+            correction_requested(person, item)
 
 
 def tell(people, kind, key, text, endpoint, place=None, again=True, **values):

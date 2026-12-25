@@ -19,9 +19,13 @@ def snapshot(record):
             for value in [getattr(record, key)]}
 
 
-def lock_users(*ids):
+def lock_users(*ids, reviewer_id=None):
+    # Reviews need stable accounts. FOR NO KEY UPDATE also lets month closures reference
+    # the reviewer while holding an employee lock, avoiding a foreign-key deadlock.
+    if reviewer_id is not None:
+        ids = (*ids, reviewer_id)
     users = db.session.execute(select(User).where(User.id.in_(sorted(set(ids))))
-                               .order_by(User.id).with_for_update()
+                               .order_by(User.id).with_for_update(key_share=reviewer_id is not None)
                                .execution_options(populate_existing=True)).scalars().all()
     if len(users) != len(set(ids)):
         raise AttendanceError('Colaborador inválido.', 400)
