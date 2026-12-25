@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from .. import db
-from ..models import Charge, Expense, Milestone, Notification, Project, Task
+from ..models import Charge, Expense, Milestone, Project, Task
 from . import backups, customers, expenses, finance, hours, invoices, notices, people, personal, subscriptions, todo
 from .attendance import lock_users
 
@@ -21,8 +21,7 @@ def look(user, day):
         notices.forget_old(user)
         found = list(_found(user, day))
         notices.settle_dates(user, [key for key, *_rest in found])
-        for key, text, endpoint, place, values in found:
-            notices.tell([user], Notification.DATE, key, text, endpoint, place, again=False, **values)
+        notices.tell_dates(user, found)
     db.session.commit()
 
 

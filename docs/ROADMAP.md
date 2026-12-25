@@ -820,6 +820,12 @@ sooner.
 | Before erasing a record | Administrators can correct an open shift directly from the confirmation page. The page explains which mentions change, where names may remain and which text search omits. |
 | Before sharing a copy | The administrator download can include restricted references and the leaving checklist. The page distinguishes it from the employee’s own download. |
 
+### Round 59: Notification queries (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Invitations and daily reminders | Each group invitation and each person's daily reminder list use one preference lookup and one batch write when there are recipients. Repeated dates keep their read status, and muted or inactive recipients are skipped. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

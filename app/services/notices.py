@@ -78,8 +78,23 @@ def reassign_reviews(person):
 def tell(people, kind, key, text, endpoint, place=None, again=True, **values):
     """Tell each of these people. With the same key it replaces what was said before and counts as new, or is left
     alone when again is off. Whoever turned this kind off is not told."""
-    rows = [{"user_id": person.id, "kind": kind, "key": key, "text": text, "values": values, "endpoint": endpoint, "place": place or {}, "created_at": utc_now(), "read_at": None}
-            for person in sorted({person.id: person for person in people if person and person.active}.values(), key=lambda person: person.id) if kind not in chosen(person.id, Preference.QUIET)]
+    recipients = sorted({person.id for person in people if person and person.active})
+    _tell(recipients, kind, [(key, text, endpoint, place, values)], again)
+
+
+def tell_dates(user, found):
+    """Send today's reminders together, keeping earlier reminders and their read status."""
+    if user.active:
+        _tell([user.id], Notification.DATE, found, again=False)
+
+
+def _tell(recipients, kind, messages, again):
+    if not recipients or not messages:
+        return
+    preferences = db.select(Preference.user_id, Preference.value).where(Preference.name == Preference.QUIET, Preference.user_id.in_(recipients))
+    quiet = {user_id for user_id, kinds in db.session.execute(preferences) if kind in kinds}
+    rows = [{"user_id": user_id, "kind": kind, "key": key, "text": text, "values": values, "endpoint": endpoint, "place": place or {}, "created_at": utc_now(), "read_at": None}
+            for user_id in recipients if user_id not in quiet for key, text, endpoint, place, values in messages]
     if not rows:
         return
     db.session.flush()

@@ -1,9 +1,11 @@
 """Notifications: who is told about what, when they count as read, and what each person chooses."""
 from datetime import date, datetime
 
+from sqlalchemy import event
 
 from app import db
 from app.models import Event, Expense, FollowUp, Notification, Organisation, Preference, Task, User
+from app.services import coming, notices
 
 from test_customers import version
 from test_events import create as create_event, event_form
@@ -620,3 +622,36 @@ def test_confirming_month_and_postponing_or_renewing_deadlines_settle_notices_im
     assert not any("Confirmar proposta" in text for _k, text in told(app, ids["admin"]))
     assert mate.post(f"/a-fazer/{task_id}/editar", data={"title": "Rever contrato", "project_id": proj_id, "assignee_id": ids["mate"], "status": "porfazer", "priority": "normal", "due_on": "2026-03-25", "version": 1}).status_code == 302
     assert not any("Rever contrato" in text for _k, text in told(app, ids["mate"]))
+
+
+def test_group_invites_and_daily_reminders_batch_preferences_and_writes(team):  # noqa: F811
+    app, ids = team
+    day = date(2026, 3, 10)
+    tasks = [add_task(app, ids["worker"], title=f"Tarefa {i}", assignee_id=ids["other"], due_on=day) for i in range(5)]
+    add_task(app, ids["worker"], assignee_id=ids["mate"], due_on=day)
+    with app.app_context():
+        mate, worker, other, reader = (db.session.get(User, ids[name]) for name in ("mate", "worker", "other", "reader"))
+        reader.active = False
+        notices.choose(mate, Preference.QUIET, [Notification.EVENT, Notification.DATE])
+        notices.choose(other, Preference.QUIET, [Notification.TASK])
+        db.session.flush()
+        reads, writes = [], []
+
+        def observe(_conn, _cursor, statement, *_args):
+            if "FROM user_preference" in statement:
+                reads.append(1)
+            if "INSERT INTO notification" in statement:
+                writes.append(1)
+
+        event.listen(db.engine, "before_cursor_execute", observe)
+        try:
+            notices.tell([mate, worker, other, worker, reader, None], Notification.EVENT, "event:1", "Reunião", "calendar.show_event", {"event_id": 1})
+            coming.look(other, day)
+        finally:
+            event.remove(db.engine, "before_cursor_execute", observe)
+        coming.look(mate, day)
+        assert sorted(db.session.scalars(db.select(Notification.user_id).filter_by(kind=Notification.EVENT))) == sorted([ids["worker"], ids["other"]])
+        dated = Notification.query.filter_by(kind=Notification.DATE).all()
+        assert {item.place["task_id"] for item in dated} == set(tasks)
+        assert all(item.user_id == ids["other"] for item in dated)
+        assert (len(reads), len(writes)) == (2, 2)
