@@ -402,3 +402,50 @@ def test_a_timer_preserves_time_without_disclosing_a_task_that_is_no_longer_avai
         assert "Novo título reservado" not in page + response.text + entry.title
         assert (entry.task_id, entry.project_id, entry.date, entry.hours) == (None, None, DAY, 0.75)
         assert not Timer.query.count()
+
+
+def test_viewing_task_settles_mention_bell_and_max_year_repeat_does_not_500(work):  # noqa: F811
+    from sqlalchemy import event
+    from app.models import Notification
+
+    app, ids = work
+    worker, mate = login(app), login(app, "mate")
+    task_id = add_task(app, ids["worker"], project_id=ids["portal"], assignee_id=ids["worker"])
+    assert worker.post(f"/a-fazer/{task_id}/comentarios", data={"body": "Olha @Mate"}).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["mate"], read_at=None).filter(Notification.key.startswith(f"mention:{task_id}:")).count() == 1
+    # Opening the task clears both TaskMention and the unread bell notification.
+    assert mate.get(f"/a-fazer/{task_id}").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["mate"], read_at=None).filter(Notification.key.startswith(f"mention:{task_id}:")).count() == 0
+
+    # Dashboard unseen mentions stay constant-query as more mentions arrive.
+    def unseen_queries():
+        seen = []
+        def listener(*_args):
+            seen.append(1)
+        with app.app_context():
+            engine = db.engine
+            user = db.session.get(User, ids["mate"])
+            event.listen(engine, "before_cursor_execute", listener)
+            try:
+                rows = todo.unseen(user)
+                _ = [(c.author.name, c.task.title) for c in rows]
+            finally:
+                event.remove(engine, "before_cursor_execute", listener)
+        return len(seen)
+
+    t2 = add_task(app, ids["worker"], project_id=ids["portal"], assignee_id=ids["worker"])
+    assert worker.post(f"/a-fazer/{t2}/comentarios", data={"body": "Primeiro @Mate"}).status_code == 302
+    before = unseen_queries()
+    for i in range(5):
+        ti = add_task(app, ids["worker"], project_id=ids["portal"], assignee_id=ids["worker"], title=f"T{i}")
+        assert worker.post(f"/a-fazer/{ti}/comentarios", data={"body": f"Aviso {i} @Mate"}).status_code == 302
+    assert unseen_queries() == before
+
+    # Finishing a repeating task whose next occurrence would exceed year 9998 does not crash.
+    far_id = add_task(app, ids["worker"], project_id=ids["portal"], assignee_id=ids["worker"], due_on=date(9998, 12, 31), repeats="anual", repeat_day=31)
+    assert worker.post(f"/a-fazer/{far_id}/estado", data={"status": Task.DONE, "version": 1}).status_code == 302
+    with app.app_context():
+        far = db.session.get(Task, far_id)
+        assert far.status == Task.DONE and far.repeats is None

@@ -191,9 +191,12 @@ def edit(subscription_id):
             starts_on = item.changes[0].effective_on
             values["trial_ends_on"] = form.day("trial_ends_on", starts_on, starts_on + AHEAD)
         if form.accepted(item.version):
+            day = today()
             history.save(item, **values)
             db.session.flush()
-            subscriptions.sync_charges(item, today())
+            subscriptions.sync_charges(item, day)
+            if not subscriptions.renewals([item], day):
+                notices.settle(f"renewal:{item.id}")
             return done("Condições guardadas.", item.id)
     return render_template("subscriptions/edit.html", form=form, subscription=item, in_trial=in_trial,
                            back=url_for("subscriptions.show", subscription_id=item.id)), form.status

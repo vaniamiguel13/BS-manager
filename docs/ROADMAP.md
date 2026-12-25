@@ -659,6 +659,14 @@ sooner.
 | Month confirmation and reopened-month notifications | Settled `month:{YYYY-MM}` and `reopened:{YYYY-MM}` for the employee immediately in `hours.confirm()` and `hours.close()`, preventing sticky unread `reopened:` decision notices after re-confirming. |
 | Renewed certificates and postponed deadlines | Settled superseded/extended `training:`/`certificate:` notices in `people.edit_training`, and settled `deadline:`, `milestone:`, `bill:`, `invoice-late:`, `step:`, and `task-due:` notices immediately when their due date is moved outside the alert window. |
 
+### Round 36: Mention bell settlement, unseen-mention query batching, max-year repeat safety and subscription notice settlement (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Task `@mention` bell settlement and dashboard query scaling | Settled `mention:{task.id}` for the viewer in `todo.mark_seen()` when opening a mentioned task, and eager-loaded `TaskComment.author`, `TaskComment.task`, `Task.project`, and `Project.members` in `todo.unseen()` to keep dashboard mention queries constant. |
+| Repeating task year-9998 overflow guard | Guarded `todo.next_date()` and `todo.move()` against `OverflowError`/`ValueError` past `9998-12-31`, skipping follow-up task creation instead of returning HTTP 500. |
+| Subscription renewal and late-charge notice settlement | Settled `charge-late:` in `subscriptions.sync_charges()` when extended `payment_days` moves `due_on >= today`, and settled `renewal:` in `subscriptions.edit()` when updated trial/term conditions move outside the 60-day alert window. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

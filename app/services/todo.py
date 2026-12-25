@@ -1,5 +1,5 @@
 """Assigned tasks: who sees them, what repeats, who is called into a comment and the time spent on them."""
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 import re
 
 from .. import db, history
@@ -107,20 +107,25 @@ def groups(tasks, day):
 # ── Status and repetition ──
 
 def next_date(task, day):
-    """The first date of the repetition after both the current date and today."""
+    """The first date of the repetition after both the current date and today, or None past year 9998."""
     after, due_on = max(task.due_on, day), task.due_on
-    if task.repeats == "diaria":
-        due_on = after + timedelta(1)
-        while not is_working_day(due_on):
-            due_on += timedelta(1)
-        return due_on
-    if task.repeats in DAYS:
-        step = DAYS[task.repeats]
-        return due_on + timedelta(days=step * ((after - due_on).days // step + 1))
-    turns = 1
-    while add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day) <= after:
-        turns += 1
-    return add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day)
+    limit = date(9998, 12, 31)
+    try:
+        if task.repeats == "diaria":
+            due_on = after + timedelta(1)
+            while due_on <= limit and not is_working_day(due_on):
+                due_on += timedelta(1)
+        elif task.repeats in DAYS:
+            step = DAYS[task.repeats]
+            due_on = due_on + timedelta(days=step * ((after - due_on).days // step + 1))
+        else:
+            turns = 1
+            while add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day) <= after:
+                turns += 1
+            due_on = add_months(due_on, turns * MONTHS[task.repeats], task.repeat_day)
+    except (OverflowError, ValueError):
+        return None
+    return due_on if due_on <= limit else None
 
 
 def move(task, status, day):
@@ -128,12 +133,14 @@ def move(task, status, day):
     opening the finished one again never creates it twice. Returns the new task, if any."""
     follows = None
     if status == Task.DONE and task.is_open and task.repeats and not (task.project and task.project.is_template):
-        follows = Task(project_id=task.project_id, title=task.title, description=task.description, priority=task.priority, due_on=next_date(task, day),
-                       assignee_id=task.assignee_id if task.assignee and task.assignee.active else None, estimate_hours=task.estimate_hours, repeats=task.repeats,
-                       repeat_day=task.repeat_day, created_by_id=task.created_by_id, checklist=[ChecklistItem(title=item.title) for item in task.checklist])
-        db.session.add(follows)
-        db.session.flush()
-        history.record("criou", follows)
+        next_due = next_date(task, day)
+        if next_due is not None:
+            follows = Task(project_id=task.project_id, title=task.title, description=task.description, priority=task.priority, due_on=next_due,
+                           assignee_id=task.assignee_id if task.assignee and task.assignee.active else None, estimate_hours=task.estimate_hours, repeats=task.repeats,
+                           repeat_day=task.repeat_day, created_by_id=task.created_by_id, checklist=[ChecklistItem(title=item.title) for item in task.checklist])
+            db.session.add(follows)
+            db.session.flush()
+            history.record("criou", follows)
         task.repeats = None
     if (status == Task.DONE) != (task.status == Task.DONE):
         task.done_at = utc_now() if status == Task.DONE else None
@@ -187,7 +194,10 @@ def comment(task, body, author):
 
 def unseen(user):
     """Comments that call this person and that they have not opened yet."""
-    found = TaskMention.query.filter_by(user_id=user.id, seen_at=None).join(TaskComment).options(db.contains_eager(TaskMention.comment)).order_by(TaskComment.id.desc())
+    found = TaskMention.query.filter_by(user_id=user.id, seen_at=None).join(TaskComment).options(
+        db.contains_eager(TaskMention.comment).joinedload(TaskComment.author),
+        db.contains_eager(TaskMention.comment).joinedload(TaskComment.task).joinedload(Task.project).selectinload(Project.members),
+    ).order_by(TaskComment.id.desc())
     return [item.comment for item in found if sees(user, item.comment.task)]
 
 
@@ -196,6 +206,7 @@ def mark_seen(user, task):
     changed = db.session.execute(db.update(TaskMention).where(TaskMention.user_id == user.id, TaskMention.seen_at.is_(None), TaskMention.comment_id.in_(comments))
                                  .values(seen_at=utc_now()).execution_options(synchronize_session=False))
     if changed.rowcount:
+        notices.settle(f"mention:{task.id}", user_ids=[user.id])
         db.session.commit()
 
 

@@ -572,3 +572,33 @@ def test_organisation_merge_and_trial_conversion_do_not_deadlock(shop):
     for thread in threads:
         thread.join(timeout=20)
     assert errors == [] and sorted(statuses) in ([302, 302], [302, 409])
+
+
+def test_extending_trial_or_payment_days_settles_renewal_and_late_charge_notices(shop):
+    from app.models import Notification
+
+    app, ids, plan_id, org_id = shop
+    sales, admin = login(app), login(app, "admin")
+    # Trial ending soon triggers a renewal notice; extending trial_ends_on beyond 60 days settles it.
+    trial_id = subscribe(sales, plan_id, org_id, starts_on="2026-03-01", trial_ends_on="2026-03-25")
+    assert sales.get("/").status_code == 200
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{trial_id}:")).count() == 1
+    assert sales.post(f"/subscricoes/{trial_id}/editar", data={
+        "term_months": "12", "notice_days": "30", "payment_days": "30", "charges_from": "", "note": "", "trial_ends_on": "2026-08-01", "version": version(app, Subscription, trial_id),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(Notification.key.startswith(f"renewal:{trial_id}:")).count() == 0
+
+    # Active subscription with an overdue charge: increasing payment_days so due_on >= today settles charge-late.
+    paid_id = subscribe(sales, plan_id, org_id, starts_on="2026-02-01", payment_days="10")
+    assert admin.get("/").status_code == 200
+    with app.app_context():
+        late = Charge.query.filter_by(subscription_id=paid_id, period_start=date(2026, 2, 1)).one()
+        late_id = late.id
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"charge-late:{late_id}:")).count() == 1
+    assert sales.post(f"/subscricoes/{paid_id}/editar", data={
+        "term_months": "12", "notice_days": "30", "payment_days": "60", "charges_from": "", "note": "", "version": version(app, Subscription, paid_id),
+    }).status_code == 302
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["admin"], read_at=None).filter(Notification.key.startswith(f"charge-late:{late_id}:")).count() == 0
