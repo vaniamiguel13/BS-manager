@@ -31,8 +31,25 @@ def test_filters_are_kept_found_again_and_deleted(team):  # noqa: F811
     assert 'href="/a-fazer/?prioridade=alta"' in page and "Coisas urgentes" in page and "aria-current=\"true\"" not in page
     page = client.get("/a-fazer/?projeto=&prioridade=alta").text
     assert "Guardar estes filtros" not in page and 'aria-current="true">Coisas urgentes' in page
-    assert client.post("/filtros/1/apagar").location.endswith("/a-fazer/?prioridade=alta")
+    form = {"page": "tarefas", "name": "Coisas urgentes", "query": "prioridade=alta"}
+    assert client.post("/filtros/1/apagar", data=form).location.endswith("/a-fazer/?prioridade=alta")
     assert kept(app, ids["worker"]) == {} and "Coisas urgentes" not in client.get("/a-fazer/").text
+
+
+def test_an_old_tab_cannot_delete_a_replaced_filter(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    original = keep(client).location
+    form = {"page": "tarefas", "name": "Urgentes", "query": "prioridade=alta"}
+    replacement = keep(client, query="prioridade=urgente").location
+    stale = client.post("/filtros/1/apagar", data=form)
+    assert stale.status_code == 409 and f'href="{replacement}"' in stale.text
+    assert client.post("/filtros/1/apagar").status_code == 409
+    assert kept(app, ids["worker"]) == {("tarefas", "Urgentes"): "prioridade=urgente"}
+    assert 'aria-current="true">Urgentes' not in client.get(original).text
+    assert 'aria-current="true">Urgentes' in client.get(replacement).text
+    assert client.post("/filtros/1/apagar", data={**form, "query": "prioridade=urgente"}).status_code == 302
+    assert kept(app, ids["worker"]) == {}
 
 
 def test_the_same_name_replaces_and_each_list_has_its_own(team):  # noqa: F811
@@ -193,5 +210,6 @@ def test_concurrent_preferences_and_filter_delete_do_not_conflict(concurrent):  
     assert keep(clients[0]).status_code == 302
     with app.app_context():
         filter_id = SavedFilter.query.filter_by(user_id=ids["worker"]).one().id
-    assert together([lambda c=c: c.post(f"/filtros/{filter_id}/apagar") for c in clients]) == [302, 404, 404]
+    form = {"page": "tarefas", "name": "Urgentes", "query": "prioridade=alta"}
+    assert together([lambda c=c: c.post(f"/filtros/{filter_id}/apagar", data=form) for c in clients]) == [302, 404, 404]
     assert kept(app, ids["worker"]) == {}

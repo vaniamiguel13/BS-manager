@@ -648,6 +648,17 @@ async function notices(browser,page,name,phone) {
     await other.page.locator('.kept-filters').getByRole('link',{name:'Urgentes',exact:true}).click();
     assert.equal(await other.page.locator('.filters [name=prioridade]').inputValue(),'alta');
     await capture(other.page,label+'-filters');
+    const replacement=await other.context.newPage();
+    await replacement.goto(base+'/a-fazer/?prioridade=urgente');
+    await replacement.getByText('Guardar estes filtros',{exact:true}).click();
+    await replacement.locator('#filter-name').fill('Urgentes');
+    await replacement.locator('.keep-filters').getByRole('button',{name:'Guardar',exact:true}).click();
+    await told(replacement,'Filtros guardados.');
+    await replacement.close();
+    await other.page.getByRole('button',{name:'Apagar o filtro guardado «Urgentes»'}).click();
+    await other.page.getByRole('heading',{name:'Registo alterado'}).waitFor();
+    await other.page.getByRole('link',{name:'Abrir a página de novo'}).click();
+    assert.equal(await other.page.locator('.filters [name=prioridade]').inputValue(),'urgente');
     await other.page.getByRole('button',{name:'Apagar o filtro guardado «Urgentes»'}).click();
     await told(other.page,'Filtro apagado.');
 

@@ -1096,6 +1096,12 @@ sooner.
 | --- | --- |
 | Leave blank rows before an invalid account or contact and include a quoted cell with a line break. | Staff and customer imports report the row shown in the spreadsheet. Blank rows keep their positions without counting towards the import limit. A line break inside a cell stays in the same row. |
 
+### Round 105: Removing a saved filter from an older tab (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Save a task filter, replace it under the same name in another tab, then try to remove the original. | The old tab leaves the replacement intact and offers a link to the current filter. The person can review it there before removing it. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

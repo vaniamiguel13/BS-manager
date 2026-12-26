@@ -1,7 +1,7 @@
 """Filters of a list that a person keeps under a name."""
 from urllib.parse import parse_qsl, urlencode
 
-from flask import Blueprint, abort, redirect, request, url_for
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from .. import db
@@ -69,8 +69,12 @@ def keep():
 def delete(filter_id):
     lock_users(current_user.id)
     item = db.first_or_404(db.select(SavedFilter).filter_by(id=filter_id, user_id=current_user.id).execution_options(populate_existing=True))
-    page, query = item.page, item.filters
+    target = f"{url_for(PAGES[item.page])}?{item.filters}" if item.page in PAGES else url_for("dashboard.index")
+    # Saving under the same name changes the query without changing the filter ID.
+    if (request.form.get("page"), request.form.get("name"), request.form.get("query")) != (item.page, item.name, item.filters):
+        return render_template("error.html", code=409, back=target,
+                               message="Esta página ficou desatualizada e o pedido não foi guardado. Abra-a de novo e repita-o."), 409
     db.session.delete(item)
     db.session.commit()
     flash("Filtro apagado.", "success")
-    return redirect(f"{url_for(PAGES[page])}?{query}" if page in PAGES else url_for("dashboard.index"))
+    return redirect(target)
