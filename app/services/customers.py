@@ -222,7 +222,7 @@ def _codes(options):
 def read_import(rows):
     """Check every row without saving. Returns one item per organisation, with its contacts and problems."""
     kinds, countries, yes = _codes(Organisation.KINDS), _codes(COUNTRIES), {"sim", "yes", "1", "x", "true"}
-    items, by_name, by_tax, contacts = [], {}, {}, {}
+    items, by_name, by_tax = [], {}, {}
     for number, (name, kind, tax_number, country, address, tags, person, role, email, phone, silent) in read_table(rows, COLUMNS, IMPORT_ROWS):
         problems = []
         country = countries.get(search_key(country)) if country else "PT"
@@ -263,14 +263,9 @@ def read_import(rows):
             item["tax_number"] = tax_number
             by_tax[tax_number] = item
         if person:
-            by_email = contacts.setdefault((item["row"], search_key(person)), {})
-            duplicate = _matching_contact(by_email, email)
-            if duplicate is None:
-                by_email[email] = {"name": person, "role": role, "email": email, "phone": phone, "do_not_contact": search_key(silent) in yes}
-                item["contacts"].append(by_email[email])
-            elif search_key(silent) in yes:
-                duplicate["do_not_contact"] = True
+            item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone, "do_not_contact": search_key(silent) in yes})
     _match_existing([item for item in items if not item["problems"]])
+    _new_contacts(items)
     return items
 
 
@@ -282,7 +277,7 @@ def _matching_contact(by_email, email):
 
 
 def _match_existing(items):
-    """Point each imported organisation at the one already here, keeping only contacts it lacks."""
+    """Point each imported organisation at the one already here."""
     if not items:
         return
     aliases = {key for item in items for key in item["aliases"]}
@@ -308,11 +303,31 @@ def _match_existing(items):
             item["problems"].append(_("Verifique o nome e o NIF da organização."))
             continue
         item["existing"] = found
-        known = {}
-        for contact in found.contacts:
-            known.setdefault(contact.name_key, {})[contact.email] = contact
-        item["contacts"] = [contact for contact in item["contacts"]
-                            if not _matching_contact(known.get(search_key(contact["name"]), {}), contact["email"])]
+
+
+def _new_contacts(items):
+    """Names and tax numbers in separate groups can lead to the same stored organisation."""
+    known, pending = {}, {}
+    for item in items:
+        if item["problems"]:
+            continue
+        existing = item["existing"]
+        if existing and existing not in known:
+            known[existing] = {}
+            for contact in existing.contacts:
+                known[existing].setdefault(contact.name_key, {})[contact.email] = contact
+        contacts, item["contacts"] = item["contacts"], []
+        for values in contacts:
+            name, email = search_key(values["name"]), values["email"]
+            by_email = pending.setdefault((existing or item["row"], name), {})
+            duplicate = _matching_contact(by_email, email)
+            if duplicate is None:
+                # A row without an address can also match later rows in the file.
+                by_email[email] = values
+                if not existing or not _matching_contact(known[existing].get(name, {}), email):
+                    item["contacts"].append(values)
+            elif values["do_not_contact"]:
+                duplicate["do_not_contact"] = True
 
 
 def lock_import():

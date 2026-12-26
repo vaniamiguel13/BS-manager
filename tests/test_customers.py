@@ -854,6 +854,39 @@ def test_import_checks_later_names_and_numbers_before_grouping_contacts(sales):
         assert {(c.name, c.organisation.name) for c in Contact.query} == {("Bia", "Sul"), ("Lia", "Sul")}
 
 
+def test_import_recognises_the_same_contact_by_stored_name_and_tax_number(sales):
+    app, _ids = sales
+    client = login(app)
+    organisation = create(client, name="Norte", tax_number="999999990")
+    text = ("Organização;NIF;Contacto;Email;Não contactar\n"
+            "Norte;;Inês;ines@example.invalid;\n"
+            "Nome anterior;999999990;INES;ines@example.invalid;sim\n"
+            "Nome anterior;999999990;Inês;outra@example.invalid;\n")
+    preview = import_csv(client, text)
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        assert [(c.organisation_id, c.email, c.do_not_contact) for c in Contact.query.order_by(Contact.id)] == [
+            (organisation, "ines@example.invalid", True), (organisation, "outra@example.invalid", False)]
+    assert "Contactos novos <strong>2</strong>" in preview.text
+    assert preview.text.count(">Não contactar</span>") == 1
+    assert "Não há nada de novo neste ficheiro." in import_csv(client, text).text
+
+
+def test_import_matches_a_missing_address_before_removing_existing_contacts(sales):
+    app, _ids = sales
+    client = login(app)
+    organisation = create(client, name="Norte", tax_number="999999990")
+    add(app, Contact(organisation_id=organisation, name="Inês", email="ines@example.invalid"))
+    text = ("Organização;NIF;Contacto;Email;Não contactar\n"
+            "Norte;;Inês;;sim\n"
+            "Nome anterior;999999990;INES;outro@example.invalid;\n")
+    assert "Não há nada de novo neste ficheiro." in import_csv(client, text).text
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        contact = Contact.query.one()
+        assert contact.email == "ines@example.invalid" and not contact.do_not_contact
+
+
 def test_import_matches_many_contacts_without_comparing_every_pair(sales, monkeypatch):
     from app.services import customers
 

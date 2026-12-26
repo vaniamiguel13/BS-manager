@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated: 2026-12-25. Releases 1 to 9 are built. The demo has not been updated yet.
+Updated: 2026-12-26. Releases 1 to 9 are built. The demo has not been updated yet.
 Next come small rounds that check the whole app and improve what is there.
 
 ## How we decide
@@ -939,6 +939,12 @@ sooner.
 | Check | Result |
 | --- | --- |
 | Hide every card, then restore just the hours summary for a person without direct reports. | The clock, invitations and announcements stay available. Hidden cards skip team absences, office plans, celebrations, approvals, project choices and monthly totals. The summary still counts today’s own entries without loading their contents. |
+
+### Round 79: Recognising contacts across organisation names (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Import a contact under the stored name and again under a former name with the stored NIF. Only the second row opts out. | Preview and confirmation count one new contact with the opt-out. A second email remains separate, and importing the same file again adds nothing. |
 
 ## Defaults
 
