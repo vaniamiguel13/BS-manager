@@ -789,3 +789,24 @@ def test_reassigning_completed_follow_up_does_not_notify_new_assignee(sales):
     }).status_code == 302
     with app.app_context():
         assert Notification.query.filter_by(user_id=ids["admin"], key=f"step-given:{step_id}").count() == 0
+
+
+def test_import_keeps_a_contact_opt_out_in_either_row_order(sales):
+    app, _ids = sales
+    client = login(app)
+    text = ("Organização;Contacto;Email;Não contactar\n"
+            "Serra;Inês;ines@example.invalid;\n"
+            "SERRA;INES;INES@example.invalid;sim\n"
+            "Serra;Ana;ana@example.invalid;yes\n"
+            "Serra;Ana;ana@example.invalid;no\n"
+            "Serra;Ana;outra@example.invalid;\n")
+    preview = import_csv(client, text)
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        organisation = Organisation.query.filter_by(name="Serra").one()
+        assert [(c.email, c.do_not_contact) for c in Contact.query.order_by(Contact.id)] == [
+            ("ines@example.invalid", True), ("ana@example.invalid", True), ("outra@example.invalid", False)]
+        address = f"/organizacoes/{organisation.id}"
+    assert preview.text.count('>Não contactar</span>') == 2
+    page = client.get(address).text
+    assert "mailto:ines@" not in page and "mailto:ana@" not in page and "mailto:outra@" in page

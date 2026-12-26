@@ -916,6 +916,12 @@ sooner.
 | --- | --- |
 | Nobody has marked Saturday or Sunday | The weekend control offers eligible dates without adding empty cards. A one-off visit appears on the week's grid and can be removed there, leaving the person's usual days unchanged. |
 
+### Round 75: Contact preferences in CSV imports (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| A new contact appears twice in one file | An opt-out on either row is retained. The preview flags the contact and the saved record omits direct email and phone links. Existing contacts stay unchanged. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

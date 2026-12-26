@@ -259,9 +259,13 @@ def read_import(rows):
             by_name.setdefault(search_key(name), item)
             if tax_number:
                 by_tax.setdefault(tax_number, item)
-        if person and not any(_same_person(other, person, email) for other in item["contacts"]):
-            item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone,
-                                     "do_not_contact": search_key(silent) in yes})
+        if person:
+            duplicate = next((other for other in item["contacts"] if _same_person(other, person, email)), None)
+            if duplicate is None:
+                item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone,
+                                         "do_not_contact": search_key(silent) in yes})
+            elif search_key(silent) in yes:
+                duplicate["do_not_contact"] = True
     _match_existing([item for item in items if not item["problems"]])
     return items
 

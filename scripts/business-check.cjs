@@ -658,12 +658,15 @@ async function withoutScript(browser,name) {
   try {
     await page.goto(base+'/organizacoes/importar');
     const organisation='Clínica importada '+name;
-    await page.locator('#file').setInputFiles({name:'lista.csv',mimeType:'text/csv',buffer:Buffer.from('Organização;Contacto\n'+organisation+';Ana\n')});
+    await page.locator('#file').setInputFiles({name:'lista.csv',mimeType:'text/csv',buffer:Buffer.from('Organização;Contacto;Email;Não contactar\n'+organisation+';Ana;ana@example.invalid;\n'+organisation+';Ana;ana@example.invalid;sim\n')});
     await page.getByRole('button',{name:'Ver o que vai ser criado'}).click();
+    await page.locator('.data-table').getByText('Não contactar',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Importar',exact:true}).click();
     await told(page,'Importação concluída: 1 organizações e 1 contactos novos.');
     await page.getByRole('link',{name:organisation,exact:true}).click();
     await page.locator('#contactos').getByText('Ana',{exact:true}).first().waitFor();
+    await page.locator('#contactos').getByText('Não contactar',{exact:true}).waitFor();
+    assert.equal(await page.locator('#contactos a[href^="mailto:"]').count(),0);
     await page.goto(base+'/subscricoes/planos/novo');
     await page.locator('#name').fill('Simples '+name);
     await page.locator('#yearly').fill('1200');

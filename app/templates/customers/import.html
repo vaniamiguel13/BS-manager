@@ -45,7 +45,7 @@
       <td class="data-main"><strong>{{ item.name }}</strong></td>
       <td data-label="{{ _('Tipo') }}">{{ _(kinds[item.kind]) }}</td>
       <td data-label="{{ _('Resultado') }}">{% if item.existing %}{{ _('Já existe') }}: <a href="{{ url_for('customers.show', organisation_id=item.existing.id) }}">{{ item.existing.name }}</a>{% else %}{{ _('Nova') }}{% endif %}</td>
-      <td data-label="{{ _('Contactos novos') }}">{{ item.contacts|map(attribute='name')|join(', ') or '—' }}</td>
+      <td data-label="{{ _('Contactos novos') }}">{% for contact in item.contacts %}{{ contact.name }}{% if contact.do_not_contact %} <span class="badge badge-rejeitado">{{ _('Não contactar') }}</span>{% endif %}{{ ', ' if not loop.last }}{% else %}—{% endfor %}</td>
     </tr>{% endfor %}</tbody>
   </table>
 </section>
