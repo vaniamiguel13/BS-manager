@@ -90,10 +90,12 @@ def typed(form, user, monday, offered, viewer=None):
                 seen.add(key)
         for day, cell in enumerate(line.cells):
             value, before = form.get(f"h-{index}-{day}", "").strip(), form.get(f"o-{index}-{day}", "")
-            if value == before or cell.several:
+            if value == before:
                 continue
-            if before != cell.saved:
+            if cell.several or before != cell.saved:
                 cell.error = "Estas horas mudaram entretanto."
+            if cell.several:
+                continue  # Keep the new sum and the link to the individual records.
             cell.value = value
             if value and task and not linked and not days[day]:
                 cell.error = "Já não tem acesso a esta tarefa."

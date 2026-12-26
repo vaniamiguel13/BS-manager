@@ -886,6 +886,12 @@ sooner.
 | --- | --- |
 | A new line after 200 tasks | An invalid last line stops the entire save. Correcting it saves the first and last entries together. Tasks are loaded in batches and validation errors reuse the displayed names and IDs after releasing the lock. |
 
+### Round 70: Weekly edits after a second record appears (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A second entry arrives while someone edits or clears a cell | The whole save stops. The form shows the updated total and a link to the records, and retains edits to other days for review. A new submission can save those days separately. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

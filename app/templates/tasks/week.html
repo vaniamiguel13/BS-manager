@@ -10,7 +10,8 @@
   <td class="week-cell"><label class="week-label" for="h-{{ index }}-{{ loop.index0 }}">{{ day|weekday }} {{ day.strftime('%d/%m') }}</label>
     {% if cell and cell.several %}<a href="{{ url_for('tasks.index', mes=day.strftime('%Y-%m'), user=user) }}" title="{{ _('Vários registos neste dia. Abra o registo de trabalho para os alterar.') }}" data-hours="{{ cell.value }}">{{ cell.value }}</a>
     {% else %}<input id="h-{{ index }}-{{ loop.index0 }}" name="h-{{ index }}-{{ loop.index0 }}" value="{{ cell.value if cell }}" inputmode="decimal" autocomplete="off" maxlength="6" aria-label="{{ about }}, {{ day|weekday }} {{ day.strftime('%d/%m') }}"{% if cell and cell.error %} aria-invalid="true" aria-describedby="e-{{ index }}-{{ loop.index0 }}"{% endif %}><input type="hidden" name="o-{{ index }}-{{ loop.index0 }}" value="{{ cell.saved if cell }}">
-    {% if cell and cell.error %}<span class="field-error" id="e-{{ index }}-{{ loop.index0 }}">{{ _(cell.error) }}</span>{% endif %}{% endif %}</td>
+    {% endif %}
+    {% if cell and cell.error %}<span class="field-error" id="e-{{ index }}-{{ loop.index0 }}">{{ _(cell.error) }}{% if cell.several %} {{ _('Vários registos neste dia. Abra o registo de trabalho para os alterar.') }}{% endif %}</span>{% endif %}</td>
   {% endfor %}
 {% endmacro %}
 <div class="page-header"><h1>{{ _('Tarefas') }}</h1></div>

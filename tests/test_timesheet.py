@@ -270,3 +270,27 @@ def test_week_validates_and_saves_the_last_line_after_two_hundred_tasks(work):  
     assert invalid_week(lines[:1]) == invalid_week(lines)
     assert send(client, *lines, cells(200, title="Extra", d1="1:30")).status_code == 302
     assert recorded(app) == [(worker, 9, "Rever 000", None, first, 1), (worker, 10, "Extra", None, None, 1.5)]
+
+
+def test_another_entry_in_the_same_cell_blocks_a_stale_edit_of_the_week(work):  # noqa: F811
+    app, ids = work
+    client = login(app)
+    assert send(client, cells(0, title="Email", d1="1")).status_code == 302
+    assert 'name="h-0-1" value="1"' in client.get(WEEK).text
+    with app.app_context():
+        db.session.add(TaskEntry(user_id=ids["worker"], date=DAY, title="Email", hours=2))
+        db.session.commit()
+    response = send(client, cells(0, title="Email", before={1: "1"}, d1="4", d2="1:30"))
+    assert response.status_code == 400
+    assert "Estas horas mudaram entretanto." in response.text and 'data-hours="3"' in response.text
+    assert 'name="h-0-2" value="1:30"' in response.text
+    assert [row[-1] for row in recorded(app)] == [1, 2]
+    client.set_cookie("bs_language", "en")
+    cleared = send(client, cells(0, title="Email", before={1: "1"}, d1=""))
+    assert cleared.status_code == 400
+    assert "These hours changed meanwhile. Several records on this day. Open the work log to change them." in cleared.text
+    # The refreshed form links to the two records and has no input for that cell.
+    line = cells(0, title="Email", d2="1:30")
+    del line["h-0-1"], line["o-0-1"]
+    assert send(client, line).status_code == 302
+    assert [row[-1] for row in recorded(app)] == [1, 2, 1.5]
