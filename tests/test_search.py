@@ -100,3 +100,29 @@ def test_many_results_say_how_many_are_left(filled):
         db.session.commit()
     found = results(login(app, "other"), "repetida")
     assert found.count("<li>") == 8 and "E mais 3." in found
+
+
+def test_multiword_search_normalises_each_task_once_and_keeps_late_prefix_matches(filled, monkeypatch):
+    from app.services import search
+
+    app, ids = filled
+    # The task list puts the newest first. The best matches arrive after eight other results.
+    titles = ["Clínica Norte nova", "Clinica Norte antiga", *(f"Plano da Clínica Norte {i}" for i in range(10))]
+    with app.app_context():
+        db.session.add_all(Task(title=title, created_by_id=ids["other"]) for title in titles)
+        db.session.commit()
+
+    calls = []
+    normalise = search.search_key
+
+    def counted(value):
+        if value in titles:
+            calls.append(value)
+        return normalise(value)
+
+    monkeypatch.setattr(search, "search_key", counted)
+    found = results(login(app, "other"), "clinica norte")
+    shown = [titles[1], titles[0], *reversed(titles[-6:])]
+    assert [part.split("</strong>")[0] for part in found.split("<strong>")[1:]] == shown
+    assert "E mais 4." in found
+    assert sorted(calls) == sorted(titles)

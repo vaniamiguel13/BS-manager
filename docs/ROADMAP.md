@@ -898,6 +898,12 @@ sooner.
 | --- | --- |
 | Hours submitted without a title | The same row stays editable with its project, hours and a labelled title error. Filling in the title saves the week, including without JavaScript. |
 
+### Round 72: Multiword search (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Twelve matching task titles with the strongest matches last | Each title is normalised once. Results keep their original order within each priority, the best eight links are built and the count includes every match. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
