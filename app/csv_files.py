@@ -66,6 +66,9 @@ def read_table(rows, columns, limit):
     for number, row in enumerate(rows[1:], start=2):
         if len(row) > len(rows[0]):
             raise ImportFileError(_("A linha {n} tem mais colunas do que o cabeçalho.", n=number))
+        for position, cell in enumerate(row):
+            if cell.strip() and not rows[0][position].strip():
+                raise ImportFileError(_("A linha {n} tem dados na coluna {column}, que não tem título.", n=number, column=position + 1))
         values = [row[found[index]].strip() if found.get(index, len(row)) < len(row) else "" for index in range(len(columns))]
         items.append((number, values))
     return items

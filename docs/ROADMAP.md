@@ -1066,6 +1066,12 @@ sooner.
 | --- | --- |
 | Count and name colleagues only when the working days recorded with their requests overlap. | Two people can be away from Monday to Wednesday but only share a working day on Wednesday. The reviewer should see a warning for that day alone. Colleagues with no shared working day should stay off the list, even when the limit is disabled. |
 
+### Round 100: Data under blank CSV headings (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Put a contact’s opt-out or the decimal part of a working day under a blank heading. | Preview and confirmation identify the row and column before saving anything. Empty spacer columns and extra columns with headings are still allowed. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

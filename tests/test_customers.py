@@ -499,6 +499,23 @@ def test_extra_cell_cannot_hide_a_contact_preference(sales):
     assert "Row 3 has more columns than the header." in saved.text
 
 
+def test_blank_heading_cannot_hide_a_contact_preference(sales):
+    app, _ids = sales
+    client = login(app)
+    text = ("Organisation;Contact;Email;  ;Do not contact;Extra\n"
+            "Serra;Ana;ana@example.invalid;;;A\n"
+            "Serra;Ana;ana@example.invalid;yes;;B\n")
+    preview = import_csv(client, text)
+    client.set_cookie("bs_language", "en")
+    saved = client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    with app.app_context():
+        assert Organisation.query.count() == Contact.query.count() == 0
+    assert preview.status_code == saved.status_code == 400
+    assert "A linha 3 tem dados na coluna 4, que não tem título." in preview.text
+    assert "Row 3 contains data in column 4, which has no heading." in saved.text
+    assert import_csv(client, text.replace(";yes;;", ";;yes;")).status_code == 200
+
+
 def test_an_unknown_contact_preference_cannot_be_lost_to_a_duplicate(sales):
     app, _ids = sales
     client = login(app)
