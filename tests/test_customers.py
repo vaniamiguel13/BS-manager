@@ -810,3 +810,45 @@ def test_import_keeps_a_contact_opt_out_in_either_row_order(sales):
     assert preview.text.count('>Não contactar</span>') == 2
     page = client.get(address).text
     assert "mailto:ines@" not in page and "mailto:ana@" not in page and "mailto:outra@" in page
+
+
+def test_import_skips_conflicting_and_ambiguous_organisations(sales):
+    app, _ids = sales
+    client = login(app)
+    first = create(client, name="Clínica Norte", tax_number="999999990")
+    create(client, name="Clínica Sul", tax_number="501442600")
+    create(client, name="Serra")
+    second = create(client, name="SERRA", tax_number="509442013", confirmed="1")
+    text = ("Organização;NIF;Contacto\n"
+            "Clinica Norte;501442600;Ana\n"
+            "Serra;;Rui\n"
+            "Outro;;Bia\n")
+    preview = import_csv(client, text)
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        assert [(person.name, person.organisation.name) for person in Contact.query] == [("Bia", "Outro")]
+    assert "Linha 2" in preview.text and "Linha 3" in preview.text
+    assert preview.text.count("Verifique o nome e o NIF da organização.") == 2
+    # A unique tax number still recognises a renamed organisation.
+    corrected = "Organização;NIF;Contacto\nNova designação;999999990;Ana\nSerra;509442013;Rui\n"
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": corrected}).status_code == 302
+    with app.app_context():
+        assert Contact.query.filter_by(name="Ana").one().organisation_id == first
+        assert Contact.query.filter_by(name="Rui").one().organisation_id == second
+
+
+def test_import_checks_later_names_and_numbers_before_grouping_contacts(sales):
+    app, _ids = sales
+    client = login(app)
+    create(client, name="Norte", tax_number="999999990")
+    create(client, name="Sul", tax_number="501442600")
+    text = ("Organização;NIF;Contacto\n"
+            "Nova designação;999999990;Ana\n"
+            "Sul;999999990;Rui\n"
+            "Outra;;Bia\n"
+            "Outra;501442600;Lia\n"
+            "Outra;999999990;Eva\n")
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        assert Organisation.query.count() == 2
+        assert {(c.name, c.organisation.name) for c in Contact.query} == {("Bia", "Sul"), ("Lia", "Sul")}

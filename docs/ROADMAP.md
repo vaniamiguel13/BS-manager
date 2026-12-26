@@ -922,6 +922,12 @@ sooner.
 | --- | --- |
 | A new contact appears twice in one file | An opt-out on either row is retained. The preview flags the contact and the saved record omits direct email and phone links. Existing contacts stay unchanged. |
 
+### Round 76: Matching imported organisations (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Duplicate names or conflicting tax numbers | Import checks the names and tax numbers in each group against active organisations. Ambiguous groups are flagged in the preview and skipped. A unique tax number can still match a renamed organisation. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

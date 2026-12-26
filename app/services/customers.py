@@ -247,18 +247,21 @@ def read_import(rows):
         if problems:
             items.append({"row": number, "name": name or "—", "problems": problems, "contacts": []})
             continue
-        item = by_name.get(search_key(name)) or (by_tax.get(tax_number) if tax_number else None)
+        key = search_key(name)
+        named, numbered = by_name.get(key), by_tax.get(tax_number)
+        if named and tax_number and (named["tax_number"] not in ("", tax_number) or (numbered and numbered is not named)):
+            items.append({"row": number, "name": name, "problems": [_("Verifique o nome e o NIF da organização.")], "contacts": []})
+            continue
+        item = named or numbered
         if item is None:
-            item = by_name[search_key(name)] = {
-                "row": number, "name": name, "kind": kind, "tax_number": tax_number, "country": country, "address": address,
-                "tags": tags, "contacts": [], "problems": [], "existing": None}
-            if tax_number:
-                by_tax[tax_number] = item
+            item = {"row": number, "name": name, "kind": kind, "tax_number": tax_number, "country": country, "address": address,
+                    "aliases": set(), "tags": tags, "contacts": [], "problems": [], "existing": None}
             items.append(item)
-        else:
-            by_name.setdefault(search_key(name), item)
-            if tax_number:
-                by_tax.setdefault(tax_number, item)
+        by_name[key] = item
+        item["aliases"].add(key)
+        if tax_number:
+            item["tax_number"] = tax_number
+            by_tax[tax_number] = item
         if person:
             duplicate = next((other for other in item["contacts"] if _same_person(other, person, email)), None)
             if duplicate is None:
@@ -276,15 +279,34 @@ def _same_person(other, name, email):
 
 def _match_existing(items):
     """Point each imported organisation at the one already here, keeping only contacts it lacks."""
-    active = Organisation.query.filter(Organisation.archived_at.is_(None)).options(db.selectinload(Organisation.contacts)).all()
-    names = {organisation.name_key: organisation for organisation in active}
-    numbers = {organisation.tax_number: organisation for organisation in active if organisation.tax_number}
+    if not items:
+        return
+    aliases = {key for item in items for key in item["aliases"]}
+    taxes = {item["tax_number"] for item in items if item["tax_number"]}
+    active = Organisation.query.filter(Organisation.archived_at.is_(None), or_(
+        Organisation.name_key.in_(aliases), Organisation.tax_number.in_(taxes))).options(db.selectinload(Organisation.contacts))
+    names, numbers = {}, {}
+    for organisation in active:
+        names.setdefault(organisation.name_key, set()).add(organisation)
+        if organisation.tax_number:
+            numbers.setdefault(organisation.tax_number, set()).add(organisation)
     for item in items:
-        found = item["existing"] = names.get(search_key(item["name"])) or numbers.get(item["tax_number"])
-        if found:
-            known = [{"name": contact.name, "email": contact.email} for contact in found.contacts]
-            item["contacts"] = [contact for contact in item["contacts"]
-                                if not any(_same_person(other, contact["name"], contact["email"]) for other in known)]
+        tax = item["tax_number"]
+        # Duplicate names and tax numbers are allowed. Every known identifier must agree.
+        matches = [names[key] for key in item["aliases"] if key in names]
+        if tax in numbers:
+            matches.append(numbers[tax])
+        if not matches:
+            continue
+        candidates = set.intersection(*matches)
+        found = candidates.pop() if len(candidates) == 1 else None
+        if not found or (tax and found.tax_number not in ("", tax)):
+            item["problems"].append(_("Verifique o nome e o NIF da organização."))
+            continue
+        item["existing"] = found
+        known = [{"name": contact.name, "email": contact.email} for contact in found.contacts]
+        item["contacts"] = [contact for contact in item["contacts"]
+                            if not any(_same_person(other, contact["name"], contact["email"]) for other in known)]
 
 
 def lock_import():
