@@ -26,6 +26,15 @@
   </li>
   {% endfor %}
 </ul>
+{% if weekend %}
+<details class="form-details office-weekend">
+  <summary>{{ _('Marcar uma ida no fim de semana') }}</summary>
+  <form method="post" action="{{ url_for('office.mark') }}" class="actions">
+    {{ csrf() }}<input type="hidden" name="going" value="1">
+    {% for day in weekend %}<button class="btn btn-light" name="day" value="{{ day.isoformat() }}">{{ day|weekday }} {{ day.strftime('%d/%m') }}</button>{% endfor %}
+  </form>
+</details>
+{% endif %}
 <form method="post" action="{{ url_for('office.usual') }}" class="card form-narrow">
   {{ csrf() }}
   <fieldset class="weekday-chips"><legend>{{ _('Os dias em que costumo ir') }}</legend>

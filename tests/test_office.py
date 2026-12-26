@@ -95,3 +95,23 @@ def test_full_day_away_blocks_office_marking_even_from_a_stale_page(team):  # no
     page = client.get("/escritorio/").text
     assert page.count("You have approved leave for the whole day.") == 2
     assert "Private absence" not in page
+
+
+def test_first_weekend_visit_can_be_added_and_removed_without_changing_usual_days(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    saturday = 'name="day" value="2026-03-14"'
+    sunday = 'name="day" value="2026-03-15"'
+    page = client.get("/escritorio/").text
+    assert saturday in page and sunday in page
+    assert page.count('action="/escritorio/dia"') == 5  # Tuesday to Friday and one weekend form.
+    marked = client.post("/escritorio/dia", data={"day": "2026-03-14", "going": "1"}, follow_redirects=True)
+    assert there(app, 2026, 3, 14) == ["worker"] and marked.text.count(saturday) == 1
+    assert saturday not in marked.text.split('class="form-details office-weekend"')[1]
+    removed = client.post("/escritorio/dia", data={"day": "2026-03-14", "going": "0"}, follow_redirects=True)
+    assert saturday in removed.text.split('class="form-details office-weekend"')[1]
+    assert there(app, 2026, 3, 14) == there(app, 2026, 3, 21) == []
+    leave(app, ids["worker"], date(2026, 3, 13), date(2026, 3, 16))
+    assert "office-weekend" not in client.get("/escritorio/").text
+    assert "office-weekend" not in client.get("/escritorio/?semana=2026-03-02").text
+    assert "office-weekend" not in client.get("/escritorio/?semana=2027-03-15").text

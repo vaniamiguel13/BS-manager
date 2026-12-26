@@ -19,7 +19,8 @@ AHEAD = timedelta(days=365)
 @bp.route("/")
 @login_required
 def index():
-    day = parse_date(request.args.get("semana"), today())
+    now = today()
+    day = parse_date(request.args.get("semana"), now)
     if not 1900 <= day.year <= 9998:
         abort(400)
     monday = day - timedelta(days=day.weekday())
@@ -27,7 +28,8 @@ def index():
     # Weekends only take room when someone goes.
     days = [(on, people, holidays(on.year).get(on), current_user in people, current_user.id in absent[on])
             for on, people in present.items() if on.weekday() < 5 or people]
-    return render_template("office/index.html", days=days, monday=monday, previous=monday - timedelta(days=7), following=monday + timedelta(days=7), last=today() + AHEAD, one_day=timedelta(days=1),
+    weekend = [on for on, people in present.items() if on.weekday() >= 5 and not people and now <= on <= now + AHEAD and current_user.id not in absent[on]]
+    return render_template("office/index.html", days=days, weekend=weekend, monday=monday, previous=monday - timedelta(days=7), following=monday + timedelta(days=7), last=now + AHEAD, one_day=timedelta(days=1),
                            usual=current_user.office_weekdays.split(","))
 
 

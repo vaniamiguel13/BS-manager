@@ -910,6 +910,12 @@ sooner.
 | --- | --- |
 | A full day away or two approved halves | Only the person affected sees the reason the office button is unavailable. An older form checks again after locking the account, so it cannot confirm or add an office day during that absence. |
 
+### Round 74: The first weekend visit (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Nobody has marked Saturday or Sunday | The weekend control offers eligible dates without adding empty cards. A one-off visit appears on the week's grid and can be removed there, leaving the person's usual days unchanged. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

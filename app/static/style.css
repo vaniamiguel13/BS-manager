@@ -1315,6 +1315,8 @@ ul.office-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(1
 .office-week h2 span { color: var(--muted); font-weight: 500; }
 .office-week .is-today { border-color: var(--primary); }
 .office-week form { margin-top: auto; padding-top: 16px; }
+.office-weekend { max-width: 670px; }
+.office-weekend .actions { margin-bottom: 14px; }
 .office-week form .btn { width: 100%; min-height: 44px; }
 .office-people li { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 14px; overflow-wrap: anywhere; }
 .office-people .user-avatar { width: 32px; height: 32px; font-size: 13px; }

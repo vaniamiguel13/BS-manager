@@ -201,6 +201,16 @@ async function run(engine, name, width, height) {
     await away.waitFor();
     assert.equal(await away.locator('button').count(),0);
     await screenshot(page,name+'-'+width+'-office-leave');
+    await page.locator('.office-weekend summary').click();
+    const saturday=page.locator('.office-weekend button').first();
+    const visit=await saturday.getAttribute('value');
+    await screenshot(page,name+'-'+width+'-office-weekend');
+    await saturday.click();
+    await page.getByText('Marcado: vai ao escritório.',{exact:true}).waitFor();
+    const marked=page.locator('.office-week form').filter({has:page.locator('[name=day][value="'+visit+'"]')});
+    await marked.getByRole('button',{name:'Já não vou'}).click();
+    await page.getByText('Marcado: não vai ao escritório.',{exact:true}).waitFor();
+    assert.equal(await marked.count(),0);
     await page.locator('.account-menu summary').click();
     await Promise.all([page.waitForURL(base+'/login'),page.locator('form[action="/logout"] button').click()]);
     await login(page,'admin');
