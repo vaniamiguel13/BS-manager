@@ -964,6 +964,12 @@ sooner.
 | --- | --- |
 | Upload two email columns or include both the Portuguese and English labels for the do-not-contact column. | Preview and confirmation both name the repeated column and reject the file before saving. Repeated headings outside the template are still ignored. |
 
+### Round 83: Manager matching during account import (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Import 24 staff reporting to the same manager by name or email, plus two new managers with similar names. | The importer reads account IDs, names, email addresses and activity status once. It flags ambiguous names, accepts a unique email and keeps reporting lines to people added by the same file. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

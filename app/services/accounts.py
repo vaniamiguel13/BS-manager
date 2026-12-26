@@ -24,7 +24,7 @@ def _day(text):
 
 def read_import(rows):
     """Check every line without saving. Whoever already has an account is left as they are."""
-    accounts = {user.email: user for user in User.query}
+    accounts = {user.email: user for user in User.query.with_entities(User.id, User.email, User.name, User.active)}
     items, by_email = [], {}
     for number, (name, email, job_title, department, phone, manager, starts_on, days, hours) in read_table(rows, COLUMNS, IMPORT_ROWS):
         email, problems = email.lower(), []
@@ -59,17 +59,22 @@ def read_import(rows):
 def _find_managers(items, accounts, by_email):
     """Whom each new person answers to: someone with an account or another line of the file, by email or name."""
     known = {email: user.name for email, user in accounts.items() if user.active} | {email: item["name"] for email, item in by_email.items() if not item["problems"] and not item["existing"]}
+    managers = {}
+    for email, name in known.items():
+        for key in {email, search_key(name)}:
+            managers.setdefault(key, []).append(email)
     for item in items:
         if item["problems"] or item["existing"] or not item["manager"]:
             continue
-        typed = search_key(item["manager"])
-        found = [email for email, name in known.items() if typed in (email, search_key(name))]
+        found = managers.get(search_key(item["manager"]), [])
         if len(found) != 1:
             item["problems"].append(_("Não encontrámos «{name}» em Responde a.", name=item["manager"]) if not found else _("Há mais de uma pessoa chamada «{name}». Use o email em Responde a.", name=item["manager"]))
         elif found[0] == item["email"]:
             item["problems"].append(_("Uma pessoa não pode responder a si própria."))
         else:
             item["manager_email"], item["manager_name"] = found[0], known[found[0]]
+            if found[0] in accounts:
+                item["manager_id"] = accounts[found[0]].id
     # Problems found above may leave others without the person they answer to, and two lines may point at each other.
     fine = {item["email"]: item for item in items if not item["problems"] and not item["existing"]}
     changed = True
@@ -101,6 +106,6 @@ def save_import(items):
     for item in accepted:
         user = created[item["email"]]
         if item["manager_email"] or any(item["record"].values()):
-            manager = created.get(item["manager_email"]) or (User.query.filter_by(email=item["manager_email"]).one() if item["manager_email"] else None)
-            history.save(StaffRecord(user_id=user.id), manager=manager, **item["record"])
+            manager = created.get(item["manager_email"])
+            history.save(StaffRecord(user_id=user.id), manager_id=manager.id if manager else item.get("manager_id"), **item["record"])
     return len(created)

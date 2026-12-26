@@ -130,6 +130,44 @@ def test_names_are_text_and_not_markup_or_formulas(team):  # noqa: F811
         assert ana.record.phone == "+351 912 345 678"
 
 
+def test_import_matches_managers_once_without_loading_whole_accounts(team, monkeypatch):  # noqa: F811
+    from sqlalchemy import event
+
+    from app.services import accounts
+
+    app, ids = team
+    rows = [["Nome", "Email", "Responde a"]]
+    rows.extend([f"Pessoa {i}", f"p{i}@example.invalid", "Worker" if i % 2 else "worker@example.invalid"] for i in range(24))
+    rows.extend([["João", "a@example.invalid", ""], ["Joao", "b@example.invalid", ""],
+                 ["Ana", "ana@example.invalid", "João"], ["Rui", "rui@example.invalid", "b@example.invalid"]])
+    normalise = accounts.search_key
+    calls, reads = [], []
+
+    def counted(value):
+        calls.append(1)
+        return normalise(value)
+
+    def observe(_conn, _cursor, statement, *_args):
+        if statement.startswith("SELECT") and "FROM user " in " ".join(statement.replace('"', "").split()) + " ":
+            reads.append(statement)
+
+    monkeypatch.setattr(accounts, "search_key", counted)
+    with app.app_context():
+        event.listen(db.engine, "before_cursor_execute", observe)
+        try:
+            items = accounts.read_import(rows)
+            assert "Há mais de uma pessoa" in items[-2]["problems"][0]
+            assert accounts.save_import(items) == 27
+            db.session.commit()
+        finally:
+            event.remove(db.engine, "before_cursor_execute", observe)
+        assert StaffRecord.query.filter_by(manager_id=ids["worker"]).count() == 25  # Including Mate.
+        assert User.query.filter_by(name="Rui").one().record.manager.email == "b@example.invalid"
+    assert len(reads) == 1
+    assert len(calls) <= 3 * len(rows)
+    assert "password_hash" not in reads[0]
+
+
 def test_the_same_file_confirmed_twice_at_once_creates_each_account_once(concurrent):  # noqa: F811
     app, _ids = concurrent
     clients = [login(app, "admin") for _ in range(3)]
