@@ -250,6 +250,9 @@ async function finance(browser,page,name,phone) {
 
   // The bank received the rest. The suggestion with this invoice number comes first.
   await page.goto(base+'/financas/banco/importar');
+  await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from('Data;Descrição;Montante\n'+day(0)+';COMISSAO '+label+';+-1,50\n')});
+  await page.getByRole('button',{name:'Ver os movimentos'}).click();
+  await page.getByText('Há valores que não se conseguem ler nas linhas 2.').first().waitFor();
   await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from('Data;Descrição;Montante;Saldo\n'+day(0)+';TRF '+number+';1.000,00;5.000,00\n'+day(0)+';COMISSAO '+label+';-1,50;4.998,50\n')});
   await page.getByRole('button',{name:'Ver os movimentos'}).click();
   await page.getByRole('button',{name:'Importar',exact:true}).click();
@@ -663,6 +666,8 @@ async function withoutScript(browser,name) {
       await page.locator('#file').setInputFiles({name:'lista.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
       await page.getByRole('button',{name:'Ver o que vai ser criado'}).click();
     };
+    await preview(';sim');
+    await page.getByText('A linha 3 tem mais colunas do que o cabeçalho.').first().waitFor();
     await preview('sm');
     await page.getByText('Na linha 3, indique sim ou não em «Não contactar»').first().waitFor();
     await preview('sim');
@@ -727,7 +732,8 @@ async function withoutScript(browser,name) {
     await page.locator('#formacao').getByRole('link',{name:'Certificado Curso '+name}).waitFor();
     await page.goto(base+'/calendario/evento/novo');
     await page.locator('[name=title]').fill('Semanal '+name);
-    await page.locator('[name=start]').fill(day(2)+'T10:00');
+    const firstMeeting=day(400);
+    await page.locator('[name=start]').fill(firstMeeting+'T10:00');
     await page.locator('[name=repeats]').selectOption('semanal');
     await page.locator('.guest-list summary').click();
     await page.locator('.guest-list').getByLabel('Synthetic colleague',{exact:true}).check();
@@ -735,8 +741,11 @@ async function withoutScript(browser,name) {
     await told(page,'Evento criado.');
     const stale=await context.newPage();
     await stale.goto(page.url());
+    assert.equal(await stale.locator('.turn-list [name=day]').first().inputValue(),firstMeeting);
+    const nextMeeting=await stale.locator('.turn-list [name=day]').nth(1).inputValue();
     await page.getByRole('button',{name:'Cancelar só este dia'}).first().click();
     await told(page,'Este dia foi cancelado.');
+    assert.equal(await page.locator('.back-link').getAttribute('href'),'/calendario/?data='+nextMeeting);
     await stale.getByRole('button',{name:'Cancelar só este dia'}).first().click();
     await stale.getByRole('heading',{name:'Registo alterado'}).waitFor();
     await stale.getByRole('link',{name:'Abrir a página de novo'}).click();

@@ -261,13 +261,19 @@ def show_event(event_id):
         db.joinedload(Event.created_by), db.joinedload(Event.organisation),
         db.selectinload(Event.guests).joinedload(EventGuest.user), db.selectinload(Event.skips),
     ), populate_existing=True) or abort(404)
-    day = parse_date(request.args.get("dia"), today())
-    if not 1900 <= day.year <= 9997:
+    current = today()
+    day = parse_date(request.args.get("dia"), current)
+    if not 1900 <= day.year <= 9998:
         abort(400)
-    coming = team_events.occurrences(event, today(), today() + timedelta(days=366))[:6] if event.repeats else []
-    shown = next(iter(team_events.occurrences(event, day, day + timedelta(days=366))), None) if event.repeats else None
+    coming = team_events.upcoming(event, current)[:6] if event.repeats else []
+    skipped = [item for item in event.skips if item.day >= current and team_events.scheduled_on(event, item.day)]
+    shown = next(iter(coming), None)
+    if event.repeats and "dia" in request.args:
+        # A previous occurrence can still be in progress at midnight.
+        turns = team_events.occurrences(event, day, day + timedelta(days=1))
+        shown = next((item for item in turns if item.day == day), shown)
     first = event.start.date()
-    return render_template("calendar/show.html", event=event, when=shown or next(iter(team_events.occurrences(event, first, first + timedelta(days=1))), None), coming=coming, repeats=Event.REPEATS,
+    return render_template("calendar/show.html", event=event, when=shown or next(iter(team_events.occurrences(event, first, first + timedelta(days=1))), None), coming=coming, skipped=skipped, repeats=Event.REPEATS,
                            replies=EventGuest.REPLIES, mine=next((guest for guest in event.guests if guest.user_id == current_user.id), None), can_edit=current_user.is_admin or event.created_by_id == current_user.id,
                            organisation=event.organisation if current_user.can("comercial") else None)
 
@@ -302,13 +308,13 @@ def skip_day(event_id):
     if request.form.get("version", type=int) != event.version:
         return _stale_event(event)
     day = parse_date(request.form.get("day"))
+    if not team_events.scheduled_on(event, day):
+        abort(400)
     found = next((item for item in event.skips if item.day == day), None)
     if found:
         event.skips.remove(found)
         history.touch(event, "title")
         return _done("Este dia voltou ao calendário.", event)
-    if day is None or not 1900 <= day.year <= 9998 or not event.repeats or not any(item.day == day for item in team_events.occurrences(event, day, day + timedelta(days=1))):
-        abort(400)
     event.skips.append(EventSkip(day=day))
     history.touch(event, "title")
     return _done("Este dia foi cancelado. Os outros mantêm-se.", event)

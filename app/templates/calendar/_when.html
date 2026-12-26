@@ -1,3 +1,7 @@
+{% macro event_url(item) -%}
+{{ url_for('calendar.show_event', event_id=item.event.id, dia=item.day.isoformat() if item.event.repeats else none) }}
+{%- endmacro %}
+
 {# When one time of an event takes place. Expects start, end and whole. #}
 {% macro event_when(item, whole) %}
 {% set last = item.end or item.start %}

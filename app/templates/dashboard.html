@@ -4,7 +4,7 @@
 {% from "customers/_steps.html" import step_item with context %}
 {% from "subscriptions/_attention.html" import attention_item with context %}
 {% from "todo/_parts.html" import task_item with context %}
-{% from "calendar/_when.html" import event_when, reply_form %}
+{% from "calendar/_when.html" import event_url, event_when, reply_form %}
 {% block content %}
 <div class="page-intro dashboard-intro"><div><h1>{{ _('Olá, {name}', name=current_user.name.split()[0]) }}<span class="heading-dot">.</span></h1></div><a class="intro-calendar" aria-label="{{ _('Ver calendário') }}" href="{{ url_for('calendar.index') }}">{{ icon('calendar') }}<span>{{ _('Ver calendário') }}</span>{{ icon('arrow') }}</a></div>
 
@@ -101,7 +101,7 @@
   <div class="card-header"><h2 id="waiting-title">{{ _('À espera da sua resposta') }}</h2></div>
   <ul class="plain entry-list">
     {% if month_to_confirm %}<li class="entry-row"><div><strong>{{ _('Horas de {month}', month=month_to_confirm|month_label) }}</strong><span class="entry-note">{{ _('Reveja a folha e confirme o mês.') }}</span></div><div class="entry-side"><a class="btn btn-light btn-sm" href="{{ url_for('attendance.sheet', mes=month_to_confirm.strftime('%Y-%m')) }}">{{ _('Ver folha') }}</a></div></li>{% endif %}
-    {% for event, item in invitations %}<li class="entry-row"><div><a href="{{ url_for('calendar.show_event', event_id=event.id) }}"><strong>{{ event.title }}</strong></a><span class="entry-note">{{ event_when(item, event.all_day) }} · {{ event.created_by.name }}</span></div>{{ reply_form(event, none, replies, url_for('dashboard.index')) }}</li>{% endfor %}
+    {% for event, item in invitations %}<li class="entry-row"><div><a href="{{ event_url(item) }}"><strong>{{ event.title }}</strong></a><span class="entry-note">{{ event_when(item, event.all_day) }} · {{ event.created_by.name }}</span></div>{{ reply_form(event, none, replies, url_for('dashboard.index')) }}</li>{% endfor %}
   </ul>
 </section>
 {% endif %}
@@ -159,7 +159,7 @@
     <li>
       <span class="event-when"><strong>{% if first <= day %}{{ _('Hoje') }}{% elif (first - day).days == 1 %}{{ _('Amanhã') }}{% else %}{{ first|weekday }} {{ first.strftime('%d/%m') }}{% endif %}</strong>
         <span>{% if e.all_day %}{{ _('Até {date}', date=last.strftime('%d/%m')) if last > first else _('Dia inteiro') }}{% else %}{{ item.start|t if first >= day else item.start.strftime('%d/%m %H:%M') }}{% if item.end %} – {{ item.end|t if last == first else item.end.strftime('%d/%m %H:%M') }}{% endif %}{% endif %}</span></span>
-      <span class="event-what"><a href="{{ url_for('calendar.show_event', event_id=e.id) }}"><strong>{{ e.title }}</strong></a>{% if e.description %}<span>{{ e.description }}</span>{% endif %}</span>
+      <span class="event-what"><a href="{{ event_url(item) }}"><strong>{{ e.title }}</strong></a>{% if e.description %}<span>{{ e.description }}</span>{% endif %}</span>
     </li>
     {% endfor %}
   </ul>

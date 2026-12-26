@@ -25,7 +25,6 @@
   <section class="card" aria-labelledby="turns-title"><h2 id="turns-title">{{ _('Próximas vezes') }}</h2>
     {% if coming %}<ul class="plain entry-list turn-list">{% for item in coming %}<li class="entry-row"><div>{{ event_when(item, event.all_day) }}</div>{% if can_edit %}<div class="entry-side entry-actions">{{ day_form(item.day, _('Cancelar só este dia'), 'link danger') }}</div>{% endif %}</li>{% endfor %}</ul>
     {% else %}<p class="muted">{{ _('Não há mais nenhuma marcada.') }}</p>{% endif %}
-    {% set skipped = event.skips|selectattr('day', 'ge', today)|list %}
     {% if skipped %}<h3 class="list-label">{{ _('Dias cancelados') }}</h3><ul class="plain entry-list turn-list">{% for item in skipped %}<li class="entry-row"><div>{{ item.day|weekday }} {{ item.day|d }}</div>{% if can_edit %}<div class="entry-side entry-actions">{{ day_form(item.day, _('Repor')) }}</div>{% endif %}</li>{% endfor %}</ul>{% endif %}
   </section>
   {% endif %}

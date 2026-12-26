@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_forms.html" as f with context %}
 {% from "_icons.html" import icon %}
+{% from "calendar/_when.html" import event_url %}
 {% from "customers/_steps.html" import step_item with context %}
 {% block title %}{{ organisation.name }} · Management{% endblock %}
 {% block content %}
@@ -172,7 +173,7 @@
     {% endif %}
     {% if upcoming %}
     <h3 class="list-label">{{ _('Marcado') }}</h3>
-    <ul class="plain entry-list">{% for item in upcoming %}<li><a href="{{ url_for('calendar.show_event', event_id=item.event.id) }}"><strong>{{ item.event.title }}</strong></a><span class="entry-note">{{ item.start|d if item.event.all_day else item.start|dt }} · {{ item.event.created_by.name }}</span></li>{% endfor %}</ul>
+    <ul class="plain entry-list">{% for item in upcoming %}<li><a href="{{ event_url(item) }}"><strong>{{ item.event.title }}</strong></a><span class="entry-note">{{ item.start|d if item.event.all_day else item.start|dt }} · {{ item.event.created_by.name }}</span></li>{% endfor %}</ul>
     {% endif %}
     {% if timeline %}
     <ol class="plain history-line">

@@ -21,14 +21,14 @@ STEP = {"semanal": 7, "quinzenal": 14}
 FEED_PAST, FEED_AHEAD = 60, 365
 
 
-def occurrences(event, first, following):
+def occurrences(event, first, following, *, include_cancelled=False):
     """Each time the event takes place from first up to following, as items with its start and end."""
     length = (event.end or event.start) - event.start
     begins, at = event.start.date(), event.start.time()
     # An event that started before the period may still be going on.
     until = (event.repeats_until + timedelta(days=1) if event.repeats_until < date(9999, 1, 1) else date(9999, 1, 1)) if event.repeats_until and event.repeats else following
     earliest, last = first - timedelta(days=length.days + 1), min(following, until, date(9999, 1, 1))
-    skipped = {item.day for item in event.skips} if event.repeats else ()
+    skipped = {item.day for item in event.skips} if event.repeats and not include_cancelled else ()
     if not event.repeats:
         days = [begins]
     elif event.repeats == "diaria":
@@ -59,6 +59,13 @@ def occurrences(event, first, following):
     return found
 
 
+def scheduled_on(event, day):
+    """Whether this series has a meeting starting that day, even if it was cancelled."""
+    if not event.repeats or day is None or not 1900 <= day.year <= 9998:
+        return False
+    return any(item.day == day for item in occurrences(event, day, day + timedelta(days=1), include_cancelled=True))
+
+
 def between(first, following, query=None):
     """Every event of these days, in order."""
     opens, closes = datetime.combine(first, time.min), datetime.combine(following, time.min)
@@ -75,19 +82,20 @@ def since_the_start(query, day):
     return between(first.date(), day + timedelta(days=1), query) if first and first.date() <= day else []
 
 
+def upcoming(event, day):
+    """Look ahead one year, starting no earlier than the first scheduled meeting."""
+    first = max(day, event.start.date())
+    following = date(9999, 1, 1) if first.year >= 9998 else first + timedelta(days=366)
+    return occurrences(event, first, following)
+
+
 def next_of_each(query, moment):
     """The next time of each event that starts after a moment, in order."""
     found = []
     for event in query.filter(db.or_(Event.start > moment, Event.repeats != "")).options(db.selectinload(Event.skips)):
-        first = max(moment, event.start).date()
-        item = next((item for item in occurrences(event, first, first + timedelta(days=366)) if item.start > moment), None)
+        item = next((item for item in upcoming(event, moment.date()) if item.start > moment), None)
         found += [item] if item else []
     return sorted(found, key=lambda item: (item.start, item.event.id))
-
-
-def next_time(event, day):
-    """The next time a repeating event takes place, within a year."""
-    return next(iter(occurrences(event, day, day + timedelta(days=366))), None)
 
 
 # ── Guests ──
@@ -115,7 +123,7 @@ def invitations(user, day):
     """Events still to come that this person has not answered: (event, its next time)."""
     waiting = Event.query.join(EventGuest).filter(EventGuest.user_id == user.id, EventGuest.reply.is_(None),
                                                   db.or_(Event.repeats != "", Event.start >= datetime.combine(day, time.min))).options(db.selectinload(Event.skips), db.joinedload(Event.created_by))
-    found = [(event, next_time(event, day)) for event in waiting]
+    found = [(event, next(iter(upcoming(event, day)), None)) for event in waiting]
     return sorted(((event, item) for event, item in found if item), key=lambda pair: pair[1].start)
 
 
@@ -210,7 +218,8 @@ def calendar_file(user):
         add(f"ausencia-{item.id}", title, item.start_date, item.end_date + timedelta(days=1))
     mine = Event.query.filter(db.or_(~Event.guests.any(), Event.created_by_id == user.id, Event.guests.any(db.and_(EventGuest.user_id == user.id, db.or_(EventGuest.reply.is_(None), EventGuest.reply != "nao")))))
     for item in between(first, following, mine):
-        event, link = item.event, full_url("calendar.show_event", event_id=item.event.id)
+        event = item.event
+        link = full_url("calendar.show_event", event_id=event.id, dia=item.day.isoformat() if event.repeats else None)
         if event.all_day:
             add(f"evento-{event.id}-{item.day:%Y%m%d}", event.title, item.start.date(), (item.end or item.start).date() + timedelta(days=1), link)
         else:

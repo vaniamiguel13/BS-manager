@@ -58,12 +58,22 @@ def _date(text):
 
 def _amount(text):
     """Signed cents, or None when the cell is empty. The sign may come before, after or as parentheses."""
-    text = re.sub(r"(?i)eur|[\s€]", "", text).replace("\N{MINUS SIGN}", "-")
+    text = re.sub(r"\s", "", text).replace("\N{MINUS SIGN}", "-")
+    text = re.sub(r"(?i)eur", "€", text)
+    if re.search(r"[\d.,]€+[\d.,]", text):
+        raise ValueError("Invalid currency placement")
+    text = text.replace("€", "")
     if not text or text in ("-", "\N{EM DASH}", "\N{EN DASH}"):
         return None
     enclosed = text.startswith("(") and text.endswith(")")
     negative = enclosed or text.startswith("-") or text.endswith("-")
-    cents = parse_money(text[1:-1] if enclosed else text.strip("+-"))
+    if enclosed:
+        text = text[1:-1]
+    elif text.startswith(("+", "-")):
+        text = text[1:]
+    elif text.endswith(("+", "-")):
+        text = text[:-1]
+    cents = parse_money(text)
     if cents > MAXIMUM:
         raise ValueError("Too high")
     return -cents if negative else cents

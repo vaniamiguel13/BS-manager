@@ -62,7 +62,13 @@ def read_table(rows, columns, limit):
         raise ImportFileError(_("Falta a coluna «{column}» na primeira linha.", column=_(columns[0])))
     if len(rows) - 1 > limit:
         raise ImportFileError(_("O ficheiro tem mais de {limit} linhas. Divida-o em partes.", limit=limit))
-    return [(number, [row[found[index]].strip() if found.get(index, len(row)) < len(row) else "" for index in range(len(columns))]) for number, row in enumerate(rows[1:], start=2)]
+    items = []
+    for number, row in enumerate(rows[1:], start=2):
+        if len(row) > len(rows[0]):
+            raise ImportFileError(_("A linha {n} tem mais colunas do que o cabeçalho.", n=number))
+        values = [row[found[index]].strip() if found.get(index, len(row)) < len(row) else "" for index in range(len(columns))]
+        items.append((number, values))
+    return items
 
 
 def read_rows(text):

@@ -483,6 +483,22 @@ def test_duplicate_import_headers_in_different_languages_cannot_hide_an_opt_out(
         assert "The column “Do not contact” appears more than once." in response.text
 
 
+def test_extra_cell_cannot_hide_a_contact_preference(sales):
+    app, _ids = sales
+    client = login(app)
+    text = ("Organisation;Contact;Email;Do not contact\n"
+            "Serra;Ana;ana@example.invalid;\n"
+            "Serra;Ana;ana@example.invalid;;yes\n")
+    preview = import_csv(client, text)
+    client.set_cookie("bs_language", "en")
+    saved = client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    with app.app_context():
+        assert Organisation.query.count() == Contact.query.count() == 0
+    assert preview.status_code == saved.status_code == 400
+    assert "A linha 3 tem mais colunas do que o cabeçalho." in preview.text
+    assert "Row 3 has more columns than the header." in saved.text
+
+
 def test_an_unknown_contact_preference_cannot_be_lost_to_a_duplicate(sales):
     app, _ids = sales
     client = login(app)

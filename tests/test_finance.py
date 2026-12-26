@@ -254,6 +254,34 @@ def test_bad_csv_cannot_shift_amounts_or_swallow_movements(money, text, message)
         assert message in response.text
 
 
+def test_invalid_signs_and_currency_cannot_change_statement_totals(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    text = ("Data;Descrição;Montante;Saldo\n"
+            "2026-03-01;OK;20,00;20,00\n"
+            "2026-03-02;A;+-10,50;9,50\n"
+            "2026-03-03;B;10,50-;--1,00\n"
+            "2026-03-04;C;1EUR2,30;11,30\n"
+            "2026-03-05;D;10,00;21,€30\n"
+            "2026-03-06;E;-10,00+;11,30\n")
+    path = "/financas/banco/importar"
+    preview = client.post(path, data={"file": (io.BytesIO(text.encode()), "extrato.csv")})
+    client.set_cookie("bs_language", "en")
+    confirmed = client.post(path, data={"confirmed": "1", "text": text})
+    assert lines(app, "id") == []
+    assert preview.status_code == confirmed.status_code == 400
+    assert "Há valores que não se conseguem ler nas linhas 3, 4, 5, 6, 7." in preview.text
+    assert "There are amounts that cannot be read on lines 3, 4, 5, 6, 7." in confirmed.text
+
+
+def test_currency_outside_signed_bank_amounts_is_preserved(reader):
+    text = ("Data;Descrição;Montante;Saldo\n"
+            "2026-03-01;A;−€10,50;EUR 89,50\n"
+            "2026-03-02;B;1 200,00 EUR+;€1.289,50\n"
+            "2026-03-03;C;(€10,50);1 279,00 €\n")
+    assert reader(text) == [("2026-03-01", -1050, 8950), ("2026-03-02", 120000, 128950), ("2026-03-03", -1050, 127900)]
+
+
 def test_quoted_amounts_and_multiline_descriptions_stay_together(money):  # noqa: F811
     app, _ids = money
     client = login(app, "finance")

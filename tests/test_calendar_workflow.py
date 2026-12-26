@@ -117,10 +117,12 @@ def test_event_rejects_dates_outside_readable_calendar(calendar_app, value):
         assert Event.query.count() == 0
 
 
-def test_calendar_reads_last_supported_day_with_exclusive_next_year(calendar_app):
+@pytest.mark.parametrize('repeats', ['', 'semanal'])
+def test_calendar_reads_last_supported_day_with_exclusive_next_year(calendar_app, repeats):
     client = login(calendar_app, 'owner')
     assert client.post('/calendario/evento', data={'title':'Last supported day',
-        'all_day':'1', 'start_date':'9998-12-31'}).status_code == 302
+        'all_day':'1', 'start_date':'9998-12-31', 'repeats':repeats}).status_code == 302
     response = client.get('/calendario/eventos?start=9998-12-01&end=9999-01-04')
     assert response.status_code == 200
-    assert any(item['title'] == 'Last supported day' for item in response.json)
+    item = next(item for item in response.json if item['title'] == 'Last supported day')
+    assert client.get(item['pageUrl']).status_code == 200

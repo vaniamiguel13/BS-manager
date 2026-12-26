@@ -62,6 +62,32 @@ def test_the_edges_of_a_period(team):  # noqa: F811
         assert turns(date(2026, 3, 9), date(2026, 3, 10), start=datetime(2026, 3, 1, 22), end=datetime(2026, 3, 2, 2), repeats="semanal") == ["08/03"]
 
 
+def test_overnight_meetings_open_on_the_selected_start_date(team):  # noqa: F811
+    app, _ids = team
+    author = login(app)
+    create(app, author, start="2026-03-11T22:00", end="2026-03-12T02:00", repeats="diaria", repeats_until="2026-03-12")
+    feed = author.get(FEED.format("2026-03-12", "2026-03-13")).json
+    urls = [item["pageUrl"] for item in feed if item["kind"] == "evento"]
+    assert len(urls) == 2
+    home = author.get("/").text
+    for day, url in zip(("11", "12"), urls):
+        assert f'href="{url}"' in home
+        page = author.get(url).text
+        assert f'href="/calendario/?data=2026-03-{day}"' in page
+        assert f"{day}/03/2026 22:00" in page.split('class="record-facts">')[1].split("</p>")[0]
+
+
+def test_an_overnight_meeting_cannot_be_cancelled_by_its_end_date(team):  # noqa: F811
+    app, _ids = team
+    author = login(app)
+    event_id = create(app, author, start="2026-03-11T22:00", end="2026-03-12T02:00", repeats="semanal")
+    path = f"/calendario/evento/{event_id}/dia"
+    assert author.post(path, data={"day": "2026-03-12", "version": 1}).status_code == 400
+    assert author.post(path, data={"day": "2026-03-11", "version": 1}).status_code == 302
+    with app.app_context():
+        assert [skip.day for skip in db.session.get(Event, event_id).skips] == [date(2026, 3, 11)]
+
+
 def test_replaying_a_day_form_cannot_reverse_a_calendar_change(team):  # noqa: F811
     app, ids = team
     author, admin = login(app), login(app, "admin")
@@ -81,6 +107,26 @@ def test_replaying_a_day_form_cannot_reverse_a_calendar_change(team):  # noqa: F
     assert author.post(path, data={"day": day}).status_code == 409
     assert reply(login(app, "mate"), event_id, "sim", seen=1).status_code == 302
     assert answers(app, event_id)["mate"] is None
+
+
+@pytest.mark.parametrize("change", [
+    {"start": "2026-03-12T10:00", "end": "2026-03-12T11:00"},
+    {"repeats_until": "2026-03-17"},
+])
+def test_restoring_a_day_requires_a_meeting_on_the_current_schedule(team, change):  # noqa: F811
+    app, _ids = team
+    author = login(app)
+    event_id = create(app, author, repeats="semanal")
+    page = f"/calendario/evento/{event_id}"
+    day = "2026-03-18"
+    assert author.post(page + "/dia", data={"day": day, "version": 1}).status_code == 302
+    assert author.post(page + "/editar", data=event_form(version=2, repeats="semanal", **change)).status_code == 302
+    assert "Dias cancelados" not in author.get(page).text
+    assert author.post(page + "/dia", data={"day": day, "version": 3}).status_code == 400
+    assert author.post(page + "/editar", data=event_form(version=3, repeats="semanal")).status_code == 302
+    assert "Dias cancelados" in author.get(page).text
+    assert author.post(page + "/dia", data={"day": day, "version": 4}).status_code == 302
+    assert "Dias cancelados" not in author.get(page).text
 
 
 def test_simultaneous_cancellations_keep_the_day_cancelled(team):  # noqa: F811
@@ -143,6 +189,7 @@ def test_a_meeting_that_repeats_counts_as_contact(team, monkeypatch):  # noqa: F
     create(app, client, start="2026-02-03T10:00", end="2026-02-03T11:00", repeats="semanal", organisation_id=organisation_id)
     page = client.get(f"/organizacoes/{organisation_id}").text
     assert "10/03/2026 10:00" in page and "17/03/2026 10:00" in page  # The latest one and the next one.
+    assert '?dia=2026-03-17"' in page
     with app.app_context():
         from app.services import customers
         assert customers.last_contacts([organisation_id]) == {organisation_id: date(2026, 3, 10)}
@@ -176,6 +223,30 @@ def test_guests_answer_and_are_asked_again_when_the_time_changes(team):  # noqa:
     # Whoever answers without having seen the new time has to look again.
     assert reply(mate, event_id, "sim", seen=2).status_code == 302 and answers(app, event_id)["mate"] is None
     assert reply(mate, event_id, "nao", seen=3).status_code == 302 and answers(app, event_id)["mate"] == "nao"
+
+
+def test_future_meetings_are_listed_even_before_their_first_year(team):  # noqa: F811
+    app, ids = team
+    author, guest = login(app), login(app, "mate")
+    values = {"start": "2028-03-01T10:00", "end": "2028-03-01T11:00", "guests": [ids["mate"]]}
+    series = create(app, author, title="Plano semanal", repeats="semanal", **values)
+    create(app, author, title="Balanço anual", **values)
+    page = f"/calendario/evento/{series}"
+    assert 'value="2028-03-08"' in author.get(page).text
+    assert author.post(page + "/dia", data={"day": "2028-03-01", "version": 1}).status_code == 302
+    home = guest.get("/").text
+    assert home.count('class="reply-form"') == 2
+    assert f'href="{page}?dia=2028-03-08"' in home
+    assert "Balanço anual" in home
+
+
+def test_customer_page_lists_a_meeting_on_the_last_supported_day(team):  # noqa: F811
+    app, _ids = team
+    client = login(app, "finance")
+    organisation_id = create_organisation(client, name="Hospital do Sul")
+    create(app, client, start="9998-12-31T10:00", end="9998-12-31T11:00", organisation_id=organisation_id)
+    page = client.get(f"/organizacoes/{organisation_id}")
+    assert page.status_code == 200 and "31/12/9998 10:00" in page.text
 
 
 def test_past_events_ask_for_no_answer(team, monkeypatch):  # noqa: F811
@@ -266,6 +337,7 @@ def test_the_private_link_shows_only_what_belongs_there(team):  # noqa: F811
     assert "SUMMARY:Ausência\r\nDTSTART;VALUE=DATE:20260316\r\nDTEND;VALUE=DATE:20260318" in text and "Baixa" not in text and text.count("SUMMARY:Ausência") == 1
     # Ten in the morning in Lisbon is 10:00 UTC in winter and 09:00 after the clocks change.
     assert "DTSTART:20260325T100000Z" in text and "DTSTART:20260401T090000Z" in text and text.count("SUMMARY:Convite") == 6
+    assert f"/calendario/evento/{event_id}?dia=2026-04-01\r\n" in text
     assert text.startswith("BEGIN:VCALENDAR\r\nVERSION:2.0") and text.endswith("END:VCALENDAR\r\n") and text.count("BEGIN:VEVENT") == text.count("END:VEVENT")
     reply(mate, event_id, "nao")
     assert "Convite" not in guest.get(link).text

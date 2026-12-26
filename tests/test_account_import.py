@@ -117,6 +117,22 @@ def test_duplicate_account_headers_do_not_choose_a_different_email(team):  # noq
     assert send(admin, "Nome;Email;Extra;Extra\nAna;ana@example.invalid;1;2\n").status_code == 200
 
 
+def test_a_decimal_comma_cannot_truncate_imported_working_hours(team):  # noqa: F811
+    app, _ids = team
+    admin = login(app, "admin")
+    text = "Nome,Email,Horas por dia de trabalho\nAna,ana@example.invalid,7,5\n"
+    preview = send(admin, text)
+    saved = confirm(admin, text)
+    with app.app_context():
+        assert User.query.filter_by(email="ana@example.invalid").count() == 0
+    for response in (preview, saved):
+        assert response.status_code == 400
+        assert "A linha 2 tem mais colunas do que o cabeçalho." in response.text
+    assert confirm(admin, text.replace("7,5", '"7,5"')).status_code == 302
+    with app.app_context():
+        assert User.query.filter_by(email="ana@example.invalid").one().daily_minutes == 450
+
+
 def test_names_are_text_and_not_markup_or_formulas(team):  # noqa: F811
     app, _ids = team
     admin = login(app, "admin")

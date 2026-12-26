@@ -293,6 +293,32 @@ def test_retroactive_preview_matches_the_balance_after_carryover_expires(team, m
     assert preview["years"][0]["remaining"] == balance(app, ids["worker"]) == 20.5
 
 
+def test_away_warning_counts_only_shared_working_days(team):  # noqa: F811
+    app, ids = team
+    monday, wednesday = date(2026, 3, 16), date(2026, 3, 18)
+    leave(app, ids["other"], monday, wednesday, working_weekdays="0,2")
+    leave(app, ids["hr"], monday, wednesday, working_weekdays="1,2")
+    leave(app, ids["mate"], monday, wednesday, status=LeaveRequest.PENDING)
+    assert login(app, "admin").post("/ferias/feriados/limite", data={"limit": "2"}).status_code == 302
+    page = login(app).get("/ferias/").text
+    assert "Também ausentes nestas datas: Hr, Other" in page
+    assert "Com este pedido ficam mais de 2 pessoas fora em 18/03/2026." in page
+
+
+def test_review_only_names_colleagues_who_share_a_working_day(team):  # noqa: F811
+    app, ids = team
+    monday, tuesday = date(2026, 3, 16), date(2026, 3, 17)
+    leave(app, ids["other"], monday, tuesday, working_weekdays="0")
+    leave(app, ids["hr"], monday, tuesday, working_weekdays="1")
+    leave(app, ids["mate"], monday, tuesday, working_weekdays="1", status=LeaveRequest.PENDING)
+    reviewer = login(app)
+    assert "Também ausentes nestas datas: Hr." in reviewer.get("/ferias/").text
+    assert login(app, "admin").post("/ferias/feriados/limite", data={"limit": "2"}).status_code == 302
+    page = reviewer.get("/ferias/").text
+    assert "Também ausentes nestas datas: Hr." in page
+    assert "ficam mais de" not in page
+
+
 def test_a_whole_day_warning_counts_each_half_separately(team):  # noqa: F811
     app, ids = team
     day = date(2026, 3, 16)

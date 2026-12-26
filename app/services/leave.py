@@ -167,15 +167,23 @@ def away(record, approved=None):
     if approved is None:
         approved = _approved(record.start_date, record.end_date)
     others = [other for other in approved if other.user_id != record.user_id and other.overlaps(record.start_date, record.end_date, record.half)]
-    limit, crowded = settings.get(settings.AWAY_LIMIT), []
-    if limit is not None:
-        weekdays = {int(day) for day in record.working_weekdays.split(',')}
-        halves = [record.half] if record.half else LeaveRequest.HALVES
-        for day in record.dates():
-            if day.weekday() in weekdays and day not in holidays(day.year):
-                if any(len({other.user_id for other in others if other.overlaps(day, day, half)}) >= limit for half in halves):
-                    crowded.append(day)
-    return SimpleNamespace(names=sorted({other.user.name for other in others}), limit=limit, crowded=crowded)
+    limit, crowded, names = settings.get(settings.AWAY_LIMIT), [], set()
+    # A part-time colleague's leave may span days they would not work.
+    by_weekday = {int(day): [other for other in others if day in other.working_weekdays.split(',')]
+                  for day in record.working_weekdays.split(',')}
+    halves = [record.half] if record.half else LeaveRequest.HALVES
+    for day in record.dates():
+        working = by_weekday.get(day.weekday())
+        if not working or day in holidays(day.year):
+            continue
+        peak = 0
+        for half in halves:
+            absent = {other.user_id: other.user.name for other in working if other.overlaps(day, day, half)}
+            names.update(absent.values())
+            peak = max(peak, len(absent))
+        if limit is not None and peak >= limit:
+            crowded.append(day)
+    return SimpleNamespace(names=sorted(names), limit=limit, crowded=crowded)
 
 
 def transition(actor, record, action, note='', version=None):

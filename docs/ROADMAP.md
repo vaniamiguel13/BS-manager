@@ -1030,6 +1030,42 @@ sooner.
 | --- | --- |
 | Open the same feedback link as an administrator and as a colleague without access to the release item. | The form only fills in the title for people who can see that item in the release notes. Other people can still send a general comment. |
 
+### Round 94: Signs and currency in bank statements (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Reject repeated signs and currency marks inside a number at preview and confirmation. Keep leading or trailing signs, parentheses and euro amounts. | A row with `+-10,50` was read as a credit, and `1EUR2,30` became €12.30. A malformed amount or balance should stop the import and identify the row. |
+
+### Round 95: Extra cells in customer and staff files (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Identify rows wider than the header before previewing or saving. Keep extra spreadsheet columns with headings and quoted decimals. | An extra separator could put a contact’s opt-out beyond the last column or turn an unquoted `7,5` into seven working hours. |
+
+### Round 96: Opening a specific date in a recurring meeting (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Keep the selected start date in links from the calendar, dashboard, customer page and private feed. | An overnight meeting can still be in progress on the morning of the next one. Opening the second meeting should show its own time and link back to its own date. |
+
+### Round 97: Meetings planned more than a year ahead (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Look for upcoming dates from the start of a future meeting and stop at the calendar’s last supported day. | The event page could say there were no more dates before a series even began. Guests should see invitations to future meetings, and customer pages should open even for a meeting at the calendar limit. |
+
+### Round 98: Cancelled dates after a change of schedule (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Only offer to restore days that still belong to the series. Keep earlier cancellations if the old schedule returns. | After a meeting moved from Wednesday to Thursday, the old Wednesday could still be marked as restored even though no meeting would appear. |
+
+### Round 99: Absence warnings for part-time schedules (2026-12-26)
+
+| Improvement | Why |
+| --- | --- |
+| Count and name colleagues only when the working days recorded with their requests overlap. | Two people can be away from Monday to Wednesday but only share a working day on Wednesday. The reviewer should see a warning for that day alone. Colleagues with no shared working day should stay off the list, even when the limit is disabled. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
