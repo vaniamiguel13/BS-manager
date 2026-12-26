@@ -69,13 +69,15 @@ def index():
         .options(db.joinedload(LeaveRequest.user).joinedload(User.record))
         .order_by(LeaveRequest.start_date)
         .all()
-    )
+    ) if show["equipa"] else []
     out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
     absent = office.absent_all_day(out_today)
-    decides = current_user.is_admin or bool(people.team(current_user))
+    decides = show["resumo"] and (current_user.is_admin or bool(people.team(current_user)))
     pending_leave = sum(leave.may_decide(current_user, item) for item in leave.waiting(current_user)) if decides else 0
     pending_corrections = len(attendance_requests.waiting(current_user)) if decides else 0
-    today_tasks = TaskEntry.query.filter_by(user_id=current_user.id, date=d).options(db.joinedload(TaskEntry.project)).all()
+    entries = TaskEntry.query.filter_by(user_id=current_user.id, date=d)
+    today_tasks = entries.options(db.joinedload(TaskEntry.project)).all() if show["trabalho"] else []
+    entry_count = entries.count() if show["resumo"] and not decides and not show["trabalho"] else len(today_tasks)
     week_rows = slices_between(current_user.id, week_start.date(), week_start.date() + timedelta(days=7))
     per_day = {}
     for row in week_rows:
@@ -98,7 +100,7 @@ def index():
         worked_week=sum(per_day.values(), timedelta()),
         week=week,
         day=d,
-        balance=current_user.vacation_balance(d.year),
+        balance=current_user.vacation_balance(d.year) if show["resumo"] else None,
         out_today=out_today,
         remote_today=[item for item in upcoming if item.start_date <= d and item.is_remote and item.user_id not in absent],
         out_soon=[item for item in upcoming if item.start_date > d and not item.is_remote],
@@ -106,19 +108,20 @@ def index():
         pending_leave=pending_leave,
         pending_corrections=pending_corrections,
         today_tasks=today_tasks,
+        entry_count=entry_count,
         events=team_events.between(d, d + timedelta(days=7)) if show["eventos"] else [],
         invitations=team_events.invitations(current_user, d),
         replies=EventGuest.REPLIES,
         on_break=attendance.on_break(current_user),
         month_to_confirm=hours.to_confirm(current_user),
-        month_balance=hours.total(hours.between(current_user, month, hours.next_month(month))).balance,
-        at_office=office.present(d, d)[d],
-        projects=projects.choices(),
+        month_balance=hours.total(hours.between(current_user, month, hours.next_month(month))).balance if show["semana"] else None,
+        at_office=office.present(d, d)[d] if show["equipa"] else [],
+        projects=projects.choices() if show["trabalho"] else [],
         announcements=people.announcements(d),
         unread=people.unread(current_user) if show["documentos"] else [],
         expiring_training=people.expiring_training(d, current_user) if show["documentos"] else [],
         staff_alerts=people.alerts(d) if show.get("pessoas") else [],
-        celebrations=people.celebrations(d, d + timedelta(days=people.CELEBRATION_DAYS)),
+        celebrations=people.celebrations(d, d + timedelta(days=people.CELEBRATION_DAYS)) if show["equipa"] else [],
         assigned=todo.due(current_user, d) if show["tarefas"] else [],
         mentions=todo.unseen(current_user) if show["comentarios"] else [],
         states=Task.STATES,

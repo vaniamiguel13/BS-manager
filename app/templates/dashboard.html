@@ -28,7 +28,7 @@
   <a class="card stat stat-pink link-card" href="{{ url_for('leave.index') }}"><span class="stat-label">{{ icon('users') }}{{ _('Pedidos por aprovar') }}</span><strong>{{ pending_leave }}</strong></a>
   {% endif %}
   {% else %}
-  <div class="card stat stat-pink"><span class="stat-label">{{ icon('tasks') }}{{ _('Registos hoje') }}</span><strong>{{ today_tasks|length }}</strong></div>
+  <div class="card stat stat-pink"><span class="stat-label">{{ icon('tasks') }}{{ _('Registos hoje') }}</span><strong>{{ entry_count }}</strong></div>
   {% endif %}
 </div>{% endif %}
 

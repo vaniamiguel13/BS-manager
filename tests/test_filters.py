@@ -2,7 +2,7 @@
 import pytest
 
 from app import db
-from app.models import AreaAccess, Notification, Preference, SavedFilter
+from app.models import AreaAccess, Notification, Preference, SavedFilter, TaskEntry
 
 from test_people import DAY, concurrent, team  # noqa: F401
 from test_resilience import login, staff  # noqa: F401
@@ -115,6 +115,46 @@ def test_hidden_cards_leave_the_home_page_of_that_person_only(team):  # noqa: F8
     assert "Rever o guia" in client.get("/").text
     with app.app_context():
         assert Preference.query.count() == 0
+
+
+def test_hiding_work_keeps_the_count_in_the_summary(team):  # noqa: F811
+    app, ids = team
+    with app.app_context():
+        for name in ("other", "other", "mate"):
+            db.session.add(TaskEntry(user_id=ids[name], date=DAY, title="Rever o plano", hours=1))
+        db.session.commit()
+    client = login(app, "other")
+    choose(client, "trabalho")
+    page = client.get("/").text
+    assert "Rever o plano" not in page
+    assert "Registos hoje</span><strong>2</strong>" in page
+
+
+def test_hidden_cards_skip_team_hours_and_work_queries(team):  # noqa: F811
+    from sqlalchemy import event
+
+    app, _ids = team
+    client = login(app, "admin")
+    choose(client, *ALL)
+    client.get("/")  # Let any daily reminders run before counting card queries.
+    tables = {"leave_request", "office_day", "task_entry", "attendance_request", "project"}
+    reads = set()
+
+    def observe(_conn, _cursor, statement, *_args):
+        sql = " ".join(statement.split()) + " "
+        reads.update(table for table in tables if f"FROM {table} " in sql)
+
+    with app.app_context():
+        engine = db.engine
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        assert "Registar entrada" in client.get("/").text
+        assert not reads
+        choose(client)
+        assert "Trabalho de hoje" in client.get("/").text
+        assert reads == tables
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
 
 
 def test_only_cards_of_your_areas_are_offered_and_the_rest_is_kept(team):  # noqa: F811

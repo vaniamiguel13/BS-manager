@@ -934,6 +934,12 @@ sooner.
 | --- | --- |
 | A file with 54 contact rows, imported twice | Matching uses the organisation, normalised name and email. Different email addresses remain distinct, missing addresses still match the first contact with that name, and a repeat import adds no duplicates. |
 
+### Round 78: skip work for hidden dashboard cards (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Hide every card, then restore just the hours summary for a person without direct reports. | The clock, invitations and announcements stay available. Hidden cards skip team absences, office plans, celebrations, approvals, project choices and monthly totals. The summary still counts today’s own entries without loading their contents. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
