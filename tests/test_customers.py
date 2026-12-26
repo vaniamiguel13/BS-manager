@@ -281,16 +281,17 @@ def test_next_step_is_completed_by_its_person_even_without_edit_access(sales):
                        FollowUp(organisation_id=organisation_id, title="Alheio", due_on=today(), assignee_id=ids["worker"]))
     viewer = login(app, "other")
     page = viewer.get("/").text
-    assert "Em atraso desde" in page and "Alheio" not in page
+    assert "Em atraso desde" in page and "<strong>Meu</strong>" in page and "<strong>Alheio</strong>" not in page
     assert viewer.post(f"/organizacoes/passos/{theirs}/concluir", data={"version": "1"}).status_code == 403
     assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "1", "next": "/"}).location == "/"
     assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "1"}).status_code == 409
     with app.app_context():
         assert db.session.get(FollowUp, mine).done_by_id == ids["other"]
-    assert "Meu" not in viewer.get("/").text
+    assert "<strong>Meu</strong>" not in viewer.get("/").text
     assert viewer.post(f"/organizacoes/passos/{mine}/concluir", data={"version": "2"}).status_code == 302
     with app.app_context():
         assert db.session.get(FollowUp, mine).done_at is None
+    assert "<strong>Meu</strong>" in viewer.get("/").text
 
 
 def test_next_step_needs_someone_with_access(sales):
