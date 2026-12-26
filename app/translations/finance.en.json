@@ -72,6 +72,7 @@
   "Ainda não há movimentos": "No movements yet",
   "Importe o ficheiro CSV do banco. A aplicação sugere a fatura ou despesa de cada movimento.": "Import the CSV file from the bank. The app suggests the invoice or expense for each movement.",
   "Não foram encontradas as colunas de data, descrição e valor.": "The columns for date, description and amount were not found.",
+  "Verifique as datas nas linhas {rows}.": "Check the dates on lines {rows}.",
   "Há valores que não se conseguem ler nas linhas {rows}.": "There are amounts that cannot be read on lines {rows}.",
   "O ficheiro não tem movimentos.": "The file has no movements.",
   "O ficheiro tem demasiados movimentos. Exporte um período mais curto.": "The file has too many movements. Export a shorter period.",

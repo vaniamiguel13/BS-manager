@@ -179,6 +179,37 @@ def lines(app, *names):
         return [tuple(getattr(line, name) for name in names) for line in BankLine.query.order_by(BankLine.id)]
 
 
+def test_statement_cannot_silently_drop_or_truncate_invalid_movement_dates(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    text = ("Data;Descrição;Montante\n"
+            "2026-03-01;Compra;-12,00\n"
+            "31/02/2026;Transferência;50,00\n"
+            "2026-03-105;Comissão;-1,00\n"
+            ";Seguro;-3,00\n"
+            "Total;;34,00\n")
+    path = "/financas/banco/importar"
+    preview = client.post(path, data={"file": (io.BytesIO(text.encode()), "extrato.csv")})
+    client.set_cookie("bs_language", "en")
+    confirmed = client.post(path, data={"confirmed": "1", "text": text})
+    assert lines(app, "id") == []
+    assert preview.status_code == confirmed.status_code == 400
+    assert "Verifique as datas nas linhas 3, 4, 5." in preview.text
+    assert "Check the dates on lines 3, 4, 5." in confirmed.text
+
+
+def test_statement_keeps_timestamps_and_skips_footer_rows(reader):
+    text = ("Date;Description;Amount\n"
+            "Opening balance;;100\n"
+            "2026-03-01T10:22:30;A;10\n"
+            "2/3/2026 10:23;B;11\n"
+            "Total;;21\n"
+            ";Total;21\n"
+            ";Saldo final;121\n"
+            "End of statement;;\n")
+    assert reader(text) == [("2026-03-01", 1000, None), ("2026-03-02", 1100, None)]
+
+
 def test_import_shows_first_and_never_repeats_a_movement(money):  # noqa: F811
     app, _ids = money
     client = login(app, "finance")

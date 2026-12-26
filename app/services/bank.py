@@ -22,6 +22,7 @@ NAMES = {
     "debit": ("debito", "debit"), "credit": ("credito", "credit"), "balance": ("saldo", "balance"),
 }
 DATES = ("%d-%m-%Y", "%d/%m/%Y", "%Y-%m-%d", "%d.%m.%Y", "%Y/%m/%d")
+SUMMARY_LABELS = {"total", "totais", "totals", "saldo inicial", "saldo final", "opening balance", "closing balance"}
 NEARBY = timedelta(days=10)
 
 
@@ -45,9 +46,11 @@ def _columns(row):
 
 
 def _date(text):
+    # Some statements include the booking time after the date.
+    day = re.split(r"[T\s](?=\d{1,2}:)", text.strip(), maxsplit=1)[0]
     for pattern in DATES:
         try:
-            return datetime.strptime(text.strip()[:10], pattern).date()
+            return datetime.strptime(day, pattern).date()
         except ValueError:
             continue
     return None
@@ -79,14 +82,19 @@ def read_statement(text):
             break
     else:
         raise StatementError("Não foram encontradas as colunas de data, descrição e valor.")
-    lines, bad = [], []
+    lines, bad, bad_dates = [], [], []
     for number, row in enumerate(rows[start + 1:], start + 2):
         cells = {field: row[index] if index < len(row) else "" for field, index in columns.items()}
         booked_on = _date(cells["date"])
         if booked_on is None:
-            continue  # Totals and notes after the movements.
+            # Distinguish invalid movement dates from statement headings and totals.
+            has_amount = any(re.search(r"\d", cells.get(field, "")) for field in ("amount", "debit", "credit"))
+            label = search_key(cells["date"] or cells["description"]).rstrip(":")
+            if re.match(r"\d+[./-]\d", cells["date"]) or (has_amount and label not in SUMMARY_LABELS):
+                bad_dates.append(number)
+            continue
         if not 1900 <= booked_on.year <= 9998:
-            bad.append(number)
+            bad_dates.append(number)
             continue
         try:
             amount = _amount(cells.get("amount", ""))
@@ -98,6 +106,8 @@ def read_statement(text):
             continue
         if amount:
             lines.append({"booked_on": booked_on, "description": " ".join(cells["description"].split())[:300] or "—", "amount_cents": amount, "balance_cents": balance})
+    if bad_dates:
+        raise StatementError("Verifique as datas nas linhas {rows}.", ", ".join(map(str, bad_dates[:10])))
     if bad:
         raise StatementError("Há valores que não se conseguem ler nas linhas {rows}.", ", ".join(map(str, bad[:10])))
     if not lines:

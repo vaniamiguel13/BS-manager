@@ -976,6 +976,12 @@ sooner.
 | --- | --- |
 | Open a monthly agreement on renewal day and submit the confirmation the next day. | The list and detail forms identify the displayed renewal date. If that date has changed, confirmation asks for a reload and keeps the new reminder open. |
 
+### Round 85: Missing and malformed bank movement dates (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Mix valid movements, an impossible date, an extra digit and a missing date. Include a separate file with timestamps and totals. | Preview and confirmation identify the bad date rows before any movement is saved. Timestamps with single-digit days and months are recognised, and totals in the date or description column stay out of the import. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
