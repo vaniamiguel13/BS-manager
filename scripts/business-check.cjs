@@ -515,8 +515,21 @@ async function time(browser,page,name,phone) {
   // The colleague replies, takes a break, marks an office day, asks for half a day and confirms last month.
   const other=await open(browser,{viewport},me);
   try {
-    await other.page.locator('.waiting-card .entry-row').filter({hasText:meeting}).getByRole('button',{name:'Vou',exact:false}).first().click();
+    const invitation=other.page.locator('.waiting-card .entry-row').filter({hasText:meeting});
+    await invitation.getByText('A resposta aplica-se a toda a série.').waitFor();
+    await capture(other.page,label+'-invitation');
+    await invitation.getByRole('button',{name:'Talvez'}).click();
     await told(other.page,'Resposta guardada.');
+    assert.equal(other.page.url(),base+'/');
+    const selected=event+'?dia='+day(15);
+    await other.page.goto(selected);
+    await other.page.getByText('A resposta aplica-se a toda a série.').waitFor();
+    await capture(other.page,label+'-reply');
+    await other.page.locator('.reply-form [value=sim]').click();
+    await told(other.page,'Resposta guardada.');
+    assert.equal(other.page.url(),selected);
+    assert.equal(await other.page.locator('.back-link').getAttribute('href'),'/calendario/?data='+day(15));
+    await other.page.goto(base+'/');
     await other.page.getByRole('button',{name:'Registar entrada'}).click();
     await other.page.getByRole('button',{name:'Fazer pausa'}).click();
     await other.page.locator('.clock').getByText('Em pausa desde as').waitFor();

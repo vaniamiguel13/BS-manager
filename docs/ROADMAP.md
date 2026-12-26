@@ -1078,6 +1078,12 @@ sooner.
 | --- | --- |
 | Import a statement with separate debit and credit columns and a nonzero value in both on the same row. | Preview and confirmation flag the row before saving any movements. An unquoted decimal comma could otherwise turn a fee into a credit. The unused side can still be blank, a dash or zero. |
 
+### Round 102: Replying from a specific meeting date (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Reply from the dashboard, then change the reply from a later date in the same weekly meeting. | Both forms explain that the reply covers the whole series. The dashboard keeps the guest on the dashboard. The event page keeps the selected date and links back to that day in the calendar. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

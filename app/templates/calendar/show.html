@@ -2,7 +2,7 @@
 {% import "_forms.html" as f with context %}
 {% from "_macros.html" import csrf %}
 {% from "_icons.html" import icon %}
-{% from "calendar/_when.html" import event_when, reply_form %}
+{% from "calendar/_when.html" import event_url, event_when, reply_form %}
 {% block title %}{{ event.title }} · Management{% endblock %}
 {% macro day_form(day, label, class='link') %}<form method="post" action="{{ url_for('calendar.skip_day', event_id=event.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="version" value="{{ event.version }}"><input type="hidden" name="day" value="{{ day.isoformat() }}"><button class="{{ class }}">{{ label }}<span class="visually-hidden"> {{ day|d }}</span></button></form>{% endmacro %}
 {% block content %}
@@ -15,7 +15,11 @@
 <div class="record-layout">
 <div class="record-main">
   {% if mine %}
-  <section class="card" aria-labelledby="reply-title"><h2 id="reply-title">{{ _('Vai participar?') }}</h2>{{ reply_form(event, mine.reply, replies) }}</section>
+  <section class="card" aria-labelledby="reply-title">
+    <h2 id="reply-title">{{ _('Vai participar?') }}</h2>
+    {% if event.repeats %}<p class="form-help">{{ _('A resposta aplica-se a toda a série.') }}</p>{% endif %}
+    {{ reply_form(event, mine.reply, replies, event_url(when) if event.repeats and when and 'dia' in request.args else none) }}
+  </section>
   {% endif %}
   <section class="card" aria-labelledby="about-title"><h2 id="about-title">{{ _('Descrição') }}</h2>
     {% if event.description %}<p class="pre-line">{{ event.description }}</p>{% else %}<p class="muted">{{ _('Sem descrição.') }}</p>{% endif %}

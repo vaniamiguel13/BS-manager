@@ -101,7 +101,14 @@
   <div class="card-header"><h2 id="waiting-title">{{ _('À espera da sua resposta') }}</h2></div>
   <ul class="plain entry-list">
     {% if month_to_confirm %}<li class="entry-row"><div><strong>{{ _('Horas de {month}', month=month_to_confirm|month_label) }}</strong><span class="entry-note">{{ _('Reveja a folha e confirme o mês.') }}</span></div><div class="entry-side"><a class="btn btn-light btn-sm" href="{{ url_for('attendance.sheet', mes=month_to_confirm.strftime('%Y-%m')) }}">{{ _('Ver folha') }}</a></div></li>{% endif %}
-    {% for event, item in invitations %}<li class="entry-row"><div><a href="{{ event_url(item) }}"><strong>{{ event.title }}</strong></a><span class="entry-note">{{ event_when(item, event.all_day) }} · {{ event.created_by.name }}</span></div>{{ reply_form(event, none, replies, url_for('dashboard.index')) }}</li>{% endfor %}
+    {% for event, item in invitations %}
+    <li class="entry-row">
+      <div><a href="{{ event_url(item) }}"><strong>{{ event.title }}</strong></a><span class="entry-note">{{ event_when(item, event.all_day) }} · {{ event.created_by.name }}</span>
+        {% if event.repeats %}<span class="entry-note">{{ _('A resposta aplica-se a toda a série.') }}</span>{% endif %}
+      </div>
+      {{ reply_form(event, none, replies, url_for('dashboard.index')) }}
+    </li>
+    {% endfor %}
   </ul>
 </section>
 {% endif %}

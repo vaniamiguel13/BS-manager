@@ -225,6 +225,26 @@ def test_guests_answer_and_are_asked_again_when_the_time_changes(team):  # noqa:
     assert reply(mate, event_id, "nao", seen=3).status_code == 302 and answers(app, event_id)["mate"] == "nao"
 
 
+def test_reply_to_a_series_keeps_the_selected_date(team):  # noqa: F811
+    app, ids = team
+    guest = login(app, "mate")
+    event_id = create(app, login(app), repeats="semanal", guests=[ids["mate"]])
+    page = f"/calendario/evento/{event_id}"
+    selected = page + "?dia=2026-04-01"
+    form = guest.get(selected).text.split('class="reply-form">')[1].split("</form>")[0]
+    assert f'name="next" value="{selected}"' in form
+    assert "A resposta aplica-se a toda a série." in guest.get("/").text
+    guest.set_cookie("bs_language", "en")
+    saved = guest.post(page + "/resposta", data={"reply": "sim", "version": 1, "next": selected}, follow_redirects=True)
+    assert saved.request.full_path == selected
+    assert 'href="/calendario/?data=2026-04-01"' in saved.text
+    assert "Your reply applies to the whole series." in saved.text
+    assert answers(app, event_id) == {"mate": "sim"}
+    single = create(app, login(app), guests=[ids["mate"]])
+    assert "Your reply applies to the whole series." not in guest.get(f"/calendario/evento/{single}").text
+    assert "Your reply applies to the whole series." not in guest.get("/").text
+
+
 def test_future_meetings_are_listed_even_before_their_first_year(team):  # noqa: F811
     app, ids = team
     author, guest = login(app), login(app, "mate")
