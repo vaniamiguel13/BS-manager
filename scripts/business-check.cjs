@@ -676,8 +676,12 @@ async function withoutScript(browser,name) {
     await page.locator('#organisation_id').selectOption({label:organisation});
     await page.locator('#plan_id').selectOption({label:'Simples '+name+' · 1\u00a0200,00\u00a0€ por ano'});
     await page.locator('#interval').selectOption('anual');
+    await page.locator('#starts_on').fill(day(-320));
     await save(page);
     await told(page,'Subscrição guardada.');
+    await page.getByRole('button',{name:'Vai renovar',exact:true}).click();
+    await told(page,'Renovação de ');
+    await page.getByText('Confirmada',{exact:true}).waitFor();
     await page.locator('#pagamentos').getByRole('button',{name:'Recebido hoje'}).click();
     await told(page,'Pagamento marcado como recebido hoje.');
     await page.goto(base+'/projetos/novo');

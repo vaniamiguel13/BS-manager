@@ -30,7 +30,7 @@
   <div class="fact-half"><dt>{{ _('Preço acordado') }}</dt><dd>{{ priced(terms) }}</dd></div>
   <div><dt>{{ _('Início') }}</dt><dd>{{ subscription.changes[0].effective_on|d }}</dd></div>
   {% if state == 'teste' %}<div><dt>{{ _('Fim do teste') }}</dt><dd>{{ subscription.trial_ends_on|d }}</dd></div>
-  {% else %}<div><dt>{{ _('Próxima renovação') }}</dt><dd>{% if renewal %}{{ renewal|d }}{% if renewal == subscription.renewal_confirmed_on %}<span class="entry-note">{{ _('Confirmada') }}</span>{% elif can_edit and (renewal - day).days <= 60 %}<span class="entry-actions">{{ f.post(url_for('subscriptions.confirm_renewal', subscription_id=subscription.id), _('Vai renovar'), subscription.version) }}</span>{% endif %}{% else %}{{ _('Não renova') }}{% endif %}</dd></div>{% endif %}
+  {% else %}<div><dt>{{ _('Próxima renovação') }}</dt><dd>{% if renewal %}{{ renewal|d }}{% if renewal == subscription.renewal_confirmed_on %}<span class="entry-note">{{ _('Confirmada') }}</span>{% elif can_edit and (renewal - day).days <= 60 %}<span class="entry-actions">{{ f.post(url_for('subscriptions.confirm_renewal', subscription_id=subscription.id, data=renewal.isoformat()), _('Vai renovar'), subscription.version) }}</span>{% endif %}{% else %}{{ _('Não renova') }}{% endif %}</dd></div>{% endif %}
   <div><dt>{{ _('Duração') }}</dt><dd>{{ _('{n} meses', n=subscription.term_months) }}</dd></div>
   <div><dt>{{ _('Aviso prévio') }}</dt><dd>{{ _('{n} dias', n=subscription.notice_days) }}</dd></div>
   <div><dt>{{ _('Prazo de pagamento') }}</dt><dd>{{ _('{n} dias', n=subscription.payment_days) }}</dd></div>

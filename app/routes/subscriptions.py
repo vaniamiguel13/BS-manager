@@ -299,7 +299,7 @@ def confirm_renewal(subscription_id):
     item = agreement(subscription_id)
     same_version(item)
     renewal = subscriptions.next_renewal(item, today())
-    if renewal is None:
+    if renewal is None or request.args.get("data") != renewal.isoformat():
         abort(409)
     history.save(item, renewal_confirmed_on=renewal)
     notices.settle(f"renewal:{item.id}")

@@ -1,4 +1,5 @@
 """Plans, agreements over time, renewals, expected payments and recurring revenue."""
+import re
 import threading
 from datetime import date, datetime, timedelta
 
@@ -333,10 +334,40 @@ def test_renewals_ask_for_a_decision_in_time(shop, monkeypatch):
     travel(monkeypatch, date(2026, 5, 12))
     page = client.get("/subscricoes/").text
     assert "badge-near" in page and "Prazo de aviso terminou em 11/05/2026" in page
-    assert client.post(f"/subscricoes/{subscription_id}/renovacao", data={"version": version(app, Subscription, subscription_id)}).status_code == 302
+    assert client.post(f"/subscricoes/{subscription_id}/renovacao?data=2026-06-10", data={"version": version(app, Subscription, subscription_id)}).status_code == 302
     assert "Renova em 10/06/2026" not in client.get("/subscricoes/").text and "Confirmada" in client.get(f"/subscricoes/{subscription_id}").text
     travel(monkeypatch, date(2027, 5, 1))
     assert "Renova em 10/06/2027" in client.get("/subscricoes/").text  # The next year asks again.
+
+
+def test_an_open_renewal_form_cannot_confirm_the_following_period(shop, monkeypatch):
+    from app.models import Notification
+
+    app, ids, plan_id, organisation_id = shop
+    client = login(app)
+    sub_id = subscribe(client, plan_id, organisation_id, starts_on="2026-02-10", term_months="1")
+    detail = f"/subscricoes/{sub_id}"
+    target = f"{detail}/renovacao"
+    data = {"version": version(app, Subscription, sub_id)}
+
+    def action(path):
+        return re.search(r'action="(' + target + r'[^"]*)"', client.get(path).text)[1]
+
+    opened = action(detail)
+    assert action("/subscricoes/") == opened
+    travel(monkeypatch, date(2026, 3, 11))
+    current = action("/subscricoes/")
+    response = client.post(opened, data=data)
+    with app.app_context():
+        assert db.session.get(Subscription, sub_id).renewal_confirmed_on is None
+    assert response.status_code == 409
+    assert client.post(target, data=data).status_code == 409
+    with app.app_context():
+        assert Notification.query.filter_by(user_id=ids["worker"], read_at=None).filter(
+            Notification.key.startswith(f"renewal:{sub_id}:2026-04-10:")).count() == 1
+    assert client.post(current, data=data).status_code == 302
+    with app.app_context():
+        assert db.session.get(Subscription, sub_id).renewal_confirmed_on == date(2026, 4, 10)
 
 
 def test_home_page_shows_each_person_their_own_renewals(shop):

@@ -479,7 +479,7 @@ def test_settling_or_removing_business_and_people_records_clears_their_date_noti
     assert unread("mate", "Segurança Clínica") and unread("hr", "Segurança Clínica") and unread("hr", "Lista de entrada") and unread("hr", "Portátil X")
 
     assert admin.post(f"/organizacoes/ficheiros/{ids['file']}/apagar").status_code == 302
-    assert admin.post(f"/subscricoes/{ids['sub']}/renovacao", data={"version": 1}).status_code == 302
+    assert admin.post(f"/subscricoes/{ids['sub']}/renovacao?data=2026-04-01", data={"version": 1}).status_code == 302
     assert admin.post(f"/subscricoes/pagamentos/{ids['charge']}/recebido", data={"version": 1}).status_code == 302
     assert admin.post(f"/faturas/{ids['inv']}/anular", data={"version": 1}).status_code == 302
     assert admin.post(f"/despesas/{ids['bill']}/pagamento", data={"version": 1, "paid_on": "2026-03-10"}).status_code == 302

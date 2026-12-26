@@ -970,6 +970,12 @@ sooner.
 | --- | --- |
 | Import 24 staff reporting to the same manager by name or email, plus two new managers with similar names. | The importer reads account IDs, names, email addresses and activity status once. It flags ambiguous names, accepts a unique email and keeps reporting lines to people added by the same file. |
 
+### Round 84: Confirming the renewal shown on the page (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Open a monthly agreement on renewal day and submit the confirmation the next day. | The list and detail forms identify the displayed renewal date. If that date has changed, confirmation asks for a reload and keeps the new reminder open. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
