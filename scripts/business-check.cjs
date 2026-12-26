@@ -690,7 +690,15 @@ async function withoutScript(browser,name) {
     await card.getByRole('button',{name:'Mudar',exact:true}).click();
     await told(page,'está agora em Em curso');
     await page.goto(base+'/tarefas/semana');
-    await page.locator('.week-grid tbody tr').filter({hasText:'Tarefa '+name}).locator('.week-cell input:not([type=hidden])').first().fill('2');
+    const existingHours=page.locator('.week-grid tbody tr').filter({hasText:'Tarefa '+name}).locator('.week-cell input:not([type=hidden])').first();
+    const extraHours=page.locator('.week-new .week-cell input:not([type=hidden])').first();
+    await existingHours.fill('2');
+    await extraHours.fill('1:30');
+    await page.getByRole('button',{name:'Guardar semana'}).click();
+    await page.getByText('Indique o título da tarefa.').waitFor();
+    assert.equal(await existingHours.inputValue(),'2');
+    assert.equal(await extraHours.inputValue(),'1:30');
+    await page.locator('.week-new [aria-invalid=true]').fill('Contacto '+name);
     await page.getByRole('button',{name:'Guardar semana'}).click();
     await told(page,'Semana guardada.');
     await page.goto(base+'/equipa/os-meus-dados');

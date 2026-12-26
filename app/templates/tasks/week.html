@@ -25,6 +25,8 @@
   <a class="btn btn-light btn-icon" href="{{ url_for('tasks.week', semana=following.isoformat(), user=user) }}" aria-label="{{ _('Semana seguinte') }}" title="{{ _('Semana seguinte') }}">{{ icon('next') }}</a>
   {% if monday != this_week %}<a class="btn btn-light month-current" href="{{ url_for('tasks.week', user=user) }}">{{ _('Semana atual') }}</a>{% endif %}
 </div>
+{% set retry = lines[-1] if lines and lines[-1].new else none %}
+{% if retry %}{% set lines = lines[:-1] %}{% endif %}
 <form method="post" class="card" data-timesheet>
   {{ csrf() }}<input type="hidden" name="linhas" value="{{ lines|length + 1 }}">
   <table class="week-grid">
@@ -40,8 +42,12 @@
     {% endfor %}
       {% set new = lines|length %}
       <tr class="week-new">
-        <th scope="row"><input name="title-{{ new }}" maxlength="200" placeholder="{{ _('Outra tarefa') }}" aria-label="{{ _('Outra tarefa') }}" autocomplete="off"><select name="project-{{ new }}" aria-label="{{ _('Projeto') }}"><option value="">{{ _('Sem projeto') }}</option>{% for item in projects %}<option value="{{ item.id }}">{{ item.name }}</option>{% endfor %}</select></th>
-        {{ cells(new, none, _('Outra tarefa')) }}
+        <th scope="row">
+          <input name="title-{{ new }}" value="{{ retry.title if retry }}" maxlength="200" placeholder="{{ _('Outra tarefa') }}" aria-label="{{ _('Outra tarefa') }}" autocomplete="off"{% if retry and retry.error %} aria-invalid="true" aria-describedby="new-error"{% endif %}>
+          <select name="project-{{ new }}" aria-label="{{ _('Projeto') }}"><option value="">{{ _('Sem projeto') }}</option>{% for item in projects %}<option value="{{ item.id }}"{% if retry and item.id == retry.project_id %} selected{% endif %}>{{ item.name }}</option>{% endfor %}</select>
+          {% if retry and retry.error %}<span class="field-error" id="new-error">{{ _(retry.error) }}</span>{% endif %}
+        </th>
+        {{ cells(new, retry, _('Outra tarefa')) }}
         <td class="week-total" data-total data-label="{{ _('Total') }}">{{ 0|hours }}</td>
       </tr>
     </tbody>

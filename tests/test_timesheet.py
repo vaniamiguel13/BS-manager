@@ -294,3 +294,23 @@ def test_another_entry_in_the_same_cell_blocks_a_stale_edit_of_the_week(work):  
     del line["h-0-1"], line["o-0-1"]
     assert send(client, line).status_code == 302
     assert [row[-1] for row in recorded(app)] == [1, 2, 1.5]
+
+
+def test_correcting_a_new_week_line_keeps_its_project_and_hours(work):  # noqa: F811
+    app, ids = work
+    client = login(app)
+    portal = ids["portal"]
+    response = send(client, cells(0, project=portal, d0="1:30"))
+    assert response.status_code == 400
+    assert "Indique o título da tarefa." in response.text
+    assert 'name="linhas" value="1"' in response.text
+    row = response.text.split('class="week-new"')[1].split("</tr>")[0]
+    assert '<input name="title-0"' in row and 'aria-invalid="true"' in row
+    assert f'<option value="{portal}" selected' in row
+    assert 'name="h-0-0" value="1:30"' in row
+    assert recorded(app) == []
+    response = send(client, cells(0, title="Contacto", project=portal, d0="1:30", d1="25"))
+    assert response.status_code == 400 and 'name="title-0" value="Contacto"' in response.text
+    assert recorded(app) == []
+    assert send(client, cells(0, title="Contacto", project=portal, d0="1:30", d1="2")).status_code == 302
+    assert recorded(app) == [(ids["worker"], day, "Contacto", portal, None, hours) for day, hours in ((9, 1.5), (10, 2))]

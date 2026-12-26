@@ -25,7 +25,7 @@ def entries(user_id, monday):
     return found
 
 
-def _line(task, project, title, days=None, linked=True):
+def _line(task, project, title, days=None, linked=True, new=False):
     """A line of the grid. A day with several records shows their sum and is changed in the work log."""
     cells = []
     for items in days or [[] for _day in range(7)]:
@@ -34,7 +34,7 @@ def _line(task, project, title, days=None, linked=True):
     # Validation releases the lock before rendering. Keep the display values across rollback.
     return SimpleNamespace(task_id=task.id if task else None, task_project_id=task.project_id if task else None,
                            project_id=project.id if project else None, project_name=project.name if project else "", project_key=project.name_key if project else "",
-                           title=task.title if task and linked else title, linked=bool(task) and linked, cells=cells, error=None,
+                           title=task.title if task and linked else title, linked=bool(task) and linked, new=new, cells=cells, error=None,
                            hours=[sum(item.hours for item in items) for items in days or [[]] * 7])
 
 
@@ -79,7 +79,7 @@ def typed(form, user, monday, offered, viewer=None):
         project = next((item.project for items in days or () for item in items), None) if days else allowed.get(project_id)
         if task and days and not linked:
             title = next((item.title for items in days for item in items), title)
-        line = _line(task, project, title, days, linked=linked)
+        line = _line(task, project, title, days, linked=linked, new=index == count - 1 and not (task or days or hidden))
         if hidden or not days and (project_id and not task and project is None or len(title) > 200):
             line.error = "Escolha um projeto da lista e uma tarefa até 200 caracteres."
         key = (task.id, None, "") if task else (None, project.id if project else None, title)

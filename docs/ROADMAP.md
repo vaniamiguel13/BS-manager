@@ -892,6 +892,12 @@ sooner.
 | --- | --- |
 | A second entry arrives while someone edits or clears a cell | The whole save stops. The form shows the updated total and a link to the records, and retains edits to other days for review. A new submission can save those days separately. |
 
+### Round 71: Correcting a new timesheet line (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| Hours submitted without a title | The same row stays editable with its project, hours and a labelled title error. Filling in the title saves the week, including without JavaScript. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
