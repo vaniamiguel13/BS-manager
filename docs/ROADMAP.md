@@ -1090,6 +1090,12 @@ sooner.
 | --- | --- |
 | Approve morning leave for two people, one working remotely in the morning and the other in the afternoon. | The dashboard lists both as away in the morning. Only the afternoon remote worker appears under remote work. The original requests stay unchanged. |
 
+### Round 104: Finding import errors in a spreadsheet (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Leave blank rows before an invalid account or contact and include a quoted cell with a line break. | Staff and customer imports report the row shown in the spreadsheet. Blank rows keep their positions without counting towards the import limit. A line break inside a cell stays in the same row. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

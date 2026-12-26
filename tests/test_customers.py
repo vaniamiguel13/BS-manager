@@ -499,6 +499,21 @@ def test_extra_cell_cannot_hide_a_contact_preference(sales):
     assert "Row 3 has more columns than the header." in saved.text
 
 
+def test_import_counts_multiline_cells_as_one_spreadsheet_row(sales):
+    app, _ids = sales
+    client = login(app)
+    text = ('Organisation;Contact;Do not contact\r\n'
+            '"Serra\r\nNorte";Ana;yes\r\n'
+            '\r\n'
+            'Serra;Bruno;ye\r\n')
+    preview = import_csv(client, text)
+    client.set_cookie("bs_language", "en")
+    saved = client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    assert preview.status_code == saved.status_code == 400
+    assert "Na linha 4, indique sim ou não" in preview.text
+    assert "On row 4, enter yes or no" in saved.text
+
+
 def test_blank_heading_cannot_hide_a_contact_preference(sales):
     app, _ids = sales
     client = login(app)

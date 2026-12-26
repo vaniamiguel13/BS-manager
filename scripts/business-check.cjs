@@ -679,16 +679,16 @@ async function withoutScript(browser,name) {
     await page.goto(base+'/organizacoes/importar');
     const organisation='Clínica importada '+name;
     const preview=async (choice,extraHeader='')=>{
-      const csv='Organização;Contacto;Email;Não contactar'+extraHeader+'\n'+organisation+';Ana;ana@example.invalid;\n'+organisation+';Ana;ana@example.invalid;'+choice+'\n';
+      const csv='Organização;Contacto;Email;Não contactar'+extraHeader+'\n'+organisation+';Ana;ana@example.invalid;\n\n'+organisation+';Ana;ana@example.invalid;'+choice+'\n';
       await page.locator('#file').setInputFiles({name:'lista.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
       await page.getByRole('button',{name:'Ver o que vai ser criado'}).click();
     };
     await preview(';sim');
-    await page.getByText('A linha 3 tem mais colunas do que o cabeçalho.').first().waitFor();
+    await page.getByText('A linha 4 tem mais colunas do que o cabeçalho.').first().waitFor();
     await preview(';sim',';');
-    await page.getByText('A linha 3 tem dados na coluna 5, que não tem título.').first().waitFor();
+    await page.getByText('A linha 4 tem dados na coluna 5, que não tem título.').first().waitFor();
     await preview('sm');
-    await page.getByText('Na linha 3, indique sim ou não em «Não contactar»').first().waitFor();
+    await page.getByText('Na linha 4, indique sim ou não em «Não contactar»').first().waitFor();
     await preview('sim');
     await page.locator('.data-table').getByText('Não contactar',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Importar',exact:true}).click();

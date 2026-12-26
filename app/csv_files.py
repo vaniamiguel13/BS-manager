@@ -47,11 +47,14 @@ def read_table(rows, columns, limit):
     column is required; any other that is missing counts as empty."""
     from .models.customers import search_key
 
-    if not rows:
+    # A blank spreadsheet row still occupies a row number, but does not count towards the import limit.
+    numbered = ((number, row) for number, row in enumerate(rows, start=1) if any(row))
+    header_number, header = next(numbered, (None, None))
+    if header is None:
         raise ImportFileError(_("O ficheiro está vazio."))
     names = {search_key(name): index for index, column in enumerate(columns) for name in (column, CATALOG.get(column, column))}
     found = {}
-    for position, cell in enumerate(rows[0]):
+    for position, cell in enumerate(header):
         index = names.get(search_key(cell))
         if index is None:
             continue
@@ -59,15 +62,15 @@ def read_table(rows, columns, limit):
             raise ImportFileError(_("A coluna «{column}» aparece mais de uma vez.", column=_(columns[index])))
         found[index] = position
     if 0 not in found:
-        raise ImportFileError(_("Falta a coluna «{column}» na primeira linha.", column=_(columns[0])))
-    if len(rows) - 1 > limit:
-        raise ImportFileError(_("O ficheiro tem mais de {limit} linhas. Divida-o em partes.", limit=limit))
+        raise ImportFileError(_("Falta a coluna «{column}» no cabeçalho da linha {n}.", column=_(columns[0]), n=header_number))
     items = []
-    for number, row in enumerate(rows[1:], start=2):
-        if len(row) > len(rows[0]):
+    for number, row in numbered:
+        if len(items) >= limit:
+            raise ImportFileError(_("O ficheiro tem mais de {limit} linhas. Divida-o em partes.", limit=limit))
+        if len(row) > len(header):
             raise ImportFileError(_("A linha {n} tem mais colunas do que o cabeçalho.", n=number))
         for position, cell in enumerate(row):
-            if cell.strip() and not rows[0][position].strip():
+            if cell.strip() and not header[position].strip():
                 raise ImportFileError(_("A linha {n} tem dados na coluna {column}, que não tem título.", n=number, column=position + 1))
         values = [row[found[index]].strip() if found.get(index, len(row)) < len(row) else "" for index in range(len(columns))]
         items.append((number, values))
@@ -79,5 +82,5 @@ def read_rows(text):
     text = text.lstrip("\ufeff")
     first = next((line for line in text.splitlines() if line.strip()), "")
     delimiter = max(";,\t", key=first.count)
-    return [[plain_text(cell) for cell in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
-            if any(cell.strip() for cell in row)]
+    for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True):
+        yield [plain_text(cell) for cell in row]

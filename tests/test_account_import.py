@@ -102,6 +102,18 @@ def test_files_from_excel_and_in_english_work_and_others_are_refused(team):  # n
     assert admin.post(PAGE).status_code == 400
 
 
+def test_account_preview_keeps_spreadsheet_row_numbers_across_blanks(team):  # noqa: F811
+    app, _ids = team
+    admin = login(app, "admin")
+    assert "Falta a coluna «Nome» no cabeçalho da linha 2." in send(admin, "\nEmail\nana@example.invalid\n").text
+    text = "\nNome;Email\n" + "; \n" * 500 + "Ana;invalid\nBruno;bruno@example.invalid\n"
+    preview = send(admin, text)
+    assert preview.status_code == 200 and "Linha 503: Ana" in preview.text
+    assert confirm(admin, text).status_code == 302
+    with app.app_context():
+        assert User.query.filter_by(email="bruno@example.invalid").count() == 1
+
+
 def test_duplicate_account_headers_do_not_choose_a_different_email(team):  # noqa: F811
     app, _ids = team
     admin = login(app, "admin")

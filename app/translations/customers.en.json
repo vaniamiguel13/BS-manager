@@ -87,7 +87,7 @@
   "A coluna «{column}» aparece mais de uma vez.": "The column “{column}” appears more than once.",
   "A linha {n} tem mais colunas do que o cabeçalho.": "Row {n} has more columns than the header.",
   "A linha {n} tem dados na coluna {column}, que não tem título.": "Row {n} contains data in column {column}, which has no heading.",
-  "Falta a coluna «{column}» na primeira linha.": "The first row has no \"{column}\" column.",
+  "Falta a coluna «{column}» no cabeçalho da linha {n}.": "The header on row {n} has no “{column}” column.",
   "O ficheiro está vazio.": "The file is empty.",
   "O ficheiro tem mais de {limit} linhas. Divida-o em partes.": "The file has more than {limit} rows. Split it into parts.",
   "Falta o nome da organização.": "The organisation name is missing.",
