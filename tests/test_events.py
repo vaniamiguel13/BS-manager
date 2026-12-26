@@ -208,6 +208,23 @@ def test_the_private_link_shows_only_what_belongs_there(team):  # noqa: F811
     assert "SUMMARY:Madrugada\\nTeste" in dst_text and "DTSTART:20260329T013000Z\r\nDTEND:20260329T020000Z" in dst_text
 
 
+def test_calendar_link_distinguishes_half_days_without_reasons_or_fixed_hours(team):  # noqa: F811
+    app, ids = team
+    day = date(2026, 3, 18)
+    leave(app, ids["mate"], day, half="manha", kind="baixa", reason="Consulta privada")
+    leave(app, ids["mate"], day, half="tarde", kind="ferias", reason="Viagem privada")
+    page = login(app, "mate").post("/calendario/subscrever").text
+    link = page.split('id="feed-link" readonly value="')[1].split('"')[0]
+    guest = app.test_client()
+    for language, labels in (("pt", ("Ausência · Só de manhã", "Ausência · Só de tarde")),
+                             ("en", ("Leave · Morning only", "Leave · Afternoon only"))):
+        guest.set_cookie("bs_language", language)
+        text = guest.get(link).text.replace("\r\n ", "")
+        for label in labels:
+            assert f"SUMMARY:{label}\r\nDTSTART;VALUE=DATE:20260318\r\nDTEND;VALUE=DATE:20260319\r\nTRANSP:TRANSPARENT" in text
+        assert not any(word in text for word in ("privada", "Baixa", "Férias", "Medical", "Vacation"))
+
+
 def test_changing_only_the_guests_is_noticed_by_whoever_saves_next(team):  # noqa: F811
     app, ids = team
     client = login(app)

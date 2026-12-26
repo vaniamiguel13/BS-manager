@@ -988,6 +988,12 @@ sooner.
 | --- | --- |
 | Credit a €123 invoice with €23 VAT in three €41 parts within one month and across two months. | The accountant pack applies the existing half-up rounding to cumulative credits per invoice. The difference between month-end totals reverses exactly €100 net and €23 VAT across the exports. |
 
+### Round 87: Half-day leave in a private calendar (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Subscribe to the local calendar with separate morning and afternoon leave on the same day. | Each transparent date entry says which half it covers in Portuguese or English. No hours are assumed, and the leave type and reason stay private. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

@@ -206,7 +206,8 @@ def calendar_file(user):
                 add(f"feriado-{on:%Y%m%d}", _(name), on, on + timedelta(days=1))
     for item in LeaveRequest.query.filter(LeaveRequest.user_id == user.id, LeaveRequest.status == LeaveRequest.APPROVED, LeaveRequest.kind != LeaveRequest.REMOTE,
                                           LeaveRequest.end_date >= first, LeaveRequest.start_date < following).order_by(LeaveRequest.start_date):
-        add(f"ausencia-{item.id}", _("Ausência"), item.start_date, item.end_date + timedelta(days=1))
+        title = _("Ausência") + (f" · {_(LeaveRequest.HALVES[item.half])}" if item.half else "")
+        add(f"ausencia-{item.id}", title, item.start_date, item.end_date + timedelta(days=1))
     mine = Event.query.filter(db.or_(~Event.guests.any(), Event.created_by_id == user.id, Event.guests.any(db.and_(EventGuest.user_id == user.id, db.or_(EventGuest.reply.is_(None), EventGuest.reply != "nao")))))
     for item in between(first, following, mine):
         event, link = item.event, full_url("calendar.show_event", event_id=item.event.id)
