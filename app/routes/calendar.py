@@ -4,7 +4,7 @@ from flask import Blueprint, Response, abort, jsonify, redirect, render_template
 from ..i18n import flash, gettext as _, local_target
 from flask_login import current_user, login_required
 
-from .. import db
+from .. import db, history
 from ..attendance_time import utc_now
 from ..holidays import holidays
 from ..models import CalendarFeed, Event, EventGuest, EventSkip, LeaveRequest, Milestone, Organisation, Project, User
@@ -127,6 +127,8 @@ def events():
             "repeats": bool(ev.repeats),
             "pageUrl": url_for("calendar.show_event", event_id=ev.id, dia=turn.day.isoformat() if ev.repeats else None),
         }
+        if item["canEdit"]:
+            item["version"] = ev.version
         if ev.organisation and sells:
             item["link"] = ev.organisation.name
             item["linkUrl"] = url_for("customers.show", organisation_id=ev.organisation_id)
@@ -231,10 +233,17 @@ def create_event(event_id=None):
     return _edit_page(event), 400
 
 
+def _stale_event(event):
+    return render_template("error.html", code=409, back=url_for("calendar.show_event", event_id=event.id),
+                           message="Esta página ficou desatualizada e o pedido não foi guardado. Abra-a de novo e repita-o."), 409
+
+
 @bp.route("/evento/<int:event_id>/apagar", methods=["POST"])
 @login_required
 def delete_event(event_id):
     event = _event(event_id, manage=True)
+    if request.form.get("version", type=int) != event.version:
+        return _stale_event(event)
     day = event.start.date()
     notices.forget(f"event:{event.id}")
     db.session.delete(event)
@@ -290,14 +299,18 @@ def reply(event_id):
 def skip_day(event_id):
     """Cancel one time of a repeating event, or put it back."""
     event = _event(event_id, manage=True)
+    if request.form.get("version", type=int) != event.version:
+        return _stale_event(event)
     day = parse_date(request.form.get("day"))
     found = next((item for item in event.skips if item.day == day), None)
     if found:
         event.skips.remove(found)
+        history.touch(event, "title")
         return _done("Este dia voltou ao calendário.", event)
     if day is None or not 1900 <= day.year <= 9998 or not event.repeats or not any(item.day == day for item in team_events.occurrences(event, day, day + timedelta(days=1))):
         abort(400)
     event.skips.append(EventSkip(day=day))
+    history.touch(event, "title")
     return _done("Este dia foi cancelado. Os outros mantêm-se.", event)
 
 

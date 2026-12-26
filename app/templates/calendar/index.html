@@ -56,7 +56,7 @@
     <a id="detail-open" class="btn btn-primary" hidden>{{ _('Abrir') }}</a>
     <a id="detail-edit" class="btn btn-light" hidden>{{ _('Editar') }}</a>
     <form method="post" id="detail-delete" hidden data-confirm="{{ _('Apagar este evento?') }}">
-      {{ csrf() }}<button class="btn btn-danger">{{ _('Apagar') }}</button>
+      {{ csrf() }}<input type="hidden" name="version" id="detail-version"><button class="btn btn-danger">{{ _('Apagar') }}</button>
     </form>
     <button type="button" class="btn btn-light" data-close-dialog>{{ _('Fechar') }}</button>
   </div>

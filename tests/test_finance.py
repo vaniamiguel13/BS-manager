@@ -232,6 +232,36 @@ def test_statement_cannot_silently_drop_or_truncate_invalid_movement_dates(money
     assert "Check the dates on lines 3, 4, 5." in confirmed.text
 
 
+@pytest.mark.parametrize("text, message", [
+    ("Date,Description,Amount,Balance\n2026-03-01,OK,20,20\n2026-03-02,Fee,-10,50,9,50\n", "Check the columns on lines 3."),
+    ('Date,Description,Amount,Balance\n2026-03-01,"OK,\nMarch",20,20\n2026-03-02,Fee,-10,50,\n', "Check the columns on lines 4."),
+    ("Date,Description,Debit,Credit,Balance\n2026-03-02,Fee,10,50,,\n", "Check the columns on lines 2."),
+    ("Date,Description,Amount,Balance,\n2026-03-02,Fee,-10,50,950\n", "Check the columns on lines 2."),
+    ("Date,Description,Amount,Balance\n2026-03-02,Fee,10\n", "Check the columns on lines 2."),
+    ('Date,Description,Amount\n2026-03-02,"Fee"other,10\n', "The file could not be read."),
+    ('Data;Descrição;Montante\n2026-03-01;OK;20,00\n2026-03-02;"Despesa;20\n2026-03-03;Casa;9\n', "The file could not be read."),
+])
+def test_bad_csv_cannot_shift_amounts_or_swallow_movements(money, text, message):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    client.set_cookie("bs_language", "en")
+    path = "/financas/banco/importar"
+    preview = client.post(path, data={"file": (io.BytesIO(text.encode()), "statement.csv")})
+    confirmed = client.post(path, data={"confirmed": "1", "text": text})
+    assert lines(app, "id") == []
+    for response in (preview, confirmed):
+        assert response.status_code == 400
+        assert message in response.text
+
+
+def test_quoted_amounts_and_multiline_descriptions_stay_together(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    text = '"Date","Description","Amount","Balance",\n2026-03-01,OK,20,20,\n2026-03-02,"Fee,\nMarch","-10,50","9,50",\n'
+    assert import_text(client, text).status_code == 302
+    assert lines(app, "description", "amount_cents", "balance_cents") == [("OK", 2000, 2000), ("Fee, March", -1050, 950)]
+
+
 def test_statement_keeps_timestamps_and_skips_footer_rows(reader):
     text = ("Date;Description;Amount\n"
             "Opening balance;;100\n"

@@ -112,7 +112,8 @@ def _key(release, title):
 
 
 def title_of(key):
-    return next((item[0] for release in RELEASES for item in release["items"] if _key(release, item[0]) == key), None)
+    return next((title for release in RELEASES for title, _, _, audience in release["items"]
+                 if _key(release, title) == key and _concerns(current_user, audience)), None)
 
 
 def _releases():

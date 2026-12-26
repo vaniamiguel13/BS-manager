@@ -69,22 +69,40 @@ def _amount(text):
     return -cents if negative else cents
 
 
+def _statement_rows(text):
+    """Choose the separator from the header and keep the first physical line of each record."""
+    for delimiter in ";\t,":
+        reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
+        try:
+            for record in reader:
+                header = [plain_text(cell) for cell in record]
+                columns = _columns(header)
+                if columns:
+                    break
+            else:
+                continue
+        except csv.Error:
+            # Quoted fields can look malformed with the wrong separator.
+            continue
+        width = len(header)
+        named = max(index for index, cell in enumerate(header) if cell) + 1
+        number = reader.line_num + 1
+        try:
+            for record in reader:
+                row = [plain_text(cell) for cell in record]
+                cells = {field: row[index] if index < len(row) else "" for field, index in columns.items()}
+                yield number, cells, len(row) != width or any(row[named:])
+                number = reader.line_num + 1
+        except csv.Error as error:
+            raise StatementError("Não foi possível ler o ficheiro. Guarde-o como CSV e tente de novo.") from error
+        return
+    raise StatementError("Não foram encontradas as colunas de data, descrição e valor.")
+
+
 def read_statement(text):
     """Movements of a statement, oldest first, as dictionaries. Raises StatementError with what is wrong."""
-    text = text.lstrip("\ufeff")
-    for delimiter in ";\t,":
-        try:
-            rows = [[plain_text(cell) for cell in row] for row in csv.reader(io.StringIO(text), delimiter=delimiter)]
-        except csv.Error:
-            continue
-        start, columns = next(((index, found) for index, row in enumerate(rows) if (found := _columns(row))), (None, None))
-        if columns:
-            break
-    else:
-        raise StatementError("Não foram encontradas as colunas de data, descrição e valor.")
-    lines, bad, bad_dates = [], [], []
-    for number, row in enumerate(rows[start + 1:], start + 2):
-        cells = {field: row[index] if index < len(row) else "" for field, index in columns.items()}
+    lines, bad, bad_dates, shifted = [], [], [], []
+    for number, cells, wrong_width in _statement_rows(text.lstrip("\ufeff")):
         booked_on = _date(cells["date"])
         if booked_on is None:
             # Distinguish invalid movement dates from statement headings and totals.
@@ -92,6 +110,10 @@ def read_statement(text):
             label = search_key(cells["date"] or cells["description"]).rstrip(":")
             if re.match(r"\d+[./-]\d", cells["date"]) or (has_amount and label not in SUMMARY_LABELS):
                 bad_dates.append(number)
+            continue
+        # A stray separator can move cents into the balance even when the last cell is empty.
+        if wrong_width:
+            shifted.append(number)
             continue
         if not 1900 <= booked_on.year <= 9998:
             bad_dates.append(number)
@@ -106,6 +128,8 @@ def read_statement(text):
             continue
         if amount:
             lines.append({"booked_on": booked_on, "description": " ".join(cells["description"].split())[:300] or "—", "amount_cents": amount, "balance_cents": balance})
+    if shifted:
+        raise StatementError("Verifique as colunas nas linhas {rows}.", ", ".join(map(str, shifted[:10])))
     if bad_dates:
         raise StatementError("Verifique as datas nas linhas {rows}.", ", ".join(map(str, bad_dates[:10])))
     if bad:

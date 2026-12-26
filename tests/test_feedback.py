@@ -227,6 +227,15 @@ def test_a_comment_can_start_from_an_item(staff):  # noqa: F811
     assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", client.get("/comentarios/novo?sobre=9:<b>").text)[1] == ""
 
 
+@pytest.mark.parametrize("audience", ["admin", "financas:editar"])
+def test_feedback_only_prefills_visible_release_items(staff, audience):  # noqa: F811
+    app, _ = staff
+    number, title = next((release["number"], item[0]) for release in RELEASES for item in release["items"] if item[3] == audience)
+    for role, expected in (("worker", ""), ("admin", f"{title}: ")):
+        page = login(app, role).get("/comentarios/novo", query_string={"sobre": f"{number}:{title}"})
+        assert re.search(r"<textarea[^>]*>([^<]*)</textarea>", page.text)[1] == expected
+
+
 def test_feedback_list_queries_stay_constant_as_authors_grow(staff):  # noqa: F811
     from sqlalchemy import event
     from app.models import User

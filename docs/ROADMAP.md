@@ -1000,6 +1000,36 @@ sooner.
 | --- | --- |
 | Upload a CSV with a blank preference and a misspelt opt-out for the same contact. Correct it and try again without JavaScript. | Preview and confirmation both stop the file and identify the row in Portuguese or English. After correction the contact appears once, with direct contact links hidden. |
 
+### Round 89: Reporting loops in staff files (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| List three people who report to one another and two more who report into that loop. Reverse the file and preview again. | The same three people are told about the loop in either order. Their reports see a problem with their manager. Each reporting line is followed once, including long chains ending in a missing manager. |
+
+### Round 90: Quoted bank fields and column counts (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Mix a valid movement with an unquoted decimal comma or an unfinished quote. Then use a correctly quoted decimal and a multiline description. | Dated movements must match the header width, including empty cells. Trailing columns without headings must stay empty. Preview and confirmation reject inconsistent rows and unfinished quotes. Column errors refer to the first physical line of the record. |
+
+### Round 91: Repeated submissions on a calendar series (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Cancel an occurrence from two open copies of a weekly meeting. Then restore it and submit the old restore form again. | Only the first submission changes the calendar. Older forms link back to the current event without repeating the action. |
+
+### Round 92: Deleting an event after someone edits it (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Leave the calendar open while a second organiser changes a meeting. Try to delete the older copy. | Both the quick dialog and event page submit the version displayed. An older copy cannot remove the changed meeting or its invitations. |
+
+### Round 93: Feedback on release notes (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Open the same feedback link as an administrator and as a colleague without access to the release item. | The form only fills in the title for people who can see that item in the release notes. Other people can still send a general comment. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

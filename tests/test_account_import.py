@@ -168,6 +168,43 @@ def test_import_matches_managers_once_without_loading_whole_accounts(team, monke
     assert "password_hash" not in reads[0]
 
 
+def test_manager_cycles_distinguish_members_from_their_reports(team):  # noqa: F811
+    from app.services import accounts
+
+    app, _ids = team
+    rows = [["Nome", "Email", "Responde a"]]
+    for person, manager in (("Ana", "Bia"), ("Bia", "Caio"), ("Caio", "Diogo"), ("Diogo", "Bia"),
+                            ("Eva", "Ana"), ("Filipe", "Worker"), ("Graça", "Filipe")):
+        rows.append([person, f"p{len(rows)}@example.invalid", manager])
+    with app.app_context():
+        for data in (rows[1:], rows[:0:-1]):
+            items = accounts.read_import([rows[0], *data])
+            problems = {item["name"]: item["problems"] for item in items}
+            for member in ("Bia", "Caio", "Diogo"):
+                assert problems[member] == ["Esta pessoa acabaria por responder a si própria."]
+            for report in ("Ana", "Eva"):
+                assert problems[report] == ["A linha de quem esta pessoa responde tem um problema."]
+            assert not problems["Filipe"] and not problems["Graça"]
+
+
+def test_a_long_invalid_reporting_chain_is_checked_once():
+    from app.services import accounts
+
+    class Row(dict):
+        reads = 0
+
+        def __getitem__(self, key):
+            if key == "manager_email":
+                Row.reads += 1
+            return super().__getitem__(key)
+
+    items = [Row(name=f"Person {n}", email=f"p{n}@example.invalid", manager=f"p{n + 1}@example.invalid",
+                 manager_email=None, existing=None, problems=[]) for n in range(60)]
+    accounts._find_managers(items, {}, {item["email"]: item for item in items})
+    assert all(len(item["problems"]) == 1 for item in items)
+    assert Row.reads <= 2 * len(items)
+
+
 def test_the_same_file_confirmed_twice_at_once_creates_each_account_once(concurrent):  # noqa: F811
     app, _ids = concurrent
     clients = [login(app, "admin") for _ in range(3)]

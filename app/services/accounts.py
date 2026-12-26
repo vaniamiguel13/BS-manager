@@ -75,23 +75,20 @@ def _find_managers(items, accounts, by_email):
             item["manager_email"], item["manager_name"] = found[0], known[found[0]]
             if found[0] in accounts:
                 item["manager_id"] = accounts[found[0]].id
-    # Problems found above may leave others without the person they answer to, and two lines may point at each other.
-    fine = {item["email"]: item for item in items if not item["problems"] and not item["existing"]}
-    changed = True
-    while changed:
-        changed = False
-        for email, item in list(fine.items()):
-            seen, above = {email}, item["manager_email"]
-            while above in fine and above not in seen:
-                seen.add(above)
-                above = fine[above]["manager_email"]
-            if above in seen:
-                item["problems"].append(_("Esta pessoa acabaria por responder a si própria."))
-            elif item["manager_email"] in by_email and item["manager_email"] not in fine and not by_email[item["manager_email"]]["existing"]:
-                item["problems"].append(_("A linha de quem esta pessoa responde tem um problema."))
-            if item["problems"]:
-                del fine[email]
-                changed = True
+    # Follow each new reporting line once. Only the part from the repeated address forms a cycle.
+    new = {email: item for email, item in by_email.items() if not item["existing"]}
+    pending = {email for email, item in new.items() if not item["problems"]}
+    for start in new:
+        chain, above = [], start
+        while above in pending:
+            pending.remove(above)
+            chain.append(above)
+            above = new[above]["manager_email"]
+        if above in chain or (above in new and new[above]["problems"]):
+            in_cycle = False
+            for email in chain:
+                in_cycle = in_cycle or email == above
+                new[email]["problems"].append(_("Esta pessoa acabaria por responder a si própria.") if in_cycle else _("A linha de quem esta pessoa responde tem um problema."))
 
 
 def save_import(items):

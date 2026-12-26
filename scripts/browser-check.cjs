@@ -190,6 +190,7 @@ async function run(engine, name, width, height) {
     // A multi-day event has one row per date in the mobile agenda.
     await page.locator('.fc-event').filter({hasText:'Updated calendar event '+number}).first().click();
     await page.locator('#detail-dialog').waitFor({state:'visible'});
+    assert.equal(await page.locator('#detail-delete [name=version]').inputValue(),'2');
     await page.locator('#detail-delete button').click();
     await page.getByText('Evento apagado.',{exact:true}).waitFor();
 

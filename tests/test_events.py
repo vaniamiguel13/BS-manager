@@ -62,6 +62,41 @@ def test_the_edges_of_a_period(team):  # noqa: F811
         assert turns(date(2026, 3, 9), date(2026, 3, 10), start=datetime(2026, 3, 1, 22), end=datetime(2026, 3, 2, 2), repeats="semanal") == ["08/03"]
 
 
+def test_replaying_a_day_form_cannot_reverse_a_calendar_change(team):  # noqa: F811
+    app, ids = team
+    author, admin = login(app), login(app, "admin")
+    event_id = create(app, author, repeats="semanal", guests=[ids["mate"]])
+    path = f"/calendario/evento/{event_id}/dia"
+    day = "2026-03-18"
+    for version, expected in ((1, [date.fromisoformat(day)]), (2, [])):
+        data = {"day": day, "version": version}
+        assert author.post(path, data=data).status_code == 302
+        replay = admin.post(path, data=data)
+        with app.app_context():
+            event = db.session.get(Event, event_id)
+            assert [skip.day for skip in event.skips] == expected
+            assert event.version == version + 1
+        assert replay.status_code == 409
+        assert f'href="/calendario/evento/{event_id}"' in replay.text
+    assert author.post(path, data={"day": day}).status_code == 409
+    assert reply(login(app, "mate"), event_id, "sim", seen=1).status_code == 302
+    assert answers(app, event_id)["mate"] is None
+
+
+def test_simultaneous_cancellations_keep_the_day_cancelled(team):  # noqa: F811
+    app, _ids = team
+    with app.app_context():
+        if db.engine.dialect.name != "postgresql":
+            pytest.skip("Needs simultaneous connections")
+    author, admin = login(app), login(app, "admin")
+    event_id = create(app, author, repeats="semanal")
+    path = f"/calendario/evento/{event_id}/dia"
+    data = {"day": "2026-03-18", "version": 1}
+    assert together([lambda: author.post(path, data=data), lambda: admin.post(path, data=data)]) == [302, 409]
+    with app.app_context():
+        assert [skip.day for skip in db.session.get(Event, event_id).skips] == [date(2026, 3, 18)]
+
+
 def test_one_day_of_a_series_is_cancelled_and_put_back(team):  # noqa: F811
     app, _ids = team
     client = login(app)
@@ -73,17 +108,18 @@ def test_one_day_of_a_series_is_cancelled_and_put_back(team):  # noqa: F811
 
     assert days() == ["2026-03-11", "2026-03-18", "2026-03-25"]
     path = f"/calendario/evento/{event_id}/dia"
-    assert client.post(path, data={"day": "2026-03-19"}).status_code == 400 and login(app, "other").post(path, data={"day": "2026-03-18"}).status_code == 403
-    assert client.post(path, data={"day": "2026-03-18"}).status_code == 302
+    assert client.post(path, data={"day": "2026-03-19", "version": 1}).status_code == 400
+    assert login(app, "other").post(path, data={"day": "2026-03-18", "version": 1}).status_code == 403
+    assert client.post(path, data={"day": "2026-03-18", "version": 1}).status_code == 302
     assert days() == ["2026-03-11", "2026-03-25"] and "Dias cancelados" in client.get(f"/calendario/evento/{event_id}").text
-    assert client.post(path, data={"day": "2026-03-18"}).status_code == 302 and len(days()) == 3
+    assert client.post(path, data={"day": "2026-03-18", "version": 2}).status_code == 302 and len(days()) == 3
     # The home page of any day shows its turn, long after the series began.
     assert "Reunião" in client.get("/").text
     # Once the event no longer repeats, nothing is left of the days cancelled.
-    client.post(path, data={"day": "2026-03-18"})
-    client.post(f"/calendario/evento/{event_id}/editar", data=event_form(version=1))
+    assert client.post(path, data={"day": "2026-03-18", "version": 3}).status_code == 302
+    assert client.post(f"/calendario/evento/{event_id}/editar", data=event_form(version=4)).status_code == 302
     assert days() == ["2026-03-11"]
-    assert client.post(f"/calendario/evento/{event_id}/apagar").status_code == 302 and days() == []
+    assert client.post(f"/calendario/evento/{event_id}/apagar", data={"version": 5}).status_code == 302 and days() == []
 
 
 @pytest.mark.parametrize("values", [
@@ -152,6 +188,39 @@ def test_past_events_ask_for_no_answer(team, monkeypatch):  # noqa: F811
     assert "Qua 25/03/2026 10:00 – 11:00" in " ".join(page.split()) and page.count("reply-form") == 1
     monkeypatch.setattr("app.utils.now", lambda: datetime(2026, 4, 20, 12))
     assert "À espera da sua resposta" not in mate.get("/").text
+
+
+def test_an_old_calendar_form_cannot_remove_an_updated_meeting(team):  # noqa: F811
+    from app.models import Notification
+
+    app, ids = team
+    author, admin = login(app), login(app, "admin")
+    event_id = create(app, author, guests=[ids["mate"]])
+    page = f"/calendario/evento/{event_id}"
+    target = page + "/apagar"
+    feed = FEED.format("2026-03-01", "2026-04-01")
+
+    def meeting():
+        return next(item for item in author.get(feed).json if item["kind"] == "evento")
+
+    original = meeting()
+    changed = event_form(title="Plano revisto", version=1, guests=[ids["mate"]])
+    assert admin.post(page + "/editar", data=changed).status_code == 302
+    stale = author.post(target, data={"version": 1})
+    with app.app_context():
+        assert db.session.get(Event, event_id) is not None
+        assert Notification.query.filter_by(user_id=ids["mate"], key=f"event:{event_id}").count() == 1
+    assert stale.status_code == author.post(target).status_code == 409
+    assert f'href="{page}"' in stale.text
+    assert original["version"] == 1
+    current = meeting()
+    assert current["title"] == "Plano revisto" and current["version"] == 2
+    form = author.get(page).text.split(f'action="{target}"')[1].split("</form>")[0]
+    assert 'name="version" value="2"' in form
+    assert author.post(target, data={"version": current["version"]}).status_code == 302
+    with app.app_context():
+        assert db.session.get(Event, event_id) is None
+        assert Notification.query.filter_by(key=f"event:{event_id}").count() == 0
 
 
 def test_two_people_changing_the_same_event(team):  # noqa: F811
@@ -280,7 +349,7 @@ def test_the_calendar_opens_in_the_month_of_the_event(team):  # noqa: F811
     assert created.location == "/calendario/?data=2027-05-03" and '"date": "2027-05-03"' in client.get(created.location).text
     assert 'href="/calendario/?data=2027-05-03"' in client.get("/calendario/evento/1").text
     assert '"date": null' in client.get("/calendario/").text and '"date": null' in client.get("/calendario/?data=ontem").text
-    assert client.post("/calendario/evento/1/apagar").location == "/calendario/?data=2027-05-03"
+    assert client.post("/calendario/evento/1/apagar", data={"version": 1}).location == "/calendario/?data=2027-05-03"
 
 
 def test_editing_event_without_commercial_access_cannot_unlink_organisation(team):  # noqa: F811
@@ -309,8 +378,8 @@ def test_repeating_event_rejects_out_of_range_dates_without_breaking_calendar(te
     assert bad.status_code == 400
     assert worker.get("/calendario/eventos?start=2026-03-01&end=2026-04-01").status_code == 200
     event_id = create(app, worker, title="Repetição", repeats="diaria", repeats_until="2026-03-31")
-    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "9999-12-31"}).status_code == 400
-    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "0001-01-01"}).status_code == 400
+    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "9999-12-31", "version": 1}).status_code == 400
+    assert worker.post(f"/calendario/evento/{event_id}/dia", data={"day": "0001-01-01", "version": 1}).status_code == 400
     with app.app_context():
         ev = Event(title="Legacy max", start=datetime(2026, 3, 10, 10, 0), end=datetime(2026, 3, 10, 11, 0), repeats="diaria", repeats_until=date(9999, 12, 31), created_by_id=ids["worker"])
         assert len(event_service.occurrences(ev, date(2026, 3, 10), date(2026, 3, 12))) == 2

@@ -81,6 +81,7 @@
       edit.hidden = !editable;
       remove.hidden = !editable || details.repeats; // Its page tells one day apart from the whole series.
       if (editable) {
+        field('detail-version').value = details.version;
         remove.action = config.deleteUrl.replace('/0/', `/${event.id}/`);
         edit.href = config.editUrl.replace('/0/', `/${event.id}/`);
       }
