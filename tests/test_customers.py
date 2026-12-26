@@ -468,6 +468,20 @@ def test_import_reads_common_files_and_refuses_the_rest(sales):
         assert response.status_code == 400 and message in response.text, message
 
 
+def test_duplicate_import_headers_in_different_languages_cannot_hide_an_opt_out(sales):
+    app, _ids = sales
+    client = login(app)
+    client.set_cookie("bs_language", "en")
+    text = "Organisation;Contact;Não contactar;Do not contact\nSerra;Ana;sim;\n"
+    preview = import_csv(client, text)
+    saved = client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    with app.app_context():
+        assert Organisation.query.count() == Contact.query.count() == 0
+    for response in (preview, saved):
+        assert response.status_code == 400
+        assert "The column “Do not contact” appears more than once." in response.text
+
+
 def test_export_can_be_imported_again(sales):
     app, _ = sales
     client = login(app)

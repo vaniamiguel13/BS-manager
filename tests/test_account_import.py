@@ -102,6 +102,21 @@ def test_files_from_excel_and_in_english_work_and_others_are_refused(team):  # n
     assert admin.post(PAGE).status_code == 400
 
 
+def test_duplicate_account_headers_do_not_choose_a_different_email(team):  # noqa: F811
+    app, _ids = team
+    admin = login(app, "admin")
+    text = "Nome;Email; EMAIL \nAna;ana@example.invalid;outra@example.invalid\n"
+    preview = send(admin, text)
+    saved = confirm(admin, text)
+    with app.app_context():
+        assert User.query.filter(User.email.in_(["ana@example.invalid", "outra@example.invalid"])).count() == 0
+    for response in (preview, saved):
+        assert response.status_code == 400
+        assert "A coluna «Email» aparece mais de uma vez." in response.text
+    # Extra spreadsheet columns outside the template are still ignored.
+    assert send(admin, "Nome;Email;Extra;Extra\nAna;ana@example.invalid;1;2\n").status_code == 200
+
+
 def test_names_are_text_and_not_markup_or_formulas(team):  # noqa: F811
     app, _ids = team
     admin = login(app, "admin")

@@ -50,7 +50,14 @@ def read_table(rows, columns, limit):
     if not rows:
         raise ImportFileError(_("O ficheiro está vazio."))
     names = {search_key(name): index for index, column in enumerate(columns) for name in (column, CATALOG.get(column, column))}
-    found = {names[search_key(cell)]: position for position, cell in enumerate(rows[0]) if search_key(cell) in names}
+    found = {}
+    for position, cell in enumerate(rows[0]):
+        index = names.get(search_key(cell))
+        if index is None:
+            continue
+        if index in found:
+            raise ImportFileError(_("A coluna «{column}» aparece mais de uma vez.", column=_(columns[index])))
+        found[index] = position
     if 0 not in found:
         raise ImportFileError(_("Falta a coluna «{column}» na primeira linha.", column=_(columns[0])))
     if len(rows) - 1 > limit:

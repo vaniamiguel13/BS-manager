@@ -83,6 +83,7 @@
   "Escolha um ficheiro CSV com dados.": "Choose a CSV file with data.",
   "O ficheiro tem mais de 1 MB. Divida-o em partes.": "The file is larger than 1 MB. Split it into parts.",
   "Não foi possível ler o ficheiro. Guarde-o como CSV e tente de novo.": "The file could not be read. Save it as CSV and try again.",
+  "A coluna «{column}» aparece mais de uma vez.": "The column “{column}” appears more than once.",
   "Falta a coluna «{column}» na primeira linha.": "The first row has no \"{column}\" column.",
   "O ficheiro está vazio.": "The file is empty.",
   "O ficheiro tem mais de {limit} linhas. Divida-o em partes.": "The file has more than {limit} rows. Split it into parts.",
