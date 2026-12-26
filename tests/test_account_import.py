@@ -1,6 +1,8 @@
 """Creating accounts for several people from a CSV file."""
 import io
 
+import pytest
+
 from app import db
 from app.models import RecordChange, StaffRecord, User
 
@@ -65,6 +67,24 @@ def test_a_line_with_a_problem_is_named_and_the_others_are_created(team):  # noq
     assert confirm(admin, text).status_code == 302
     with app.app_context():
         assert {user.email for user in User.query.filter(User.password_hash == "")} == {"boa@example.invalid"}
+
+
+@pytest.mark.parametrize("title", ["", "Investigadora"])
+def test_rejected_duplicates_cannot_add_staff_details(team, title):  # noqa: F811
+    app, _ids = team
+    admin = login(app, "admin")
+    text = ("Nome;Email;Função;Telefone\n"
+            f"Ana;ana@example.invalid;{title};\n"
+            "Outra;ANA@example.invalid;Direção;912 000 000\n")
+    assert "Este email aparece mais de uma vez." in send(admin, text).text
+    assert confirm(admin, text).location == "/admin/utilizadores/ligacoes"
+    with app.app_context():
+        ana = User.query.filter_by(email="ana@example.invalid").one()
+        assert ana.name == "Ana"
+        if title:
+            assert (ana.record.job_title, ana.record.phone) == (title, "")
+        else:
+            assert ana.record is None
 
 
 def test_files_from_excel_and_in_english_work_and_others_are_refused(team):  # noqa: F811

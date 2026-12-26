@@ -91,16 +91,16 @@ def _find_managers(items, accounts, by_email):
 
 def save_import(items):
     """Create the accounts without a password: each person chooses theirs with a link."""
+    accepted = [item for item in items if not item["problems"] and not item["existing"]]
     created = {}
-    for item in items:
-        if not item["problems"] and not item["existing"]:
-            user = created[item["email"]] = User(name=item["name"], email=item["email"], password_hash="", vacation_days=item["vacation_days"], daily_minutes=item["daily_minutes"])
-            db.session.add(user)
-            db.session.flush()
-            history.record("importou", user)
-    for item in items:
-        user = created.get(item["email"]) if not item["existing"] else None
-        if user and (item["manager_email"] or any(item["record"].values())):
+    for item in accepted:
+        user = created[item["email"]] = User(name=item["name"], email=item["email"], password_hash="", vacation_days=item["vacation_days"], daily_minutes=item["daily_minutes"])
+        db.session.add(user)
+        db.session.flush()
+        history.record("importou", user)
+    for item in accepted:
+        user = created[item["email"]]
+        if item["manager_email"] or any(item["record"].values()):
             manager = created.get(item["manager_email"]) or (User.query.filter_by(email=item["manager_email"]).one() if item["manager_email"] else None)
             history.save(StaffRecord(user_id=user.id), manager=manager, **item["record"])
     return len(created)

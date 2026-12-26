@@ -952,6 +952,12 @@ sooner.
 | --- | --- |
 | Grant a team lead commercial access, then change Finance from edit to view. | Leave and attendance reviews keep their read status. The expense review disappears when approval rights end. Changes to administrator status or account activation still clear the former approval notices. |
 
+### Round 81: Staff details on duplicate account rows (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Import a valid account with or without a job title followed by a rejected duplicate carrying a different title and phone. | Only the accepted rows create accounts and staff records. Rejected details stay out of the directory, and a duplicate cannot prevent the valid row from saving. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
