@@ -165,9 +165,14 @@ def recent(user):
     return Notification.query.filter_by(user_id=user.id).order_by(Notification.created_at.desc(), Notification.id.desc())
 
 
-def start_over(user):
-    """This person may now open other pages. What they were told as part of the old access goes, and dates are looked for again."""
-    gone = [Notification.kind.in_((Notification.DATE, Notification.DECIDE))]
+def start_over(user, *, reset_reviews=True):
+    """Clear notices that no longer apply and check dates again after an access change."""
+    gone = [Notification.kind == Notification.DATE]
+    if reset_reviews:
+        gone.append(Notification.kind == Notification.DECIDE)
+    elif not user.can("financas", edit=True):
+        # Only expense approvals depend on access to a business area.
+        gone.append(db.and_(Notification.kind == Notification.DECIDE, Notification.key.startswith("expense:", autoescape=True)))
     if not user.can("comercial"):
         gone.append(Notification.key.startswith("step-given:", autoescape=True))
     Notification.query.filter(Notification.user_id == user.id, db.or_(*gone)).delete(synchronize_session=False)

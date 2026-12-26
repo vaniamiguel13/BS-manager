@@ -946,6 +946,12 @@ sooner.
 | --- | --- |
 | Import a contact under the stored name and again under a former name with the stored NIF. Only the second row opts out. | Preview and confirmation count one new contact with the opt-out. A second email remains separate, and importing the same file again adds nothing. |
 
+### Round 80: Review notices after a change of business area (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Grant a team lead commercial access, then change Finance from edit to view. | Leave and attendance reviews keep their read status. The expense review disappears when approval rights end. Changes to administrator status or account activation still clear the former approval notices. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

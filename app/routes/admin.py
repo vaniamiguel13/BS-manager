@@ -161,7 +161,7 @@ def edit_user(user_id=None):
                 elif changed or private:
                     history.record('alterou', user, dict.fromkeys(private) | changed)
                 if before and any(name in changed for name in after if name.startswith(('is_admin', 'active', 'area_'))):
-                    notices.start_over(user)
+                    notices.start_over(user, reset_reviews='active' in changed or 'is_admin' in changed)
                     if 'active' in changed:
                         notices.reassign_reviews(user)
                         reports = people.team(user)

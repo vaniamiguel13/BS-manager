@@ -274,6 +274,31 @@ def test_what_was_told_goes_with_the_access(team):  # noqa: F811
     assert "Fim do contrato" not in page and "Clínica Secreta" not in page and "Fica" in page and task_id
 
 
+def test_changing_business_areas_keeps_authorised_review_notices(team):  # noqa: F811
+    from test_reports import account
+
+    app, ids = team
+    admin = login(app, "admin")
+    address = f"/admin/utilizadores/{ids['worker']}"
+    data = account(name="Worker", email="worker@example.invalid", area_financas="editar")
+    assert admin.post(address, data=data).status_code == 302
+    ask(app, ids, "mate")
+    assert login(app).post("/notificacoes/lidas").status_code == 302
+    form = {"start": "2026-03-09T09:00", "end": "2026-03-09T17:00", "reason": "Correction example"}
+    assert login(app, "mate").post("/picagens/pedir", data=form).status_code == 302
+    claim(login(app, "mate"), description="Comboio para Lisboa")
+
+    def reviews(unread):
+        return [text for kind, text in told(app, ids["worker"], unread=unread) if kind == "decidir"]
+
+    original = reviews(False)
+    assert len(original) == 3 and reviews(True) == original[1:]
+    assert admin.post(address, data=data | {"area_comercial": "ver"}).status_code == 302
+    assert reviews(False) == original and reviews(True) == original[1:]
+    assert admin.post(address, data=data | {"area_financas": "ver"}).status_code == 302
+    assert reviews(False) == original[:2] and reviews(True) == original[1:2]
+
+
 def test_old_notifications_are_removed(team, monkeypatch):  # noqa: F811
     app, ids = team
     new_task(login(app), title="Antiga", assignee_id=ids["mate"])
