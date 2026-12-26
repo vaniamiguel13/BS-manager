@@ -97,6 +97,8 @@
   "Mapa de ausências": "Absence map",
   "Mapa do ano": "Year map",
   "Marcado: não vai ao escritório.": "Marked: you are not going to the office.",
+  "Não foi possível marcar a ida ao escritório durante uma ausência aprovada.": "You cannot mark an office day during approved leave.",
+  "Tem uma ausência aprovada para todo o dia.": "You have approved leave for the whole day.",
   "Marcado: vai ao escritório.": "Marked: you are going to the office.",
   "Meio dia só pode ser pedido para um único dia.": "Half a day can only be requested for a single day.",
   "Mês confirmado.": "Month confirmed.",

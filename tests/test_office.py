@@ -71,3 +71,27 @@ def test_dashboard_hides_remote_when_both_half_days_are_approved_absence(team): 
     assert "Em teletrabalho hoje" in client.get("/").text
     leave(app, ids["other"], DAY, half="tarde")
     assert "Em teletrabalho hoje" not in client.get("/").text
+
+
+def test_full_day_away_blocks_office_marking_even_from_a_stale_page(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    day = date(2026, 3, 11)
+    field = f'name="day" value="{day}"'
+    leave(app, ids["worker"], day, half="manha")
+    assert field in client.get("/escritorio/").text
+    leave(app, ids["worker"], day, half="tarde")
+    response = client.post("/escritorio/dia", data={"day": str(day), "going": "1"}, follow_redirects=True)
+    assert "Marcado: vai ao escritório." not in response.text
+    assert "Não foi possível marcar a ida ao escritório durante uma ausência aprovada." in response.text
+    assert response.text.count("Tem uma ausência aprovada para todo o dia.") == 1
+    assert field not in response.text
+    with app.app_context():
+        assert db.session.get(OfficeDay, (ids["worker"], day)) is None
+    other = login(app, "other").get("/escritorio/").text
+    assert field in other and "Tem uma ausência aprovada" not in other
+    client.set_cookie("bs_language", "en")
+    leave(app, ids["worker"], date(2026, 3, 12), kind="baixa", reason="Private absence")
+    page = client.get("/escritorio/").text
+    assert page.count("You have approved leave for the whole day.") == 2
+    assert "Private absence" not in page

@@ -23,9 +23,10 @@ def index():
     if not 1900 <= day.year <= 9998:
         abort(400)
     monday = day - timedelta(days=day.weekday())
-    present = office.present(monday, monday + timedelta(days=6))
+    present, absent = office.schedule(monday, monday + timedelta(days=6))
     # Weekends only take room when someone goes.
-    days = [(on, people, holidays(on.year).get(on), current_user in people) for on, people in present.items() if on.weekday() < 5 or people]
+    days = [(on, people, holidays(on.year).get(on), current_user in people, current_user.id in absent[on])
+            for on, people in present.items() if on.weekday() < 5 or people]
     return render_template("office/index.html", days=days, monday=monday, previous=monday - timedelta(days=7), following=monday + timedelta(days=7), last=today() + AHEAD, one_day=timedelta(days=1),
                            usual=current_user.office_weekdays.split(","))
 
@@ -37,9 +38,12 @@ def mark():
     if day is None or not today() <= day <= today() + AHEAD or request.form.get("going") not in ("0", "1"):
         abort(400)
     going = request.form["going"] == "1"
-    office.mark(current_user._get_current_object(), day, going)
+    marked = office.mark(current_user._get_current_object(), day, going)
     db.session.commit()
-    flash("Marcado: vai ao escritório." if going else "Marcado: não vai ao escritório.", "success")
+    if marked:
+        flash("Marcado: vai ao escritório." if going else "Marcado: não vai ao escritório.", "success")
+    else:
+        flash("Não foi possível marcar a ida ao escritório durante uma ausência aprovada.", "info")
     return redirect(local_target(request.form.get("next"), url_for("office.index", semana=day.isoformat())))
 
 

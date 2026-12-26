@@ -63,7 +63,7 @@ def main():
         server=make_server('127.0.0.1',0,app,threaded=True)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         try:
-            env={**os.environ,'BS_BROWSER_BASE':f'http://127.0.0.1:{server.server_port}','BS_BROWSER_WORKDAYS':workdays}
+            env={**os.environ,'BS_BROWSER_BASE':f'http://127.0.0.1:{server.server_port}','BS_BROWSER_WORKDAYS':workdays,'BS_BROWSER_ABSENCE':str(start)}
             result=subprocess.run(['node',str(ROOT/'scripts'/(options.script or 'browser-check.cjs'))],env=env,cwd=ROOT)
             return result.returncode
         finally:

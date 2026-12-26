@@ -904,6 +904,12 @@ sooner.
 | --- | --- |
 | Twelve matching task titles with the strongest matches last | Each title is normalised once. Results keep their original order within each priority, the best eight links are built and the count includes every match. |
 
+### Round 73: Office days during approved leave (2026-12-25)
+
+| Check | Result |
+| --- | --- |
+| A full day away or two approved halves | Only the person affected sees the reason the office button is unavailable. An older form checks again after locking the account, so it cannot confirm or add an office day during that absence. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

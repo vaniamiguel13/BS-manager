@@ -195,6 +195,14 @@ async function run(engine, name, width, height) {
 
     await page.locator('.account-menu summary').click();
     await Promise.all([page.waitForURL(base+'/login'),page.locator('form[action="/logout"] button').click()]);
+    await login(page,'availability');
+    await page.goto(base+'/escritorio/?semana='+process.env.BS_BROWSER_ABSENCE);
+    const away=page.locator('.office-week > li').filter({hasText:'Tem uma ausência aprovada para todo o dia.'});
+    await away.waitFor();
+    assert.equal(await away.locator('button').count(),0);
+    await screenshot(page,name+'-'+width+'-office-leave');
+    await page.locator('.account-menu summary').click();
+    await Promise.all([page.waitForURL(base+'/login'),page.locator('form[action="/logout"] button').click()]);
     await login(page,'admin');
     const adminAbsence=page.locator('.absence-item').filter({hasText:'Synthetic availability'});
     await adminAbsence.waitFor();

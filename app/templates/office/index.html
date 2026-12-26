@@ -11,13 +11,15 @@
   {% if not monday <= today < following %}<a class="btn btn-light month-current" href="{{ url_for('office.index') }}">{{ _('Semana atual') }}</a>{% endif %}
 </div>
 <ul class="plain office-week">
-  {% for day, people, holiday, going in days %}
+  {% for day, people, holiday, going, absent in days %}
   <li class="card{{ ' is-today' if day == today }}"{% if day == today %} aria-current="date"{% endif %}>
     <h2>{{ day|weekday }} <span>{{ day.strftime('%d/%m') }}</span></h2>
     {% if holiday %}<p class="entry-note">{{ _(holiday) }}</p>{% endif %}
     {% if people %}<ul class="plain office-people">{% for person in people %}<li><span class="user-avatar" aria-hidden="true">{{ person.name[:1]|upper }}<span style="background: {{ person.color }}"></span></span>{{ person.name }}</li>{% endfor %}</ul>
     {% else %}<p class="muted">{{ _('Ninguém marcado.') }}</p>{% endif %}
-    {% if today <= day <= last %}
+    {% if absent and today <= day <= last %}
+    <p class="entry-note">{{ _('Tem uma ausência aprovada para todo o dia.') }}</p>
+    {% elif today <= day <= last %}
     <form method="post" action="{{ url_for('office.mark') }}">{{ csrf() }}<input type="hidden" name="day" value="{{ day.isoformat() }}"><input type="hidden" name="going" value="{{ 0 if going else 1 }}">
       <button class="btn btn-light btn-sm">{{ _('Já não vou') if going else _('Vou') }}<span class="visually-hidden"> {{ day|d }}</span></button></form>
     {% endif %}
