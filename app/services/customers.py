@@ -7,7 +7,7 @@ from sqlalchemy import func, or_, select, text as sql_text
 from .. import db, history
 from ..attendance_time import local_to_utc, to_local, utc_now
 from ..countries import COUNTRIES, clean_tax_number, valid_portuguese_tax_number
-from ..csv_files import csv_text, read_table
+from ..csv_files import ImportFileError, csv_text, read_table
 from ..forms import EMAIL
 from ..i18n import CATALOG, gettext as _
 from ..models import (Activity, Contact, Event, FollowUp, Opportunity, Organisation, OrganisationFile, OrganisationTag,
@@ -225,6 +225,10 @@ def read_import(rows):
     items, by_name, by_tax = [], {}, {}
     for number, (name, kind, tax_number, country, address, tags, person, role, email, phone, silent) in read_table(rows, COLUMNS, IMPORT_ROWS):
         problems = []
+        choice = search_key(silent)
+        # Skipping just this row could leave another copy of the contact without its opt-out.
+        if silent and choice not in yes and choice not in {"nao", "no", "0", "false"}:
+            raise ImportFileError(_("Na linha {n}, indique sim ou não em «Não contactar» ou deixe a célula em branco.", n=number))
         country = countries.get(search_key(country)) if country else "PT"
         kind = kinds.get(search_key(kind)) if kind else Organisation.LEAD
         tax_number = clean_tax_number(tax_number, country)
@@ -263,7 +267,7 @@ def read_import(rows):
             item["tax_number"] = tax_number
             by_tax[tax_number] = item
         if person:
-            item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone, "do_not_contact": search_key(silent) in yes})
+            item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone, "do_not_contact": choice in yes})
     _match_existing([item for item in items if not item["problems"]])
     _new_contacts(items)
     return items

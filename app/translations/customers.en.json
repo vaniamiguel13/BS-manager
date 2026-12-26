@@ -5,6 +5,7 @@
   "País": "Country",
   "Morada": "Address",
   "Não contactar": "Do not contact",
+  "Na linha {n}, indique sim ou não em «Não contactar» ou deixe a célula em branco.": "On row {n}, enter yes or no in “Do not contact” or leave the cell blank.",
   "Etiquetas": "Tags",
   "Função": "Role",
   "Telefone": "Phone",

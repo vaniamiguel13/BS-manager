@@ -483,6 +483,33 @@ def test_duplicate_import_headers_in_different_languages_cannot_hide_an_opt_out(
         assert "The column “Do not contact” appears more than once." in response.text
 
 
+def test_an_unknown_contact_preference_cannot_be_lost_to_a_duplicate(sales):
+    app, _ids = sales
+    client = login(app)
+    text = ("Organisation;Contact;Email;Do not contact\n"
+            "Serra;Ana;ana@example.invalid;\n"
+            "Serra;Ana;ana@example.invalid;sm\n")
+    preview = import_csv(client, text)
+    client.set_cookie("bs_language", "en")
+    saved = client.post("/organizacoes/importar", data={"confirmed": "1", "text": text})
+    with app.app_context():
+        assert Organisation.query.count() == Contact.query.count() == 0
+    assert preview.status_code == saved.status_code == 400
+    assert "Na linha 3, indique sim ou não em «Não contactar»" in preview.text
+    assert "On row 3, enter yes or no in “Do not contact”" in saved.text
+
+
+def test_import_accepts_explicit_contact_choices_and_blank_cells(sales):
+    app, _ids = sales
+    client = login(app)
+    yes = ["sim", "Yes", "1", "X", "TRUE"]
+    no = ["não", "NAO", "No", "0", "False", ""]
+    text = "Organização;Contacto;Não contactar\n" + "".join(f"Serra;Pessoa {i};{answer}\n" for i, answer in enumerate(yes + no))
+    assert client.post("/organizacoes/importar", data={"confirmed": "1", "text": text}).status_code == 302
+    with app.app_context():
+        assert [c.do_not_contact for c in Contact.query.order_by(Contact.id)] == [True] * len(yes) + [False] * len(no)
+
+
 def test_export_can_be_imported_again(sales):
     app, _ = sales
     client = login(app)

@@ -994,6 +994,12 @@ sooner.
 | --- | --- |
 | Subscribe to the local calendar with separate morning and afternoon leave on the same day. | Each transparent date entry says which half it covers in Portuguese or English. No hours are assumed, and the leave type and reason stay private. |
 
+### Round 88: Checking contact preferences before import (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Upload a CSV with a blank preference and a misspelt opt-out for the same contact. Correct it and try again without JavaScript. | Preview and confirmation both stop the file and identify the row in Portuguese or English. After correction the contact appears once, with direct contact links hidden. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
