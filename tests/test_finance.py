@@ -133,6 +133,40 @@ def test_pack_rounds_partial_credit_note_vat_to_nearest_cent(books):
     assert ["Notas de crédito", "23%", "-8,13", "-1,87", "-10,00"] in vat_rows
 
 
+def test_credit_rounding_is_per_invoice_and_ignores_cash_receipts(books):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    for number in ("FT 2026/1", "FT 2026/2"):
+        invoice_id = register(client, first, number=number, net="100", vat_rate="23")
+        assert receive(app, client, invoice_id, "1").status_code == 302
+        assert receive(app, client, invoice_id, "0,02", kind="credito").status_code == 302
+    with zipfile.ZipFile(io.BytesIO(client.get("/financas/contabilista?mes=2026-03").data)) as archive:
+        rows = csv.reader(io.StringIO(archive.read("iva.csv").decode("utf-8-sig")), delimiter=";")
+        assert ["Notas de crédito", "23%", "-0,04", "0,00", "-0,04"] in rows
+
+
+@pytest.mark.parametrize("first_credit", ["2026-02-28", "2026-03-01"])
+def test_split_credit_notes_reverse_exactly_the_invoiced_vat(books, first_credit):
+    app, _ids, first, _second = books
+    client = login(app, "finance")
+    invoice_id = register(client, first, issued_on="2026-02-01", net="100", vat_rate="23")
+    for day in ("2026-03-04", first_credit, "2026-03-08"):
+        assert receive(app, client, invoice_id, "41", kind="credito", paid_on=day).status_code == 302
+
+    def credits(month):
+        response = client.get(f"/financas/contabilista?mes={month}")
+        with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+            rows = csv.reader(io.StringIO(archive.read("iva.csv").decode("utf-8-sig")), delimiter=";")
+            return [row[2:] for row in rows if row[0] == "Notas de crédito"]
+
+    if first_credit == "2026-02-28":
+        assert credits("2026-02") == [["-33,33", "-7,67", "-41,00"]]
+        assert credits("2026-03") == [["-66,67", "-15,33", "-82,00"]]
+    else:
+        assert credits("2026-02") == []
+        assert credits("2026-03") == [["-100,00", "-23,00", "-123,00"]]
+
+
 # ── Reading a statement ──
 
 @pytest.fixture

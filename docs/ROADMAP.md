@@ -982,6 +982,12 @@ sooner.
 | --- | --- |
 | Mix valid movements, an impossible date, an extra digit and a missing date. Include a separate file with timestamps and totals. | Preview and confirmation identify the bad date rows before any movement is saved. Timestamps with single-digit days and months are recognised, and totals in the date or description column stay out of the import. |
 
+### Round 86: VAT on split credit notes (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Credit a €123 invoice with €23 VAT in three €41 parts within one month and across two months. | The accountant pack applies the existing half-up rounding to cumulative credits per invoice. The difference between month-end totals reverses exactly €100 net and €23 VAT across the exports. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

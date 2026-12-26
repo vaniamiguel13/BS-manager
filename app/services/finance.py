@@ -161,13 +161,28 @@ def _table(columns, rows):
     return ("\N{ZERO WIDTH NO-BREAK SPACE}" + out.getvalue()).encode()
 
 
+def _credit_totals(first, last):
+    """Allocate VAT on cumulative credits per invoice so split credits reverse the original cents."""
+    affected = db.select(Payment.invoice_id).where(Payment.kind == Payment.CREDIT, Payment.paid_on.between(first, last))
+    before = db.func.sum(db.case((Payment.paid_on < first, Payment.amount_cents), else_=0))
+    totals = db.session.query(Invoice, before, db.func.sum(Payment.amount_cents)).join(Payment).filter(
+        Payment.kind == Payment.CREDIT, Payment.paid_on <= last, Invoice.id.in_(affected)).group_by(Invoice.id).order_by(Invoice.id)
+    for invoice, previous, current in totals:
+        amount = int(current) - int(previous)
+        vat = _credited_vat(invoice, int(current)) - _credited_vat(invoice, int(previous))
+        yield invoice.vat_rate, amount, vat
+
+
+def _credited_vat(invoice, cents):
+    return (2 * cents * invoice.vat_cents + invoice.total_cents) // (2 * invoice.total_cents)
+
+
 def accountant_pack(first, last, day):
     """Yield a ZIP with the month's invoices, expenses, VAT totals and documents."""
     issued = Invoice.query.join(Organisation).options(db.contains_eager(Invoice.organisation), db.selectinload(Invoice.payments), db.joinedload(Invoice.file)) \
         .filter(Invoice.issued_on.between(first, last)).order_by(Invoice.issued_on, Invoice.id).all()
     costs = Expense.query.options(db.joinedload(Expense.person), db.joinedload(Expense.file), db.joinedload(Expense.project)).filter(
         Expense.status == Expense.APPROVED, Expense.spent_on.between(first, last)).order_by(Expense.spent_on, Expense.id).all()
-    credits = Payment.query.options(db.joinedload(Payment.invoice)).filter(Payment.kind == Payment.CREDIT, Payment.paid_on.between(first, last)).order_by(Payment.paid_on, Payment.id).all()
     documents, totals = [], {}
 
     def document(folder, label, stored):
@@ -191,9 +206,8 @@ def accountant_pack(first, last, day):
         invoice_rows.append([item.number, item.issued_on.isoformat(), item.due_on.isoformat(), item.organisation.name, item.organisation.tax_number,
                              item.net_cents, _(VAT_RATES[item.vat_rate]), item.vat_cents, item.total_cents, item.paid_cents - credit,
                              credit, _(Invoice.STATES[item.state(day)]), document("faturas", item.number, item.file)])
-    for payment in credits:
-        vat = (2 * payment.amount_cents * payment.invoice.vat_cents + payment.invoice.total_cents) // (2 * payment.invoice.total_cents)
-        add("Notas de crédito", payment.invoice.vat_rate, vat - payment.amount_cents, -vat)
+    for rate, amount, vat in _credit_totals(first, last):
+        add("Notas de crédito", rate, vat - amount, -vat)
     for item in costs:
         add("Despesas", item.vat_rate, item.net_cents, item.vat_cents)
         expense_rows.append([item.spent_on.isoformat(), _(Expense.KINDS[item.kind]), item.supplier, item.description, _(names[item.category]), item.project.name if item.project else "",
