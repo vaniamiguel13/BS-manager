@@ -222,7 +222,7 @@ def _codes(options):
 def read_import(rows):
     """Check every row without saving. Returns one item per organisation, with its contacts and problems."""
     kinds, countries, yes = _codes(Organisation.KINDS), _codes(COUNTRIES), {"sim", "yes", "1", "x", "true"}
-    items, by_name, by_tax = [], {}, {}
+    items, by_name, by_tax, contacts = [], {}, {}, {}
     for number, (name, kind, tax_number, country, address, tags, person, role, email, phone, silent) in read_table(rows, COLUMNS, IMPORT_ROWS):
         problems = []
         country = countries.get(search_key(country)) if country else "PT"
@@ -263,18 +263,22 @@ def read_import(rows):
             item["tax_number"] = tax_number
             by_tax[tax_number] = item
         if person:
-            duplicate = next((other for other in item["contacts"] if _same_person(other, person, email)), None)
+            by_email = contacts.setdefault((item["row"], search_key(person)), {})
+            duplicate = _matching_contact(by_email, email)
             if duplicate is None:
-                item["contacts"].append({"name": person, "role": role, "email": email, "phone": phone,
-                                         "do_not_contact": search_key(silent) in yes})
+                by_email[email] = {"name": person, "role": role, "email": email, "phone": phone, "do_not_contact": search_key(silent) in yes}
+                item["contacts"].append(by_email[email])
             elif search_key(silent) in yes:
                 duplicate["do_not_contact"] = True
     _match_existing([item for item in items if not item["problems"]])
     return items
 
 
-def _same_person(other, name, email):
-    return search_key(other["name"]) == search_key(name) and (not email or not other["email"] or other["email"] == email)
+def _matching_contact(by_email, email):
+    """Among contacts with the same name, a missing address matches the first one."""
+    if not email:
+        return next(iter(by_email.values()), None)
+    return by_email.get(email) or by_email.get("")
 
 
 def _match_existing(items):
@@ -304,9 +308,11 @@ def _match_existing(items):
             item["problems"].append(_("Verifique o nome e o NIF da organização."))
             continue
         item["existing"] = found
-        known = [{"name": contact.name, "email": contact.email} for contact in found.contacts]
+        known = {}
+        for contact in found.contacts:
+            known.setdefault(contact.name_key, {})[contact.email] = contact
         item["contacts"] = [contact for contact in item["contacts"]
-                            if not any(_same_person(other, contact["name"], contact["email"]) for other in known)]
+                            if not _matching_contact(known.get(search_key(contact["name"]), {}), contact["email"])]
 
 
 def lock_import():

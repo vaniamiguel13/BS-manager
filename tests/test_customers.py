@@ -852,3 +852,29 @@ def test_import_checks_later_names_and_numbers_before_grouping_contacts(sales):
     with app.app_context():
         assert Organisation.query.count() == 2
         assert {(c.name, c.organisation.name) for c in Contact.query} == {("Bia", "Sul"), ("Lia", "Sul")}
+
+
+def test_import_matches_many_contacts_without_comparing_every_pair(sales, monkeypatch):
+    from app.services import customers
+
+    app, ids = sales
+    rows = [["Organização", "Contacto", "Email", "Não contactar"]]
+    rows.extend(["Serra", f"Pessoa {i}", f"p{i}@example.invalid", ""] for i in range(50))
+    rows.extend([["Serra", "PESSOA 0", "outra@example.invalid", ""], ["Serra", "Pessoa 0", "", "sim"],
+                 ["Serra", "Pessoa 1", "", ""], ["Serra", "Pessoa 2", "p2@example.invalid", "yes"]])
+    calls = []
+    normalise = customers.search_key
+
+    def counted(value):
+        if value.lower().startswith("pessoa "):
+            calls.append(1)
+        return normalise(value)
+
+    monkeypatch.setattr(customers, "search_key", counted)
+    with app.app_context():
+        items = customers.read_import(rows)
+        assert [c["email"] for c in items[0]["contacts"] if c["do_not_contact"]] == ["p0@example.invalid", "p2@example.invalid"]
+        assert customers.save_import(items, db.session.get(User, ids["worker"])) == (1, 51)
+        db.session.commit()
+        assert customers.read_import(rows)[0]["contacts"] == []
+    assert len(calls) <= 4 * len(rows)

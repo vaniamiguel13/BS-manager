@@ -928,6 +928,12 @@ sooner.
 | --- | --- |
 | Duplicate names or conflicting tax numbers | Import checks the names and tax numbers in each group against active organisations. Ambiguous groups are flagged in the preview and skipped. A unique tax number can still match a renamed organisation. |
 
+### Round 77: Contact matching in long imports (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| A file with 54 contact rows, imported twice | Matching uses the organisation, normalised name and email. Different email addresses remain distinct, missing addresses still match the first contact with that name, and a repeat import adds no duplicates. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
