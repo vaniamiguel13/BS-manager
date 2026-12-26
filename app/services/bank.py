@@ -111,7 +111,7 @@ def _statement_rows(text):
 
 def read_statement(text):
     """Movements of a statement, oldest first, as dictionaries. Raises StatementError with what is wrong."""
-    lines, bad, bad_dates, shifted = [], [], [], []
+    lines, bad, bad_dates, shifted, conflicting = [], [], [], [], []
     for number, cells, wrong_width in _statement_rows(text.lstrip("\ufeff")):
         booked_on = _date(cells["date"])
         if booked_on is None:
@@ -131,7 +131,12 @@ def read_statement(text):
         try:
             amount = _amount(cells.get("amount", ""))
             if amount is None:
-                amount = abs(_amount(cells.get("credit", "")) or 0) - abs(_amount(cells.get("debit", "")) or 0)
+                debit = _amount(cells.get("debit", "")) or 0
+                credit = _amount(cells.get("credit", "")) or 0
+                if debit and credit:
+                    conflicting.append(number)
+                    continue
+                amount = abs(credit) - abs(debit)
             balance = _amount(cells.get("balance", ""))
         except ValueError:
             bad.append(number)
@@ -142,6 +147,8 @@ def read_statement(text):
         raise StatementError("Verifique as colunas nas linhas {rows}.", ", ".join(map(str, shifted[:10])))
     if bad_dates:
         raise StatementError("Verifique as datas nas linhas {rows}.", ", ".join(map(str, bad_dates[:10])))
+    if conflicting:
+        raise StatementError("Indique apenas um débito ou um crédito nas linhas {rows}.", ", ".join(map(str, conflicting[:10])))
     if bad:
         raise StatementError("Há valores que não se conseguem ler nas linhas {rows}.", ", ".join(map(str, bad[:10])))
     if not lines:

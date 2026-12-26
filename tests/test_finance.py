@@ -185,6 +185,7 @@ def reader(money):  # noqa: F811
     "Extrato de março\n\nDATA LANÇ.\tDATA VALOR\tDESCRIÇÃO\tVALOR\tSALDO\n01-03-2026\t01-03-2026\tA\t-10,50\t89,50\n02-03-2026\t02-03-2026\tB\t1.200,00\t1.289,50\n",
     'Date,Description,Amount,Balance\n2026-03-01,A,-10.50,89.50\n2026-03-02,B,"1,200.00","1,289.50"\n',
     "Data mov.;Descritivo;Débito;Crédito;Saldo\n01.03.2026;A;10,50;;89,50\n02.03.2026;B;;1.200,00;1.289,50\nSaldo final;;;;1.289,50\n",
+    'Date,Description,Debit,Credit,Balance\n2026-03-01,A,"10,50",0,89.50\n2026-03-02,B,0.00,1200,1289.50\n',
     "\ufeffData mov.;Descritivo;Débito;Crédito;Saldo\n01.03.2026;A;10,50;-;89,50\n02.03.2026;B;—;1.200,00;1.289,50\n",
     "Date,Description,Amount,Balance\n2026-03-01,A,(10.50),89.50\n2026-03-02,B,1200.00,1289.50\n",
 ])
@@ -252,6 +253,23 @@ def test_bad_csv_cannot_shift_amounts_or_swallow_movements(money, text, message)
     for response in (preview, confirmed):
         assert response.status_code == 400
         assert message in response.text
+
+
+def test_split_amounts_cannot_reverse_or_hide_a_movement(money):  # noqa: F811
+    app, _ids = money
+    client = login(app, "finance")
+    text = ("Date,Description,Debit,Credit\n"
+            "2026-03-01,OK,0,20\n"
+            "2026-03-02,Fee,10,50\n"
+            "2026-03-03,Transfer,5,5\n")
+    path = "/financas/banco/importar"
+    preview = client.post(path, data={"file": (io.BytesIO(text.encode()), "statement.csv")})
+    client.set_cookie("bs_language", "en")
+    confirmed = client.post(path, data={"confirmed": "1", "text": text})
+    assert lines(app, "id") == []
+    assert preview.status_code == confirmed.status_code == 400
+    assert "Indique apenas um débito ou um crédito nas linhas 3, 4." in preview.text
+    assert "Enter either a debit or a credit on lines 3, 4." in confirmed.text
 
 
 def test_invalid_signs_and_currency_cannot_change_statement_totals(money):  # noqa: F811

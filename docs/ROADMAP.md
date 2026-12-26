@@ -1072,6 +1072,12 @@ sooner.
 | --- | --- |
 | Put a contact’s opt-out or the decimal part of a working day under a blank heading. | Preview and confirmation identify the row and column before saving anything. Empty spacer columns and extra columns with headings are still allowed. |
 
+### Round 101: Conflicting debits and credits (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Import a statement with separate debit and credit columns and a nonzero value in both on the same row. | Preview and confirmation flag the row before saving any movements. An unquoted decimal comma could otherwise turn a fee into a credit. The unused side can still be blank, a dash or zero. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.

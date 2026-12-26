@@ -250,11 +250,15 @@ async function finance(browser,page,name,phone) {
 
   // The bank received the rest. The suggestion with this invoice number comes first.
   await page.goto(base+'/financas/banco/importar');
-  await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from('Data;Descrição;Montante\n'+day(0)+';COMISSAO '+label+';+-1,50\n')});
-  await page.getByRole('button',{name:'Ver os movimentos'}).click();
+  const previewStatement=async csv=>{
+    await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from(csv)});
+    await page.getByRole('button',{name:'Ver os movimentos'}).click();
+  };
+  await previewStatement('Data;Descrição;Montante\n'+day(0)+';COMISSAO '+label+';+-1,50\n');
   await page.getByText('Há valores que não se conseguem ler nas linhas 2.').first().waitFor();
-  await page.locator('#file').setInputFiles({name:'extrato.csv',mimeType:'text/csv',buffer:Buffer.from('Data;Descrição;Montante;Saldo\n'+day(0)+';TRF '+number+';1.000,00;5.000,00\n'+day(0)+';COMISSAO '+label+';-1,50;4.998,50\n')});
-  await page.getByRole('button',{name:'Ver os movimentos'}).click();
+  await previewStatement('Data,Descrição,Débito,Crédito\n'+day(0)+',COMISSAO '+label+',1,50\n');
+  await page.getByText('Indique apenas um débito ou um crédito nas linhas 2.').first().waitFor();
+  await previewStatement('Data;Descrição;Montante;Saldo\n'+day(0)+';TRF '+number+';1.000,00;5.000,00\n'+day(0)+';COMISSAO '+label+';-1,50;4.998,50\n');
   await page.getByRole('button',{name:'Importar',exact:true}).click();
   await told(page,'2 movimentos importados.');
   const movement=text=>page.locator('.bank-list > li').filter({hasText:text});
