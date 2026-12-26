@@ -33,7 +33,7 @@ def kept_filters():
         return None
     using = _tidy(request.args.items(multi=True))
     rows = [{"id": item.id, "name": item.name, "url": f"{url_for(request.endpoint)}?{item.filters}", "current": item.filters == using} for item in _kept(page).order_by(SavedFilter.name)]
-    return {"page": page, "using": using, "rows": rows, "known": any(row["current"] for row in rows)}
+    return {"page": page, "using": using, "rows": rows, "known": any(row["current"] for row in rows), "too_long": len(using) > LONGEST}
 
 
 @bp.app_context_processor
@@ -46,7 +46,10 @@ def helpers():
 def keep():
     """Keep the filters in use. The same name again replaces what it stood for."""
     page, name = request.form.get("page"), " ".join(request.form.get("name", "").split())
-    query = _tidy(parse_qsl(request.form.get("query", "")[:2 * LONGEST]))
+    raw = request.form.get("query", "")
+    if len(raw) > 2 * LONGEST:
+        abort(400)
+    query = _tidy(parse_qsl(raw))
     if page not in PAGES or not query or len(query) > LONGEST:
         abort(400)
     lock_users(current_user.id)

@@ -13,7 +13,9 @@
       </form>{% endif %}
     </li>
   {% endfor %}</ul>{% endif %}
-  {% if kept.using and not kept.known %}<details class="keep-filters"><summary>{{ _('Guardar estes filtros') }}</summary>
+  {% if kept.too_long %}
+  <span class="muted">{{ _('Encurte a pesquisa ou retire um filtro para guardar esta seleção.') }}</span>
+  {% elif kept.using and not kept.known %}<details class="keep-filters"><summary>{{ _('Guardar estes filtros') }}</summary>
     <form method="post" action="{{ url_for('filters.keep') }}">{{ csrf() }}<input type="hidden" name="page" value="{{ kept.page }}"><input type="hidden" name="query" value="{{ kept.using }}">
       <label for="filter-name">{{ _('Nome') }}</label><input id="filter-name" name="name" required maxlength="60" autocomplete="off"><button class="btn btn-light">{{ _('Guardar') }}</button></form></details>{% endif %}
 </div>

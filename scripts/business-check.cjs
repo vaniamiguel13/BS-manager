@@ -785,7 +785,13 @@ async function withoutScript(browser,name) {
     await told(page,'Este dia voltou ao calendário.');
     await page.getByRole('button',{name:'Apagar todas as vezes'}).click();
     await told(page,'Evento apagado.');
-    await page.goto(base+'/organizacoes/?q='+encodeURIComponent('importada '+name));
+    await page.goto(base+'/organizacoes/');
+    await page.locator('.filters [name=q]').fill('Ação '.repeat(35));
+    await page.getByRole('button',{name:'Filtrar',exact:true}).click();
+    await page.getByText('Encurte a pesquisa ou retire um filtro',{exact:false}).waitFor();
+    assert.equal(await page.locator('.keep-filters').count(),0);
+    await page.locator('.filters [name=q]').fill('importada '+name);
+    await page.getByRole('button',{name:'Filtrar',exact:true}).click();
     await page.getByText('Guardar estes filtros',{exact:true}).click();
     await page.locator('#filter-name').fill('Importadas '+name);
     await page.locator('.keep-filters').getByRole('button',{name:'Guardar',exact:true}).click();

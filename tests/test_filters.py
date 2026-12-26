@@ -4,6 +4,7 @@ import pytest
 from app import db
 from app.models import AreaAccess, Notification, Preference, SavedFilter, TaskEntry
 
+from test_customers import create as create_organisation
 from test_people import DAY, concurrent, team  # noqa: F401
 from test_resilience import login, staff  # noqa: F401
 from test_todo import add_task, together
@@ -75,6 +76,32 @@ def test_nobody_sees_or_deletes_the_filters_of_others(team):  # noqa: F811
 def test_invalid_filters_are_refused(team, values):  # noqa: F811
     app, ids = team
     assert keep(login(app), **values).status_code == 400 and kept(app, ids["worker"]) == {}
+
+
+def test_search_can_be_used_but_not_saved_past_the_encoded_limit(team):  # noqa: F811
+    app, ids = team
+    client = login(app, "finance")
+    create_organisation(client, name="Norte")
+    path = "/organizacoes/?q=" + "ã" * 83  # q= and 83 six-character encodings fill 500 characters.
+    page = client.get(path).text
+    assert "Guardar estes filtros" in page
+    assert keep(client, "Longo", "organizacoes", "q=" + "ã" * 83).status_code == 302
+    assert len(kept(app, ids["finance"])["organizacoes", "Longo"]) == 500
+    longer = client.get(path + "a")
+    assert longer.status_code == 200 and "Guardar estes filtros" not in longer.text
+    assert "Encurte a pesquisa ou retire um filtro" in longer.text
+    assert 'aria-current="true">Longo' not in longer.text and ">Longo</a>" in longer.text
+    client.set_cookie("bs_language", "en")
+    assert "Shorten the search or remove a filter" in client.get(path + "a").text
+
+
+def test_oversized_submission_cannot_replace_a_filter_with_a_partial_query(team):  # noqa: F811
+    app, ids = team
+    client = login(app)
+    keep(client)
+    query = "prioridade=baixa&page=" + "1" * 1000 + "&estado=feito"
+    assert keep(client, query=query).status_code == 400
+    assert kept(app, ids["worker"]) == {("tarefas", "Urgentes"): "prioridade=alta"}
 
 
 def test_a_name_is_needed_and_there_is_a_limit(team):  # noqa: F811

@@ -1102,6 +1102,12 @@ sooner.
 | --- | --- |
 | Save a task filter, replace it under the same name in another tab, then try to remove the original. | The old tab leaves the replacement intact and offers a link to the current filter. The person can review it there before removing it. |
 
+### Round 106: Searches too long to save (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Search for an organisation using accented text that exceeds the saved filter limit after URL encoding. | The search still runs. The page keeps existing filters available and explains how to shorten the selection before saving. An oversized submission cannot replace a saved filter with part of the query. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
