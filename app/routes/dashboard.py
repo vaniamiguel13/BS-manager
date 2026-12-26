@@ -72,6 +72,7 @@ def index():
     ) if show["equipa"] else []
     out_today = [item for item in upcoming if item.start_date <= d and not item.is_remote]
     absent = office.absent_all_day(out_today)
+    away_halves = {(item.user_id, item.half) for item in out_today if item.half}
     decides = show["resumo"] and (current_user.is_admin or bool(people.team(current_user)))
     pending_leave = sum(leave.may_decide(current_user, item) for item in leave.waiting(current_user)) if decides else 0
     pending_corrections = len(attendance_requests.waiting(current_user)) if decides else 0
@@ -102,7 +103,8 @@ def index():
         day=d,
         balance=current_user.vacation_balance(d.year) if show["resumo"] else None,
         out_today=out_today,
-        remote_today=[item for item in upcoming if item.start_date <= d and item.is_remote and item.user_id not in absent],
+        remote_today=[item for item in upcoming if item.start_date <= d and item.is_remote
+                      and item.user_id not in absent and (item.user_id, item.half) not in away_halves],
         out_soon=[item for item in upcoming if item.start_date > d and not item.is_remote],
         decides=decides,
         pending_leave=pending_leave,

@@ -73,6 +73,19 @@ def test_dashboard_hides_remote_when_both_half_days_are_approved_absence(team): 
     assert "Em teletrabalho hoje" not in client.get("/").text
 
 
+def test_remote_half_day_is_hidden_only_during_matching_leave(team):  # noqa: F811
+    app, ids = team
+    for name in ("other", "mate"):
+        leave(app, ids[name], DAY, kind="baixa", half="manha", reason="Private detail")
+    leave(app, ids["other"], DAY, kind="teletrabalho", half="manha")
+    leave(app, ids["mate"], DAY, kind="teletrabalho", half="tarde")
+    page = login(app).get("/").text
+    remote = page.split("Em teletrabalho hoje")[1].split("</ul>")[0]
+    assert "Other" not in remote and "Mate" in remote and "Só de tarde" in remote
+    assert "Private detail" not in page
+    assert "Other" in page.split("Fora hoje")[1].split("</ul>")[0]
+
+
 def test_full_day_away_blocks_office_marking_even_from_a_stale_page(team):  # noqa: F811
     app, ids = team
     client = login(app)

@@ -13,7 +13,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from app import create_app,db
 from app.attendance_time import utc_now
-from app.models import AreaAccess, Task, Timer, User
+from app.models import AreaAccess, LeaveRequest, Task, Timer, User
 from app.services import leave
 from app.utils import today
 from app.holidays import holidays
@@ -59,6 +59,12 @@ def main():
             leave.transition(admin,record,'aprovar','Synthetic approval')
             colleague=User.query.filter_by(email='colleague@example.invalid').one()
             leave.create(colleague.id,'teletrabalho',today(),today()+timedelta(days=13),'Private remote detail',actor=admin)
+            if not options.script:
+                # Exercise the dashboard even when the browser check runs on a weekend.
+                seller=User.query.filter_by(email='seller@example.invalid').one()
+                for kind in (LeaveRequest.REMOTE,LeaveRequest.MEDICAL):
+                    db.session.add(LeaveRequest(user_id=seller.id,kind=kind,status=LeaveRequest.APPROVED,
+                                                start_date=today(),end_date=today(),half='manha',working_weekdays=str(today().weekday())))
             db.session.commit()
         server=make_server('127.0.0.1',0,app,threaded=True)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

@@ -56,6 +56,9 @@ async function run(engine, name, width, height) {
     assert(!(await privateAbsence.innerText()).includes('Private synthetic medical detail'), 'Employee dashboard must not show private leave reason');
     const remote=page.locator('h3',{hasText:'Em teletrabalho hoje'}).locator('+ ul');
     assert((await remote.innerText()).includes('Synthetic colleague'), 'Colleagues must see who works remotely');
+    assert(!(await remote.innerText()).includes('Synthetic seller'), 'Morning leave covers morning-only remote work');
+    const morning=page.locator('.absence-item').filter({hasText:'Synthetic seller'});
+    await morning.getByText('Indisponível · Só de manhã',{exact:true}).waitFor();
     assert(!(await page.content()).includes('Private remote detail'), 'Employee dashboard must not show why someone works remotely');
     await page.locator('form[action="/picagens/entrada"] button').click();
     await page.getByText('A trabalhar desde as',{exact:false}).waitFor();

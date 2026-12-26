@@ -1084,6 +1084,12 @@ sooner.
 | --- | --- |
 | Reply from the dashboard, then change the reply from a later date in the same weekly meeting. | Both forms explain that the reply covers the whole series. The dashboard keeps the guest on the dashboard. The event page keeps the selected date and links back to that day in the calendar. |
 
+### Round 103: Half-day absences on the dashboard (2026-12-26)
+
+| Check | Result |
+| --- | --- |
+| Approve morning leave for two people, one working remotely in the morning and the other in the afternoon. | The dashboard lists both as away in the morning. Only the afternoon remote worker appears under remote work. The original requests stay unchanged. |
+
 ## Defaults
 
 Choices made so work can start. All can change after Vânia tries them.
